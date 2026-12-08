@@ -132,8 +132,11 @@ func _ready() -> void:
 	hud.action_key_pressed.connect(_trigger_key)
 	hud.clock_pause_toggled.connect(func(): _clock_paused = not _clock_paused; _update_lighting())
 	hud.clock_step_requested.connect(_advance_clock)
-	hud.backpack_toggled.connect(func(): hud.hotbar.toggle_pinned())
+	hud.backpack_toggled.connect(_toggle_backpack)
 	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
+	hud.backpack.item_used.connect(_on_backpack_item_used)
+	hud.quick_wheel.action_triggered.connect(_on_quick_wheel_action)
+	hud.radio_menu.action_selected.connect(_on_radio_menu_action)
 
 	for i in 56:
 		_leaves.append({
@@ -217,7 +220,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_has_pointer = true
 
+	if event is InputEventKey and not event.echo:
+		if event.physical_keycode == KEY_TAB:
+			if event.pressed and not hud.backpack.is_open and not hud.radio_menu.is_open and not _dead:
+				var xform := get_viewport().get_canvas_transform()
+				hud.quick_wheel.open_wheel(xform * player_pos, hud.backpack.count_item_total("water"), combat.ammo[combat.selected], has_revolver)
+			elif not event.pressed and hud.quick_wheel.is_open:
+				hud.quick_wheel.release_and_close()
+			return
+
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_ESCAPE:
+			if hud.backpack.is_open:
+				hud.backpack.close_bag()
+			else:
+				hud.radio_menu.toggle_radio(_blur_enabled)
+			return
+		if hud.radio_menu.is_open or hud.backpack.is_open:
+			return
 		match event.physical_keycode:
 			KEY_SPACE:
 				_hour = 22.5 if (_hour >= 6.0 and _hour < 19.0) else 16.6
@@ -249,8 +269,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_update_lighting()
 			KEY_F:
 				_gust = not _gust
-			KEY_I:
-				hud.hotbar.toggle_pinned()
+			KEY_I, KEY_B:
+				_toggle_backpack()
 			KEY_F3:
 				hud.toggle_perf()
 			KEY_U:
@@ -272,13 +292,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_H: _start_action("punch", 0.28)
 			KEY_K: _start_action("kick", 0.34)
 			KEY_T: _start_action("wave", 0.70)
-			KEY_B: _start_action("hit", 0.30)
 			KEY_X:
 				_dead = not _dead
 				if not _dead:
 					health = 100
 
 	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_MIDDLE:
+			if event.pressed and not hud.backpack.is_open and not hud.radio_menu.is_open and not _dead:
+				hud.quick_wheel.open_wheel(event.position, hud.backpack.count_item_total("water"), combat.ammo[combat.selected], has_revolver)
+			elif not event.pressed and hud.quick_wheel.is_open:
+				hud.quick_wheel.release_and_close()
+			return
+		if hud.radio_menu.is_open or hud.backpack.is_open or hud.quick_wheel.is_open:
+			return
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			if event.ctrl_pressed:
 				_zoom_goal = clampf(_zoom_goal + 0.35, 1.55, 5.5)
@@ -337,6 +364,73 @@ func _on_hotbar_item_landed(_slot_idx: int, item_id: String) -> void:
 	if item_id == "revolver":
 		has_revolver = true
 		combat.play_sfx(CombatSystem.SFX_RELOADS[0], -7.0, 0.02)
+
+
+func _toggle_backpack() -> void:
+	if hud.radio_menu.is_open:
+		return
+	if hud.quick_wheel.is_open:
+		hud.quick_wheel.release_and_close()
+	hud.backpack.toggle_bag()
+	if hud.backpack.is_open:
+		_held = false
+		_aiming = false
+		_interact_t = 0.28
+		_interact_angle = _player_angle
+		combat.play_sfx(SFX_PICKUP, -8.0, 0.06)
+
+
+func _on_backpack_item_used(item_id: String, _source: String, _slot_or_uid: int) -> void:
+	if item_id == "water":
+		_consume_water_anywhere()
+
+
+func _consume_water_anywhere() -> void:
+	if hud.backpack.consume_item_anywhere("water"):
+		bag = maxi(0, bag - 1)
+		health = mini(100, health + 25)
+		combat.play_sfx(SFX_PICKUP, -4.0, 0.05)
+		_interact_t = 0.28
+		_interact_angle = _player_angle
+		_player_squash = Vector2(1.08, 0.94)
+		var xform := get_viewport().get_canvas_transform()
+		var up_dir := Vector2.UP.rotated(_cam_angle)
+		hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "+25 生命", Color("6ee89a"))
+
+
+func _on_quick_wheel_action(action_id: String) -> void:
+	match action_id:
+		"drink_water":
+			_consume_water_anywhere()
+		"reload_gun":
+			if has_revolver:
+				combat.start_reload()
+		"open_bag":
+			_toggle_backpack()
+		"equip_gun":
+			for i in hud.hotbar.slots.size():
+				if String(hud.hotbar.slots[i].id) == "revolver":
+					hud.hotbar.select_slot(i)
+					return
+
+
+func _on_radio_menu_action(action_id: String) -> void:
+	match action_id:
+		"resume":
+			pass
+		"restart":
+			saved_view = {
+				"point": player_pos, "facing": _player_angle, "yaw": _cam_angle,
+				"zoom": _cam_zoom, "hour": _hour, "paused": _clock_paused,
+				"speed": _speed_mode, "wind": _gust, "blur": _blur_enabled, "outfit": model_index,
+			}
+			peaceful_reset = true
+			get_tree().reload_current_scene.call_deferred()
+		"toggle_blur":
+			_blur_enabled = not _blur_enabled
+			_update_lighting()
+		"quit":
+			get_tree().quit()
 
 
 func _use_equipped_water() -> void:
@@ -434,15 +528,30 @@ func _process(delta: float) -> void:
 		_render_frame()
 		return
 
-	if not _clock_paused:
-		_hour = fposmod(_hour + delta * 0.08, 24.0)
-		_update_lighting()
+	# Diegetic UI time scaling:
+	# - Radio Esc menu: pauses world cleanly
+	# - Backpack / Quick-Use Wheel: slight slow-motion (0.28x / 0.36x) preserving extraction tension!
+	var world_dt := delta
+	if hud.radio_menu.is_open:
+		world_dt = 0.0
+	elif hud.backpack.is_open:
+		world_dt = delta * 0.28
+	elif hud.quick_wheel.is_open:
+		world_dt = delta * 0.36
 
-	combat.tick(delta)
-	_tick_player(delta)
-	crowd.tick(delta, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip)
-	_tick_fx(delta)
-	_tick_interaction()
+	if world_dt > 0.0:
+		if not _clock_paused:
+			_hour = fposmod(_hour + world_dt * 0.08, 24.0)
+			_update_lighting()
+		combat.tick(world_dt)
+		if not hud.backpack.is_open:
+			_tick_player(world_dt)
+		else:
+			_interact_t = maxf(0.0, _interact_t - world_dt)
+		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip)
+		_tick_fx(world_dt)
+		_tick_interaction()
+
 	_tick_camera(delta)
 	_render_frame()
 
@@ -722,7 +831,9 @@ func _tick_camera(delta: float) -> void:
 		cam_turn += 1.0
 	_cam_angle = wrapf(_cam_angle + cam_turn * 1.55 * delta, -PI, PI)
 
-	_cam_zoom = lerpf(_cam_zoom, _zoom_goal, minf(1.0, delta * 9.0))
+	# Camera montage: smoothly zoom closer when opening the canvas rucksack!
+	var bag_zoom_boost := hud.backpack.get_open_progress() * 0.65
+	_cam_zoom = lerpf(_cam_zoom, _zoom_goal + bag_zoom_boost, minf(1.0, delta * 9.0))
 	_cam_pos = _cam_pos.lerp(player_pos, minf(1.0, delta * 8.0))
 	_shake = maxf(0.0, _shake - delta * 22.0)
 	var shake_off := (_shake_dir * _shake * 0.6) + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (_shake * 0.45)

@@ -9,6 +9,9 @@ signal clock_step_requested(hours: float)
 signal backpack_toggled
 
 var hotbar := StackedHotbar.new()
+var backpack := BackpackUI.new()
+var quick_wheel := QuickWheelUI.new()
+var radio_menu := RadioMenuUI.new()
 var _status_label := Label.new()
 var _clock_label := Label.new()
 var _clock_pause_btn := Button.new()
@@ -29,6 +32,11 @@ func _ready() -> void:
 	layer = 3
 
 	add_child(hotbar)
+	add_child(quick_wheel)
+	add_child(backpack)
+	add_child(radio_menu)
+	backpack.bind_hotbar(hotbar)
+	quick_wheel.configure_icons(WorldData.TEX_BOTTLE, WorldData.TEX_REVOLVER)
 
 	_status_label.position = Vector2(20, 16)
 	_status_label.add_theme_constant_override("outline_size", 6)
@@ -186,6 +194,7 @@ func update_hud(status_txt: String, bag: int, inv_open: bool, health: int, promp
 	_life_meter.visible = health < 100
 	_life_meter.value = health
 	_prompt_label.text = prompt_txt
+	_marker_label.visible = not (backpack.is_open or quick_wheel.is_open or radio_menu.is_open)
 	_marker_label.position = marker_screen_pos - Vector2(7, 20)
 
 	if _perf_label.visible:
