@@ -440,7 +440,7 @@ func _process(delta: float) -> void:
 
 	combat.tick(delta)
 	_tick_player(delta)
-	crowd.tick(delta, player_pos, _dead, _immunity > 0.0, _on_player_hit)
+	crowd.tick(delta, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip)
 	_tick_fx(delta)
 	_tick_interaction()
 	_tick_camera(delta)
@@ -594,7 +594,20 @@ func _tick_player(delta: float) -> void:
 		_upper_row = _player_row
 
 
+func _on_zombie_blood_drip(pos: Vector2) -> void:
+	if _renderer.blood_pools.size() >= 64:
+		_renderer.blood_pools.pop_front()
+	_renderer.blood_pools.append({
+		"pos": pos + Vector2(randf_range(-2, 2), randf_range(-2, 2)),
+		"radius": 1.0, "target_r": randf_range(2.2, 3.6),
+	})
+
+
 func _tick_fx(delta: float) -> void:
+	# Smoothly expand ground blood pools!
+	for bp in _renderer.blood_pools:
+		if bp.radius < bp.target_r:
+			bp.radius = lerpf(bp.radius, bp.target_r, minf(1.0, delta * 3.2))
 	for i in range(_renderer.particles.size() - 1, -1, -1):
 		var pt := _renderer.particles[i]
 		pt.life -= delta
@@ -794,10 +807,20 @@ func _render_frame() -> void:
 			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 
+	# Severed zombie limbs (arms/legs with exposed white bone!)
+	for g in crowd.gibs:
+		_draw_items.append({
+			"tex": g.tex, "slices": 4, "rows": 1, "row": 0,
+			"pos": g.pos, "rot": g.rot, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+			"lean_vec": Vector2.ZERO, "z_offset": g.z, "no_shadow": true,
+			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		})
+
 	# Always render full continuous slices (lod_step = 1) so hordes NEVER develop horizontal gaps!
 	for actor in crowd.residents:
 		_draw_items.append({
-			"tex": actor.tex, "slices": 24, "rows": 15, "row": actor.row,
+			"tex": actor.tex, "slices": 24, "rows": 22 if actor.infected else 15, "row": actor.row,
 			"pos": actor.pos, "rot": actor.angle, "scale": Vector2.ONE,
 			"spacing_mul": actor.spacing, "flash": actor.flash, "outline": 0.0,
 			"lean_vec": actor.lean, "z_offset": actor.climb_z,

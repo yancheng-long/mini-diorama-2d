@@ -15,6 +15,7 @@ var tracers: Array[Dictionary] = []
 var particles: Array[Dictionary] = []
 var slashes: Array[Dictionary] = []
 var leaves: Array[Dictionary] = []
+var blood_pools: Array[Dictionary] = []
 var active_lights: Array[Dictionary] = []
 
 var camera_rotation: float = 0.0
@@ -28,6 +29,7 @@ var view_half_extents: Vector2 = Vector2(360.0, 220.0)
 
 var _stack_mat := ShaderMaterial.new()
 var _visible_cache: Array[Dictionary] = []
+var _blood_node := Node2D.new()
 var _shadow_group := CanvasGroup.new()
 var _shadow_node := Node2D.new()
 var _fx_node := Node2D.new()
@@ -48,6 +50,11 @@ func _ready() -> void:
 		_u_pos[i] = Vector4.ZERO
 		_u_col[i] = Vector4.ZERO
 		_u_dir[i] = Vector2.RIGHT
+
+	_blood_node.z_index = -8
+	_blood_node.use_parent_material = false
+	_blood_node.draw.connect(_draw_blood_pools)
+	add_child(_blood_node)
 
 	# CanvasGroup flattens all dense opaque shadow slices into ONE clean, uniform-alpha silhouette!
 	_shadow_group.z_index = -5
@@ -119,9 +126,26 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 
 	# Uniform shadow opacity for CanvasGroup (slightly softer at deep night)
 	_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, lerpf(0.36, 0.28, night_mix))
+	_blood_node.queue_redraw()
 	_shadow_node.queue_redraw()
 	queue_redraw()
 	_fx_node.queue_redraw()
+
+
+func _draw_blood_pools() -> void:
+	var max_dx := view_half_extents.x + 88.0
+	var max_dy := view_half_extents.y + 88.0
+	var dark_col := Color(0.28, 0.04, 0.04, 0.86)
+	var mid_col := Color(0.42, 0.06, 0.05, 0.78)
+	for bp in blood_pools:
+		var p: Vector2 = bp.pos
+		if absf(p.x - view_center.x) > max_dx or absf(p.y - view_center.y) > max_dy:
+			continue
+		var r: float = bp.radius
+		if r < 0.5:
+			continue
+		_blood_node.draw_circle(p, r, dark_col)
+		_blood_node.draw_circle(p + Vector2(r * 0.22, -r * 0.14), r * 0.65, mid_col)
 
 
 func _draw_shadows() -> void:

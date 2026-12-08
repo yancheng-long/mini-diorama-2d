@@ -20,7 +20,7 @@ const WEAPON_NAMES := ["左轮", "卡宾", "霰弹"]
 const AMMO_LIMITS := [6, 18, 5]
 const FIRE_DELAYS := [0.34, 0.13, 0.56]
 const RELOAD_TIMES := [1.55, 1.35, 1.75]
-const DAMAGES := [3, 1, 2]
+const DAMAGES := [2, 1, 2]
 const RECOILS := [0.52, 0.26, 0.90]
 const SHAKES := [1.8, 0.85, 3.0]
 const IMPULSES := [70.0, 42.0, 88.0]
@@ -209,18 +209,62 @@ func _damage_actor(actor: Dictionary, dmg: int, impulse: Vector2) -> bool:
 	actor.vel += impulse
 	actor.alert_t = 12.0
 	var imp_dir := impulse.normalized()
-	for _i in 6:
+
+	# Blood impact spray
+	for _i in 7:
 		_renderer.particles.append({
 			"pos": actor.pos,
-			"vel": imp_dir.rotated(randf_range(-0.7, 0.7)) * randf_range(24, 68),
+			"vel": imp_dir.rotated(randf_range(-0.75, 0.75)) * randf_range(24, 72),
 			"z": randf_range(8.0, 17.0), "vz": randf_range(10.0, 34.0),
-			"life": randf_range(0.35, 0.75), "max_life": 0.75,
-			"size": randf_range(1.6, 2.6), "col": Color(0.42, 0.08, 0.07, 0.92),
+			"life": randf_range(0.35, 0.78), "max_life": 0.78,
+			"size": randf_range(1.6, 2.5), "col": Color(0.48, 0.06, 0.06, 0.94),
 		})
+
 	if actor.hp <= 0:
+		# Final killing blow: HEADSHOT BLOOD EXPLOSION + exposed white neck bone + expanding blood pool!
 		actor.fallen = true
+		actor.head_blown = true
+		actor.fall_dir = imp_dir
+		if actor.infected:
+			actor.row = 21
+		# Massive headshot blood & bone-chip fountain!
+		for j in 22:
+			var is_bone := (j % 6 == 0)
+			var col := Color(0.94, 0.92, 0.86, 0.95) if is_bone else (Color(0.58, 0.06, 0.05, 0.96) if (j % 2 == 0) else Color(0.36, 0.04, 0.04, 0.95))
+			_renderer.particles.append({
+				"pos": actor.pos + Vector2(randf_range(-2, 2), randf_range(-2, 2)),
+				"vel": imp_dir.rotated(randf_range(-1.4, 1.4)) * randf_range(18.0, 78.0),
+				"z": 18.0 + float(actor.climb_z), "vz": randf_range(30.0, 68.0),
+				"life": randf_range(0.45, 0.95), "max_life": 0.95,
+				"size": randf_range(1.5, 2.6), "col": col,
+			})
+		_spawn_blood_pool(actor.pos, randf_range(6.5, 10.5))
 		return true
+
+	# Non-lethal zombie dismemberment: sever arm (missing_arm) or sever leg (crawling!) with flying gib + white bone!
+	if actor.infected:
+		if not actor.crawling and not actor.missing_arm:
+			if randf() < 0.5:
+				actor.missing_arm = true
+				_crowd.spawn_gib(WorldData.TEX_GIB_ARM, actor.pos, imp_dir.rotated(randf_range(-0.8, 0.8)) * randf_range(38, 68), 14.0)
+			else:
+				actor.crawling = true
+				_crowd.spawn_gib(WorldData.TEX_GIB_LEG, actor.pos, imp_dir.rotated(randf_range(-0.8, 0.8)) * randf_range(34, 62), 6.0)
+			_spawn_blood_pool(actor.pos, 4.5)
+		elif actor.missing_arm and not actor.crawling:
+			actor.crawling = true
+			_crowd.spawn_gib(WorldData.TEX_GIB_LEG, actor.pos, imp_dir.rotated(randf_range(-0.8, 0.8)) * randf_range(34, 62), 6.0)
+			_spawn_blood_pool(actor.pos, 4.5)
 	return false
+
+
+func _spawn_blood_pool(pos: Vector2, target_radius: float) -> void:
+	if _renderer.blood_pools.size() >= 64:
+		_renderer.blood_pools.pop_front()
+	_renderer.blood_pools.append({
+		"pos": pos + Vector2(randf_range(-2, 2), randf_range(-2, 2)),
+		"radius": 1.2, "target_r": target_radius,
+	})
 
 
 func _spawn_glass_shatter(pos: Vector2, impact_dir: Vector2) -> void:

@@ -5,6 +5,7 @@ extends RefCounted
 
 var cars: Array[Dictionary] = []
 var residents: Array[Dictionary] = []
+var gibs: Array[Dictionary] = []
 var pending_spawn: int = 0
 var stress_wave: bool = false
 
@@ -17,6 +18,7 @@ func setup(world_data: WorldData) -> void:
 	_world = world_data
 	cars.clear()
 	residents.clear()
+	gibs.clear()
 	pending_spawn = 0
 	stress_wave = false
 	_build_traffic()
@@ -65,7 +67,9 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 	var actor := {
 		"uid": _next_uid,
 		"pos": pos, "vel": Vector2.ZERO, "angle": randf_range(-PI, PI),
-		"infected": infected, "hp": 3 if infected else 2, "fallen": false,
+		"infected": infected, "hp": 4 if infected else 2, "fallen": false,
+		"missing_arm": false, "crawling": false, "head_blown": false,
+		"fall_dir": Vector2.ZERO, "bleed_t": 0.0,
 		"spacing": 1.0, "flash": 0.0, "alert_t": 0.0, "panic_t": 0.0,
 		"wander_t": randf_range(0.5, 3.0), "wander_dir": Vector2.RIGHT.rotated(randf_range(-PI, PI)),
 		"anim_t": randf_range(0.0, 8.0), "row": 0, "tex": tex, "atk_cd": 0.0,
@@ -100,7 +104,16 @@ func alert(center: Vector2, radius: float, hostile_noise: bool) -> void:
 				actor.panic_t = 6.5
 
 
-func tick(delta: float, player_pos: Vector2, player_dead: bool, player_immune: bool, on_player_hit: Callable) -> void:
+func spawn_gib(tex: Texture2D, pos: Vector2, vel: Vector2, start_z: float) -> void:
+	if gibs.size() >= 32:
+		gibs.pop_front()
+	gibs.append({
+		"tex": tex, "pos": pos, "vel": vel, "z": start_z, "vz": randf_range(28.0, 56.0),
+		"rot": randf_range(-PI, PI), "vrot": randf_range(-14.0, 14.0),
+	})
+
+
+func tick(delta: float, player_pos: Vector2, player_dead: bool, player_immune: bool, on_player_hit: Callable, on_blood_drip: Callable = Callable()) -> void:
 	# Budgeted horde spawning (zero frame spikes)
 	var budget := 4
 	while pending_spawn > 0 and budget > 0:
@@ -111,7 +124,29 @@ func tick(delta: float, player_pos: Vector2, player_dead: bool, player_immune: b
 		budget -= 1
 
 	_tick_traffic(delta, player_pos)
-	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit)
+	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip)
+	_tick_gibs(delta)
+
+
+func _tick_gibs(delta: float) -> void:
+	for g in gibs:
+		if g.z > 0.0 or g.vel.length_squared() > 2.0:
+			var step: Vector2 = g.vel * delta
+			if not _world.collides(g.pos + step, 2.0):
+				g.pos += step
+			else:
+				g.vel *= -0.4
+			g.vel *= exp(-delta * 3.8)
+			g.vz -= 140.0 * delta
+			g.z = maxf(0.0, g.z + g.vz * delta)
+			g.rot = wrapf(g.rot + g.vrot * delta, -PI, PI)
+			if g.z <= 0.0:
+				g.vz = -g.vz * 0.35
+				g.vel *= 0.55
+				g.vrot *= 0.45
+				if absf(g.vz) < 6.0:
+					g.vz = 0.0
+					g.vrot = 0.0
 
 
 func _tick_traffic(delta: float, player_pos: Vector2) -> void:
@@ -131,7 +166,7 @@ func _tick_traffic(delta: float, player_pos: Vector2) -> void:
 		elif car.pos.y < -460.0: car.pos.y = 460.0
 
 
-func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, player_immune: bool, on_player_hit: Callable) -> void:
+func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, player_immune: bool, on_player_hit: Callable, on_blood_drip: Callable) -> void:
 	# 1. Build O(N) spatial hash grid (cell = 16 px) for fast zombie-to-zombie separation & WWZ pile density!
 	_grid.clear()
 	const CELL := 16.0
@@ -149,10 +184,10 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 		var actor := residents[idx]
 		actor.flash = maxf(0.0, actor.flash - delta * 5.0)
 		if actor.fallen:
-			actor.spacing = lerpf(actor.spacing, 0.16, minf(1.0, delta * 6.5))
+			# Smooth death topple onto the ground (tipping along fall_dir + flattening)
+			actor.spacing = lerpf(actor.spacing, 0.20, minf(1.0, delta * 7.5))
 			actor.vel = actor.vel.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))
-			actor.lean = actor.lean.lerp(Vector2.ZERO, minf(1.0, delta * 10.0))
-			# Gravity tumble if shot off the top of a World War Z zombie pile!
+			actor.lean = actor.lean.lerp(actor.fall_dir * 2.2, minf(1.0, delta * 9.0))
 			if actor.climb_z > 0.0:
 				actor.climb_vz -= 160.0 * delta
 				actor.climb_z = maxf(0.0, actor.climb_z + actor.climb_vz * delta)
@@ -161,7 +196,7 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 				actor.pos.x += fstep.x
 			if not _world.collides(actor.pos + Vector2(0.0, fstep.y), 5.5):
 				actor.pos.y += fstep.y
-			actor.row = 0
+			actor.row = 21 if (actor.infected and actor.head_blown) else 0
 			continue
 
 		actor.alert_t = maxf(0.0, actor.alert_t - delta)
@@ -174,8 +209,9 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 		var desired_vel := Vector2.ZERO
 
 		if actor.infected:
+			var chase_spd := 20.0 if actor.crawling else 48.0
 			if not player_dead and (dist_p < 130.0 or actor.alert_t > 0.0):
-				desired_vel = to_player.normalized() * 48.0
+				desired_vel = to_player.normalized() * chase_spd
 				if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune:
 					actor.atk_cd = 1.1
 					on_player_hit.call(12)
@@ -184,7 +220,13 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 				if actor.wander_t <= 0.0:
 					actor.wander_t = randf_range(1.4, 3.8)
 					actor.wander_dir = Vector2.RIGHT.rotated(randf_range(-PI, PI))
-				desired_vel = actor.wander_dir * 16.0
+				desired_vel = actor.wander_dir * (10.0 if actor.crawling else 16.0)
+			# Crawling or dismembered zombies leave a continuous bloody trail!
+			if actor.crawling or actor.missing_arm:
+				actor.bleed_t -= delta
+				if actor.bleed_t <= 0.0 and on_blood_drip.is_valid():
+					actor.bleed_t = 0.22 if actor.crawling else 0.45
+					on_blood_drip.call(actor.pos)
 		else:
 			if actor.panic_t > 0.0:
 				desired_vel = (-to_player.normalized()) * 62.0
@@ -211,29 +253,26 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 					var other := residents[other_idx]
 					var diff: Vector2 = p_pos - other.pos
 					var d2 := diff.length_squared()
-					if actor.infected and other.infected and d2 < 484.0: # within 22 px
+					if actor.infected and other.infected and not actor.crawling and d2 < 484.0:
 						local_zombies += 1
-					# Solid personal-space collision (radius ~8.5 px) so zombies don't merge into 1 pixel!
 					if d2 < 72.25:
 						if d2 < 0.04:
 							diff = Vector2(cos(float(actor.uid) * 1.7), sin(float(actor.uid) * 1.7))
 							d2 = 1.0
 						var d := sqrt(d2)
 						var push := (8.5 - d) / 8.5
-						# Climbing zombies can pack slightly tighter vertically over base zombies
 						var climb_slack := 0.55 if (actor.infected and local_zombies >= 3 and actor.climb_z > 4.0) else 1.0
 						sep += (diff / d) * (push * 125.0 * climb_slack)
 
-		# 3. World War Z Vertical Zombie-Pile / Climbing-Over-Each-Other Animation!
+		# 3. World War Z Vertical Zombie-Pile / Climbing (upright zombies only!)
 		var scrambling := false
-		if actor.infected and local_zombies >= 3:
+		if actor.infected and not actor.crawling and local_zombies >= 3:
 			scrambling = true
-			var tier := float(actor.uid % 3)  # 0 = base, 1 = mid-climber, 2 = crest-climber!
+			var tier := float(actor.uid % 3)
 			var pile_intensity := clampf(float(local_zombies - 2) / 5.0, 0.25, 1.0)
 			var wave := 0.5 + 0.5 * sin(actor.anim_t * 0.9 + float(actor.uid))
 			var target_z := (tier * 6.5 + wave * 2.4) * pile_intensity
 			actor.climb_z = lerpf(actor.climb_z, target_z, minf(1.0, delta * 5.5))
-			# Subtle, crisp forward clambering hunch (never stretches slices!)
 			var surge_dir := to_player.normalized() if dist_p > 1.0 else Vector2.RIGHT.rotated(actor.angle)
 			actor.lean = actor.lean.lerp(surge_dir * (0.30 + tier * 0.22), minf(1.0, delta * 8.0))
 		else:
@@ -255,11 +294,18 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 			actor.wander_dir = -actor.wander_dir
 
 		var spd: float = actor.vel.length()
-		if spd > 5.0 or scrambling:
+		if actor.infected and actor.crawling:
+			# Smooth 4-frame frantic ground crawling animation (rows 17..20)!
+			if spd > 2.0:
+				actor.angle = lerp_angle(actor.angle, actor.vel.angle(), minf(1.0, delta * 9.0))
+				actor.anim_t += delta * (4.2 + spd * 0.16)
+			actor.row = 17 + (int(floor(actor.anim_t)) % 4)
+		elif spd > 5.0 or scrambling:
 			var face_dir: Vector2 = to_player if (scrambling and dist_p > 1.0) else actor.vel
 			actor.angle = lerp_angle(actor.angle, face_dir.angle(), minf(1.0, delta * 10.0))
 			var anim_mult := 1.65 if scrambling else 1.0
 			actor.anim_t += delta * (4.8 + spd * 0.11) * anim_mult
-			actor.row = 1 + (int(floor(actor.anim_t)) % 8)
+			var base_row := 9 if (actor.infected and actor.missing_arm) else 1
+			actor.row = base_row + (int(floor(actor.anim_t)) % 8)
 		else:
-			actor.row = 0
+			actor.row = 9 if (actor.infected and actor.missing_arm) else 0
