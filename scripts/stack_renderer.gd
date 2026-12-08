@@ -145,15 +145,16 @@ func _draw_shadows() -> void:
 			var row: int = item.row
 			var sw := float(tex.get_width()) / float(slices)
 			var sh := float(tex.get_height()) / float(rows)
+			var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
 			var sc: Vector2 = item.scale
 			var sp_mul: float = item.spacing_mul
-			var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
+			var dst := Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y)
 			var step_h := layer_spacing * sp_mul * sc.y
 
 			var stride := 2 if (slices >= 36 and item.lod_step > 1) else 1
 			var i := 0
 			while i < slices:
-				var src := Rect2(i * sw, row * sh, sw, sh)
+				var src := Rect2(i * sw + sub.position.x, row * sh + sub.position.y, sub.size.x, sub.size.y)
 				var off := proj * (float(i) * step_h)
 				_shadow_node.draw_set_transform(item.pos + off, item.rot, sc)
 				_shadow_node.draw_texture_rect_region(tex, dst, src, sh_col)
@@ -216,12 +217,13 @@ func _draw() -> void:
 		var row: int = item.row
 		var sw := float(tex.get_width()) / float(slices)
 		var sh := float(tex.get_height()) / float(rows)
+		var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
 		var sc: Vector2 = item.scale
 		var sp_mul: float = item.spacing_mul
 		var flash: float = item.flash
 		var outline: float = item.outline
 		var lean_vec: Vector2 = item.lean_vec
-		var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
+		var dst := Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y)
 
 		var step := layer_spacing * sp_mul * sc.y
 		var base_z: float = item.get("z_offset", 0.0)
@@ -233,7 +235,7 @@ func _draw() -> void:
 			var frac := float(i) * inv_max
 			var z_h := base_z + float(i) * step
 			var layer_pos: Vector2 = item.pos + up_dir * z_h + lean_vec * (frac * 5.0)
-			var src := Rect2(i * sw, row * sh, sw, sh)
+			var src := Rect2(i * sw + sub.position.x, row * sh + sub.position.y, sub.size.x, sub.size.y)
 			# Pack (height_z / 64.0, hit_flash, outline_highlight, opacity) into vertex COLOR
 			var enc := Color(clampf(z_h / 64.0, 0.0, 1.0), flash, outline, opacity)
 			draw_set_transform(layer_pos, item.rot, sc)

@@ -55,7 +55,7 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 	else:
 		for _try in 20:
 			pos = Vector2(randf_range(-320, 320), randf_range(-320, 320))
-			if pos.distance_to(player_pos) > 42.0 and not _world.collides(pos, 5.0):
+			if pos.distance_to(player_pos) > 42.0 and not _world.collides(pos, 6.5):
 				break
 
 	var tex: Texture2D = WorldData.TEX_ZOMBIES[randi() % WorldData.TEX_ZOMBIES.size()] if infected else WorldData.TEX_OUTFITS[randi() % WorldData.TEX_OUTFITS.size()]
@@ -132,7 +132,11 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 		if actor.fallen:
 			actor.spacing = lerpf(actor.spacing, 0.16, minf(1.0, delta * 6.5))
 			actor.vel = actor.vel.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))
-			actor.pos += actor.vel * delta
+			var fstep: Vector2 = actor.vel * delta
+			if not _world.collides(actor.pos + Vector2(fstep.x, 0.0), 5.5):
+				actor.pos.x += fstep.x
+			if not _world.collides(actor.pos + Vector2(0.0, fstep.y), 5.5):
+				actor.pos.y += fstep.y
 			actor.row = 0
 			continue
 
@@ -167,10 +171,17 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 				desired_vel = actor.wander_dir * 22.0
 
 		actor.vel = actor.vel.lerp(desired_vel, minf(1.0, delta * 6.0))
-		var np: Vector2 = actor.pos + actor.vel * delta
-		if not _world.collides(np, 4.0):
-			actor.pos = np
+		var step: Vector2 = actor.vel * delta
+		var blocked := false
+		if not _world.collides(actor.pos + Vector2(step.x, 0.0), 5.5):
+			actor.pos.x += step.x
 		else:
+			blocked = true
+		if not _world.collides(actor.pos + Vector2(0.0, step.y), 5.5):
+			actor.pos.y += step.y
+		else:
+			blocked = true
+		if blocked:
 			actor.wander_dir = -actor.wander_dir
 
 		var spd: float = actor.vel.length()

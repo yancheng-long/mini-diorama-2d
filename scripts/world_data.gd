@@ -74,18 +74,35 @@ func build_district() -> void:
 	door_open = false
 
 	# --- Enterable 2020s Chinese Corner Convenience Store (NE quadrant, realistic 96x72 footprint) ---
-	# 4 separate hollow wall pieces for 100% accurate 360-degree interior/exterior depth sorting
-	static_props.append(_make_item(TEX_SHOP_WALL_BACK, 32, 1, 0, SHOP_POS + Vector2(0, -31), 0.0, 2))
-	static_props.append(_make_item(TEX_SHOP_WALL_FRONT, 32, 1, 0, SHOP_POS + Vector2(0, 31), 0.0, 2))
-	static_props.append(_make_item(TEX_SHOP_WALL_LEFT, 32, 1, 0, SHOP_POS + Vector2(-43, 0), 0.0, 2))
-	static_props.append(_make_item(TEX_SHOP_WALL_RIGHT, 32, 1, 0, SHOP_POS + Vector2(43, 0), 0.0, 2))
+	# Subdivide the 4 long walls into ~18-px tiles so 360-degree depth sorting around corners is 100% accurate!
+	for seg in 5:
+		var sx := float(seg) * 18.0
+		var off_x := -36.0 + sx
+		var b_item := _make_item(TEX_SHOP_WALL_BACK, 32, 1, 0, SHOP_POS + Vector2(off_x, -31), 0.0, 2)
+		b_item["sub_rect"] = Rect2(sx, 0, 18, 4)
+		static_props.append(b_item)
+		var f_item := _make_item(TEX_SHOP_WALL_FRONT, 32, 1, 0, SHOP_POS + Vector2(off_x, 31), 0.0, 2)
+		f_item["sub_rect"] = Rect2(sx, 0, 18, 4)
+		static_props.append(f_item)
 
-	# Hollow wall colliders (leaving a wide 20-px doorway open at x=[122..142])
-	colliders.append(Rect2(86, -168, 92, 6))   # Back wall
-	colliders.append(Rect2(86, -166, 6, 64))   # Left wall
-	colliders.append(Rect2(172, -166, 6, 64))  # Right wall
-	colliders.append(Rect2(86, -106, 36, 6))   # Front-left glass wall
-	colliders.append(Rect2(142, -106, 36, 6))  # Front-right glass wall
+	var side_cuts := [[0.0, 19.0], [19.0, 20.0], [39.0, 19.0]]
+	for cut in side_cuts:
+		var sy: float = cut[0]
+		var sh_c: float = cut[1]
+		var off_y := -29.0 + sy + sh_c * 0.5
+		var l_item := _make_item(TEX_SHOP_WALL_LEFT, 32, 1, 0, SHOP_POS + Vector2(-43, off_y), 0.0, 2)
+		l_item["sub_rect"] = Rect2(0, sy, 4, sh_c)
+		static_props.append(l_item)
+		var r_item := _make_item(TEX_SHOP_WALL_RIGHT, 32, 1, 0, SHOP_POS + Vector2(43, off_y), 0.0, 2)
+		r_item["sub_rect"] = Rect2(0, sy, 4, sh_c)
+		static_props.append(r_item)
+
+	# Hollow wall colliders (tightened slightly so characters/zombies never poke through wall edges!)
+	colliders.append(Rect2(84, -169, 96, 8))   # Back wall
+	colliders.append(Rect2(84, -167, 8, 66))   # Left wall
+	colliders.append(Rect2(172, -167, 8, 66))  # Right wall
+	colliders.append(Rect2(84, -107, 38, 8))   # Front-left glass wall
+	colliders.append(Rect2(142, -107, 38, 8))  # Front-right glass wall
 
 	# Realistic interior furniture (refrigerators, shelves, checkout counter)
 	_add_prop_box(TEX_FRIDGE, 27, Vector2(114, -158), Vector2(26, 8))
