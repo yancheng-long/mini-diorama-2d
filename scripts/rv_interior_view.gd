@@ -51,19 +51,26 @@ func _draw() -> void:
 	draw_rect(Rect2(exit_p - Vector2(8.0, 2.2), Vector2(16.0, 4.4)), exit_col)
 
 	var cab_p := center + rv.inner_cab_pos() * sc_pop
-	var cab_col := Color(0.54, 0.86, 0.96, 0.58 * alpha) if hovered_kind == "rv_cab" else Color(0.46, 0.62, 0.74, 0.24 * alpha)
-	draw_rect(Rect2(cab_p - Vector2(4.0, 7.5), Vector2(8.0, 15.0)), cab_col)
+	var cab_col := Color(0.54, 0.86, 0.96, 0.68 * alpha) if hovered_kind == "rv_cab" else Color(0.46, 0.68, 0.82, 0.26 * alpha)
+	draw_rect(Rect2(cab_p - Vector2(6.5, 5.5), Vector2(13.0, 11.0)), cab_col)
 
 	# 3. Build depth-sorted draw list IDENTICAL to Convenience Store hollow walls + furniture + player!
-	# Every wall segment sorts dynamically along down_dir so Q/E camera rotation works cleanly at ALL angles (0..360 deg)!
+	# Unified 20-layer 3D walls enclosing BOTH the living cabin AND the front driving cab with panoramic windshield!
 	var wall_top_y := center.y - fh * 0.5
 	var wall_bot_y := center.y + fh * 0.5
 	var wall_left_x := center.x - fw * 0.5
+	var cab_x0 := wall_left_x + fw * 0.835
+	var cab_w := fw * 0.165
+	var cab_top_y := wall_top_y + 4.6 * sc_pop
+	var cab_bot_y := wall_bot_y - 4.6 * sc_pop
 	var draw_list: Array[Dictionary] = []
 
 	draw_list.append({"kind": "wall_top", "depth": down_dir.dot(Vector2(center.x, wall_top_y))})
 	draw_list.append({"kind": "wall_bot", "depth": down_dir.dot(Vector2(center.x, wall_bot_y))})
 	draw_list.append({"kind": "wall_left", "depth": down_dir.dot(Vector2(wall_left_x, center.y))})
+	draw_list.append({"kind": "wall_cab_top", "depth": down_dir.dot(Vector2(cab_x0 + cab_w * 0.5, cab_top_y))})
+	draw_list.append({"kind": "wall_cab_bot", "depth": down_dir.dot(Vector2(cab_x0 + cab_w * 0.5, cab_bot_y))})
+	draw_list.append({"kind": "wall_windshield", "depth": down_dir.dot(Vector2(wall_left_x + fw, center.y))})
 
 	for pr in rv.inner_props:
 		var wp := center + Vector2(pr.pos) * sc_pop
@@ -101,6 +108,12 @@ func _draw() -> void:
 			_draw_camper_wall_seg(Vector2(wall_left_x + fw * 0.80, wall_bot_y - 3.0 * sc_pop), Vector2(fw * 0.04, 3.0 * sc_pop), [], false, up_dir, down_dir.dot(Vector2(0, 1)) > 0.0, sc_pop, alpha)
 		elif k == "wall_left":
 			_draw_camper_wall_seg(Vector2(wall_left_x, wall_top_y), Vector2(3.0 * sc_pop, fh), [Vector2(0.20, 0.80)], true, up_dir, down_dir.dot(Vector2(-1, 0)) > 0.0, sc_pop, alpha)
+		elif k == "wall_cab_top":
+			_draw_camper_wall_seg(Vector2(cab_x0, cab_top_y), Vector2(cab_w, 2.6 * sc_pop), [Vector2(0.18, 0.82)], false, up_dir, down_dir.dot(Vector2(0, -1)) > 0.0, sc_pop, alpha)
+		elif k == "wall_cab_bot":
+			_draw_camper_wall_seg(Vector2(cab_x0, cab_bot_y - 2.6 * sc_pop), Vector2(cab_w, 2.6 * sc_pop), [Vector2(0.18, 0.82)], false, up_dir, down_dir.dot(Vector2(0, 1)) > 0.0, sc_pop, alpha)
+		elif k == "wall_windshield":
+			_draw_camper_wall_seg(Vector2(wall_left_x + fw - 2.8 * sc_pop, cab_top_y), Vector2(2.8 * sc_pop, cab_bot_y - cab_top_y), [Vector2(0.12, 0.88)], true, up_dir, down_dir.dot(Vector2(1, 0)) > 0.0, sc_pop, alpha)
 		elif k == "prop":
 			var ptex: Texture2D = item.tex
 			var pslices: int = int(item.slices)

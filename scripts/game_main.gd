@@ -268,7 +268,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE:
 			if rv.driving:
-				player_pos = rv.exit_driving(world)
+				rv.exit_driving_to_interior()
+				combat.play_sfx(SFX_DOOR, -4.5, 0.06)
 				return
 			if hud.smartwatch.expanded:
 				hud.smartwatch.close_closeup()
@@ -279,7 +280,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if rv.driving:
 			if event.physical_keycode == KEY_E:
-				player_pos = rv.exit_driving(world)
+				rv.exit_driving_to_interior()
 				combat.play_sfx(SFX_DOOR, -4.0, 0.06)
 			elif event.physical_keycode == KEY_F:
 				rv.headlights_on = not rv.headlights_on
@@ -1342,25 +1343,16 @@ func _tick_interaction() -> void:
 				return
 		return
 
-	# Check RV Driver Door & RV Cabin Entry Door!
-	var drv_p := rv.driver_door_pos()
-	var drv_d := mouse_world.distance_to(drv_p)
-	if drv_d < best_d:
-		best_d = drv_d
+	# Unified Exterior RV Interaction: clicking anywhere on the RV enters the unified 3x HD RV Interior!
+	var rv_local_m := (mouse_world - rv.pos).rotated(-rv.angle)
+	if absf(rv_local_m.x) <= RvSystem.HALF_LEN + 6.0 and absf(rv_local_m.y) <= RvSystem.HALF_WID + 6.0:
+		var near_door := rv.cabin_door_pos() if player_pos.distance_to(rv.cabin_door_pos()) < player_pos.distance_to(rv.driver_door_pos()) else rv.driver_door_pos()
 		_hovered_interact = {
-			"kind": "rv_driver", "name": "房车驾驶室", "action": "驾驶",
-			"in_range": player_pos.distance_to(drv_p) <= 32.0,
-			"pos": drv_p, "top_z": 18.0,
+			"kind": "rv_cabin", "name": "房车", "action": "进入内部",
+			"in_range": player_pos.distance_to(near_door) <= 36.0,
+			"pos": rv.pos, "top_z": 24.0,
 		}
-	var cab_ext_p := rv.cabin_door_pos()
-	var cab_ext_d := mouse_world.distance_to(cab_ext_p)
-	if cab_ext_d < best_d:
-		best_d = cab_ext_d
-		_hovered_interact = {
-			"kind": "rv_cabin", "name": "房车内部", "action": "进入",
-			"in_range": player_pos.distance_to(cab_ext_p) <= 32.0,
-			"pos": cab_ext_p, "top_z": 18.0,
-		}
+		return
 
 	# Check convenience store glass door (hoverable if line-of-sight is clear; shows 距离不够 if out of reach!)
 	var door_d := mouse_world.distance_to(WorldData.DOOR_POS)

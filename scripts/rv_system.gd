@@ -99,7 +99,17 @@ func inner_exit_pos() -> Vector2:
 
 
 func inner_cab_pos() -> Vector2:
-	return Vector2(58.0, 0.0)
+	return Vector2(56.0, -9.5)
+
+
+func exit_driving_to_interior() -> void:
+	driving = false
+	speed = 0.0
+	in_interior = true
+	inner_player_pos = Vector2(46.0, -4.0)
+	inner_player_vel = Vector2.ZERO
+	inner_player_angle = PI
+	inner_lower_angle = PI
 
 
 func collides_exterior(p: Vector2, rad: float) -> bool:
