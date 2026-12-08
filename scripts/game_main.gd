@@ -5,6 +5,8 @@ extends Node2D
 
 const SHADER_TILT := preload("res://shaders/tilt_shift.gdshader")
 const SHADER_GROUND := preload("res://shaders/ground_lighting.gdshader")
+const SFX_PICKUP := preload("res://assets/audio/pickup.wav")
+const SFX_DOOR := preload("res://assets/audio/door_open.wav")
 
 static var peaceful_reset := false
 static var saved_view := {}
@@ -81,6 +83,7 @@ var _hovered_interact: Dictionary = {}
 # Pre-allocated draw buffers (zero GC churn per frame)
 var _draw_items: Array[Dictionary] = []
 var _light_items: Array[Dictionary] = []
+var _flying_pickups: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -314,34 +317,58 @@ func _start_action(kind: String, duration: float) -> void:
 
 func do_interact(target: Dictionary) -> void:
 	var target_pos: Vector2 = target.get("pos", WorldData.DOOR_POS)
+	var xform := get_viewport().get_canvas_transform()
+	var up_dir := Vector2.UP.rotated(_cam_angle)
+	var screen_p := xform * (player_pos + up_dir * 26.0)
+
 	if target.kind == "door":
 		target_pos = WorldData.DOOR_POS
 		world.door_open = not world.door_open
+		combat.play_sfx(SFX_DOOR, -4.0, 0.05)
 	elif target.kind == "revolver":
 		if not world.revolver_pickup.collected:
 			target_pos = world.revolver_pickup.pos
 			world.revolver_pickup.collected = true
 			has_revolver = true
 			combat.selected = 0
-			combat.play_sfx(CombatSystem.SFX_RELOADS[0], -6.0, 0.02)
-			_spawn_dust(target_pos, 4)
+			combat.play_sfx(SFX_PICKUP, -2.5, 0.03)
+			combat.play_sfx(CombatSystem.SFX_RELOADS[0], -7.0, 0.02)
+			_spawn_pickup_fx(WorldData.TEX_REVOLVER, 4, target_pos, float(world.revolver_pickup.z_offset))
+			hud.spawn_float_toast(screen_p, "获得 左轮手枪", Color("f6d878"))
 	elif target.kind == "bottle":
 		var b: Dictionary = target.ref
 		if not b.collected:
 			target_pos = b.pos
 			b.collected = true
 			bag += 1
-			_spawn_dust(target_pos, 5)
+			combat.play_sfx(SFX_PICKUP, -3.0, 0.06)
+			_spawn_pickup_fx(WorldData.TEX_BOTTLE, 5, target_pos, float(b.get("z_offset", 0.0)))
+			hud.spawn_float_toast(screen_p, "+1 矿泉水", Color("8cd8f8"))
 
-	# Trigger universal upper-body interact reach animation (works even while moving!)
+	# Trigger expressive universal upper-body reach-and-grab animation
 	var to_t := target_pos - player_pos
 	if to_t.length_squared() > 1.0:
 		_interact_angle = to_t.angle()
-		_player_lean += to_t.normalized() * 1.15
+		_player_lean += to_t.normalized() * 1.45
 	else:
 		_interact_angle = _player_angle
-	_interact_t = 0.28
-	_player_squash = Vector2(1.06, 0.95)
+	_interact_t = 0.34
+	_player_squash = Vector2(1.10, 0.91)
+
+
+func _spawn_pickup_fx(tex: Texture2D, slices: int, start_pos: Vector2, start_z: float) -> void:
+	_flying_pickups.append({
+		"tex": tex, "slices": slices, "start_pos": start_pos, "start_z": start_z,
+		"t": 0.0, "dur": 0.24, "rot": 0.0,
+	})
+	# Crisp radial grab ripple ring at the item's pickup point
+	_renderer.slashes.append({
+		"pos": start_pos, "z": start_z + 2.0,
+		"radius": 6.5, "a0": 0.0, "a1": TAU,
+		"col": Color(0.96, 0.90, 0.62, 0.85), "width": 1.6,
+		"life": 0.18, "max_life": 0.18,
+	})
+	_spawn_dust(start_pos, 6)
 
 
 func try_fire() -> void:
@@ -560,6 +587,13 @@ func _tick_fx(delta: float) -> void:
 		else:
 			sl.col.a = clampf(sl.life / sl.max_life, 0.0, 1.0)
 
+	for i in range(_flying_pickups.size() - 1, -1, -1):
+		var fp := _flying_pickups[i]
+		fp.t += delta
+		fp.rot += delta * 12.0
+		if fp.t >= fp.dur:
+			_flying_pickups.remove_at(i)
+
 	var strong := _gust or fmod(_elapsed, 75.0) > 69.0
 	var wind_x := 85.0 if strong else 14.0
 	for lf in _leaves:
@@ -703,6 +737,22 @@ func _render_frame() -> void:
 			"pos": car.pos, "rot": car.rot, "scale": Vector2.ONE,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
 			"lean_vec": Vector2.ZERO, "shadow_slice": 4, "lod_step": 1, "_depth": 0.0,
+		})
+
+	# Flying picked-up items arcing smoothly into the player's reaching hand!
+	for fp in _flying_pickups:
+		var k := clampf(float(fp.t) / float(fp.dur), 0.0, 1.0)
+		var ease_k := k * k * (3.0 - 2.0 * k)
+		var hand_pos := player_pos + facing_dir * 4.0
+		var cur_pos: Vector2 = fp.start_pos.lerp(hand_pos, ease_k)
+		var arc_z := lerpf(float(fp.start_z), 15.0, ease_k) + sin(k * PI) * 8.0
+		var sc := Vector2.ONE * lerpf(1.15, 0.35, ease_k)
+		_draw_items.append({
+			"tex": fp.tex, "slices": fp.slices, "rows": 1, "row": 0,
+			"pos": cur_pos, "rot": fp.rot, "scale": sc,
+			"spacing_mul": 1.0, "flash": 0.25 * (1.0 - k), "outline": 0.0,
+			"lean_vec": Vector2.ZERO, "z_offset": arc_z, "no_shadow": true,
+			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 
 	var crowd_lod := 2 if crowd.residents.size() > 140 else 1

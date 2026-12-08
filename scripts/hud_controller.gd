@@ -22,6 +22,7 @@ var _marker_label := Label.new()
 var _hover_box := VBoxContainer.new()
 var _hover_name := Label.new()
 var _hover_action := Label.new()
+var _toasts: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -157,6 +158,34 @@ func update_clock(hour: float, paused: bool) -> void:
 	var phase := "深夜" if (hour < 5.0 or hour >= 20.0) else ("清晨" if hour < 8.5 else ("白昼" if hour < 16.0 else "黄昏"))
 	_clock_label.text = "%02d:%02d · %s" % [hh, mm, phase]
 	_clock_pause_btn.text = "▶" if paused else "⏸"
+
+
+func spawn_float_toast(screen_pos: Vector2, text: String, col: Color) -> void:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 16)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color("0e1118"))
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(lbl)
+	var sz := lbl.get_combined_minimum_size()
+	lbl.size = sz
+	lbl.position = screen_pos - Vector2(sz.x * 0.5, sz.y)
+	_toasts.append({"node": lbl, "life": 0.95, "max_life": 0.95})
+
+
+func _process(delta: float) -> void:
+	for i in range(_toasts.size() - 1, -1, -1):
+		var t := _toasts[i]
+		t.life -= delta
+		if t.life <= 0.0:
+			t.node.queue_free()
+			_toasts.remove_at(i)
+		else:
+			t.node.position.y -= 36.0 * delta
+			t.node.modulate.a = clampf(t.life / 0.35, 0.0, 1.0)
 
 
 func update_hover_tooltip(visible_flag: bool, screen_pos: Vector2, item_name: String, action_txt: String, in_range: bool) -> void:
