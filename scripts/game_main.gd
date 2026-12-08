@@ -4,6 +4,7 @@ extends Node2D
 # CrowdSystem, CombatSystem and HudController.
 
 const SHADER_TILT := preload("res://shaders/tilt_shift.gdshader")
+const SHADER_GROUND := preload("res://shaders/ground_lighting.gdshader")
 
 static var peaceful_reset := false
 static var saved_view := {}
@@ -13,8 +14,8 @@ var crowd := CrowdSystem.new()
 var combat := CombatSystem.new()
 var hud := HudController.new()
 
-var _canvas_mod := CanvasModulate.new()
 var _ground := Sprite2D.new()
+var _ground_mat := ShaderMaterial.new()
 var _renderer := StackRenderer2D.new()
 var _light_layer := LightLayer2D.new()
 var _camera := Camera2D.new()
@@ -80,10 +81,10 @@ func _ready() -> void:
 	world.build_district()
 	crowd.setup(world)
 
-	add_child(_canvas_mod)
-
+	_ground_mat.shader = SHADER_GROUND
 	_ground.texture = WorldData.TEX_GROUND
 	_ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_ground.material = _ground_mat
 	_ground.z_index = -100
 	add_child(_ground)
 
@@ -180,13 +181,13 @@ func _advance_clock(hours: float) -> void:
 
 func _update_lighting() -> void:
 	var sample := world.sample_lighting(_hour)
-	_canvas_mod.color = sample.ambient
 	RenderingServer.set_default_clear_color(sample.bg)
 	_night_mix = sample.night_mix
 
-	var sun_ang := ((_hour - 6.0) / 12.0) * PI
-	_renderer.sun_shadow_dir = Vector2(cos(sun_ang) * 0.85, 0.42 + absf(sin(sun_ang)) * 0.25).rotated(_cam_angle)
-	_renderer.shadow_alpha = lerpf(0.38, 0.14, _night_mix)
+	_renderer.sun_dir = sample.sun_dir
+	_renderer.sun_color = sample.sun
+	_renderer.ambient_color = sample.ambient
+	_renderer.night_mix = _night_mix
 
 	_tilt_mat.set_shader_parameter("blur_enabled", _blur_enabled)
 	_tilt_mat.set_shader_parameter("night_mix", _night_mix)
@@ -583,38 +584,65 @@ func _render_frame() -> void:
 		"lean_vec": _player_lean, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 	})
 
-	_renderer.items = _draw_items
-	_renderer.queue_redraw()
-
-	# Additive night & combat lights
+	# Build true 3D dynamic light sources (illuminate sprite stacks, ground & cast swinging night shadows!)
+	var shader_lights: Array[Dictionary] = []
 	_light_items.clear()
-	if _night_mix > 0.05:
-		for lp in world.lamps:
-			_light_items.append({
-				"pos": lp, "z": 12.0, "radius": 78.0, "rot": 0.0, "scale": Vector2.ONE,
-				"color": Color(1.5, 1.08, 0.56, 0.58 * _night_mix),
-			})
-		_light_items.append({
-			"pos": Vector2(114, -106), "z": 10.0, "radius": 60.0, "rot": 0.0, "scale": Vector2.ONE,
-			"color": Color(1.45, 1.05, 0.52, 0.52 * _night_mix),
-		})
-		for car in crowd.cars:
-			_light_items.append({
-				"pos": car.pos + car.dir * 28.0, "z": 6.0, "radius": 34.0, "rot": car.rot,
-				"scale": Vector2(1.65, 0.72),
-				"color": Color(1.4, 1.28, 0.92, 0.48 * _night_mix),
-			})
-		if not _dead:
-			_light_items.append({
-				"pos": player_pos + facing_dir * 34.0, "z": 12.0, "radius": 36.0, "rot": _player_angle,
-				"scale": Vector2(1.75, 0.78),
-				"color": Color(1.35, 1.28, 1.05, 0.42 * _night_mix),
-			})
+
+	# Priority 1: Gunfire muzzle flash (illuminates nearby zombies & walls!)
 	if combat.muzzle_flash_t > 0.0:
-		_light_items.append({
-			"pos": combat.muzzle_pos, "z": 16.0, "radius": 52.0, "rot": 0.0, "scale": Vector2.ONE,
-			"color": Color(1.8, 1.35, 0.62, 0.95 * (combat.muzzle_flash_t / 0.065)),
+		var mf_k := combat.muzzle_flash_t / 0.065
+		shader_lights.append({
+			"pos": combat.muzzle_pos, "z": 16.0, "radius": 115.0,
+			"color": Color(2.4, 1.75, 0.82) * mf_k,
+			"cone_cos": -1.0, "dir": Vector2.RIGHT,
 		})
+		_light_items.append({
+			"pos": combat.muzzle_pos, "z": 16.0, "radius": 44.0, "rot": 0.0, "scale": Vector2.ONE,
+			"color": Color(1.0, 0.78, 0.38, 0.55 * mf_k),
+		})
+
+	# Priority 2: Night & Dusk dynamic lights (streetlights, shop, tactical flashlight, car headlights)
+	if _night_mix > 0.05:
+		if not _dead:
+			shader_lights.append({
+				"pos": player_pos + facing_dir * 4.0, "z": 14.0, "radius": 135.0,
+				"color": Color(1.35, 1.28, 1.05) * _night_mix,
+				"cone_cos": 0.68, "dir": facing_dir,
+			})
+		for lp in world.lamps:
+			shader_lights.append({
+				"pos": lp, "z": 24.0, "radius": 135.0,
+				"color": Color(1.55, 1.05, 0.52) * _night_mix,
+				"cone_cos": -1.0, "dir": Vector2.RIGHT,
+			})
+			_light_items.append({
+				"pos": lp, "z": 22.0, "radius": 46.0, "rot": 0.0, "scale": Vector2.ONE,
+				"color": Color(1.0, 0.74, 0.36, 0.24 * _night_mix),
+			})
+		# Convenience store warm storefront light
+		shader_lights.append({
+			"pos": Vector2(114, -104), "z": 14.0, "radius": 95.0,
+			"color": Color(1.35, 0.96, 0.48) * _night_mix,
+			"cone_cos": -1.0, "dir": Vector2.RIGHT,
+		})
+		# Car headlights (directional spotlight cones!)
+		for car in crowd.cars:
+			var head_pos: Vector2 = car.pos + car.dir * 16.0
+			shader_lights.append({
+				"pos": head_pos, "z": 8.0, "radius": 115.0,
+				"color": Color(1.45, 1.32, 0.92) * _night_mix,
+				"cone_cos": 0.64, "dir": car.dir,
+			})
+			_light_items.append({
+				"pos": car.pos + car.dir * 26.0, "z": 6.0, "radius": 24.0, "rot": car.rot,
+				"scale": Vector2(1.5, 0.65),
+				"color": Color(1.0, 0.92, 0.68, 0.18 * _night_mix),
+			})
+
+	_renderer.items = _draw_items
+	_renderer.active_lights = shader_lights
+	_renderer.sync_and_redraw(_ground_mat)
+
 	_light_layer.camera_rotation = _cam_angle
 	_light_layer.lights = _light_items
 	_light_layer.queue_redraw()

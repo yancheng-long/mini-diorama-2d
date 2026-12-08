@@ -37,16 +37,16 @@ const WORLD_LIMIT := 440.0
 const SPEEDS := [28.0, 48.0, 74.0, 102.0, 130.0]
 const DOOR_POS := Vector2(114.0, -104.0)
 
-# [hour, ambient_hex, bg_hex, night_mix]
+# [hour, ambient_hex, sun_hex, bg_hex, night_mix]
 const LIGHTING := [
-	[0.0, "425068", "181e28", 1.0],
-	[5.5, "7a7478", "2a2830", 0.65],
-	[7.5, "c8bca8", "3e3b38", 0.08],
-	[12.5, "dcd8ce", "484846", 0.0],
-	[16.5, "d4b492", "3c332c", 0.12],
-	[18.5, "967668", "2b2424", 0.58],
-	[20.5, "485670", "1a202c", 0.96],
-	[24.0, "425068", "181e28", 1.0],
+	[0.0,  "1e2636", "0c101a", "12161e", 1.0],
+	[5.5,  "36323a", "88563a", "201e24", 0.68],
+	[7.5,  "4a4846", "c8a47c", "32302e", 0.10],
+	[12.5, "54585c", "dcd6c8", "3e4042", 0.0],
+	[16.5, "483f3a", "d8945c", "302824", 0.14],
+	[18.5, "342e34", "924e38", "221c1e", 0.62],
+	[20.5, "202838", "101624", "141822", 0.96],
+	[24.0, "1e2636", "0c101a", "12161e", 1.0],
 ]
 
 var static_props: Array[Dictionary] = []
@@ -131,10 +131,16 @@ func sample_lighting(hour: float) -> Dictionary:
 	var a: Array = LIGHTING[seg]
 	var b: Array = LIGHTING[seg + 1]
 	var t := clampf((hour - float(a[0])) / maxf(0.01, float(b[0]) - float(a[0])), 0.0, 1.0)
+	# True 3D sun arc: rises East (+X) at 6:00, high South (+Y,+Z) at 12:00, sets West (-X) at 18:00
+	var day_angle := ((hour - 6.0) / 12.0) * PI
+	var sun_elev := clampf(sin(day_angle), 0.18, 0.92)
+	var sun_vec := Vector3(cos(day_angle) * 0.85, 0.42, sun_elev).normalized()
 	return {
 		"ambient": Color(a[1]).lerp(Color(b[1]), t),
-		"bg": Color(a[2]).lerp(Color(b[2]), t),
-		"night_mix": lerpf(float(a[3]), float(b[3]), t),
+		"sun": Color(a[2]).lerp(Color(b[2]), t),
+		"bg": Color(a[3]).lerp(Color(b[3]), t),
+		"night_mix": lerpf(float(a[4]), float(b[4]), t),
+		"sun_dir": sun_vec,
 	}
 
 
