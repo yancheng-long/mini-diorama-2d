@@ -9,6 +9,7 @@ signal clock_step_requested(hours: float)
 signal backpack_toggled
 
 var hotbar := StackedHotbar.new()
+var day_night_dial := DayNightDialUI.new()
 var backpack := BackpackUI.new()
 var quick_wheel := QuickWheelUI.new()
 var smartwatch := SmartwatchUI.new()
@@ -28,6 +29,7 @@ func _ready() -> void:
 	layer = 3
 
 	add_child(hotbar)
+	add_child(day_night_dial)
 	add_child(quick_wheel)
 	add_child(backpack)
 	add_child(smartwatch)
@@ -36,6 +38,8 @@ func _ready() -> void:
 	quick_wheel.configure_icons(WorldData.TEX_UI_WATER_HD, WorldData.TEX_UI_REVOLVER_HD)
 	smartwatch.clock_pause_toggled.connect(func(): clock_pause_toggled.emit())
 	smartwatch.clock_step_requested.connect(func(h: float): clock_step_requested.emit(h))
+	day_night_dial.clock_pause_toggled.connect(func(): clock_pause_toggled.emit())
+	day_night_dial.clock_step_requested.connect(func(h: float): clock_step_requested.emit(h))
 
 	_status_label.position = Vector2(20, 16)
 	_status_label.add_theme_constant_override("outline_size", 6)
@@ -99,8 +103,8 @@ func show_perf() -> void:
 	_perf_label.show()
 
 
-func update_clock(_hour: float, _paused: bool) -> void:
-	pass
+func update_clock(hour: float, paused: bool) -> void:
+	day_night_dial.set_time(hour, paused)
 
 
 func spawn_float_toast(screen_pos: Vector2, text: String, col: Color) -> void:
