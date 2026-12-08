@@ -29,9 +29,10 @@ var _toasts: Array[Dictionary] = []
 func _ready() -> void:
 	layer = 3
 
-	add_child(hotbar)
+	# Add slot-popup indicators BEFORE hotbar so they physically pop UP out from behind the selected slot!
 	add_child(ammo_cylinder)
 	add_child(flashlight_battery)
+	add_child(hotbar)
 	add_child(quick_wheel)
 	add_child(day_night_dial)
 	add_child(backpack)

@@ -810,7 +810,7 @@ func _process(delta: float) -> void:
 		bag, false, health, prompt_txt, xform * top_p,
 		crowd.count_alive_zombies(), crowd.pending_spawn
 	)
-	# Anchor AmmoCylinderUI dynamically directly ABOVE whichever hotbar slot holds the revolver!
+	# Anchor AmmoCylinderUI dynamically directly ABOVE the revolver slot — ONLY pops up from below when SELECTED!
 	var weapon_slot := -1
 	for si in hud.hotbar.slots.size():
 		if String(hud.hotbar.slots[si].id) == "revolver":
@@ -819,9 +819,9 @@ func _process(delta: float) -> void:
 	var cyl_anchor := Vector2.ZERO
 	if weapon_slot >= 0:
 		var sr := hud.hotbar.get_slot_rect(weapon_slot)
-		cyl_anchor = Vector2(sr.get_center().x, sr.position.y - 34.0)
+		cyl_anchor = Vector2(sr.get_center().x, sr.position.y - 36.0)
 	hud.ammo_cylinder.set_state(
-		weapon_slot >= 0 and not hud.backpack.is_open and not hud.quick_wheel.is_open,
+		weapon_slot >= 0 and eq == "revolver" and not hud.backpack.is_open and not hud.quick_wheel.is_open,
 		combat.ammo[combat.selected],
 		CombatSystem.AMMO_LIMITS[combat.selected],
 		hud.hotbar.count_item_in_hotbar("ammo"),
@@ -831,7 +831,7 @@ func _process(delta: float) -> void:
 		cyl_anchor
 	)
 
-	# Anchor Phone-Style Battery Indicator directly ABOVE whichever hotbar slot holds the flashlight (ONLY once battery is installed!)
+	# Anchor Phone-Style Battery Indicator directly ABOVE the flashlight slot — ONLY pops up from below when SELECTED & battery installed!
 	var fl_slot := -1
 	for si in hud.hotbar.slots.size():
 		if String(hud.hotbar.slots[si].id) == "flashlight":
@@ -840,9 +840,9 @@ func _process(delta: float) -> void:
 	var fl_anchor := Vector2.ZERO
 	if fl_slot >= 0:
 		var fsr := hud.hotbar.get_slot_rect(fl_slot)
-		fl_anchor = Vector2(fsr.get_center().x, fsr.position.y - 26.0)
+		fl_anchor = Vector2(fsr.get_center().x, fsr.position.y - 28.0)
 	hud.flashlight_battery.set_state(
-		fl_slot >= 0 and flashlight_has_battery and not hud.backpack.is_open and not hud.quick_wheel.is_open,
+		fl_slot >= 0 and eq == "flashlight" and flashlight_has_battery and not hud.backpack.is_open and not hud.quick_wheel.is_open,
 		flashlight_battery,
 		_flashlight_active(),
 		fl_anchor

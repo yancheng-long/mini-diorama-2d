@@ -19,6 +19,7 @@ var anchor_pos: Vector2 = Vector2(54.0, 56.0)
 var _cur_anchor: Vector2 = Vector2.ZERO
 var _anchor_ready: bool = false
 var _vis_t: float = 0.0
+var _vis_vel: float = 0.0
 var _rot_goal: float = 0.0
 var _rot_cur: float = 0.0
 var _rot_vel: float = 0.0
@@ -53,12 +54,19 @@ func set_state(is_shown: bool, cur: int, max_c: int, reserve: int, is_reloading:
 
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
-	_vis_t = lerpf(_vis_t, 1.0 if shown else 0.0, minf(1.0, dt * 12.0))
+	# Crisp spring pop-up from behind the selected hotbar slot!
+	var goal := 1.0 if shown else 0.0
+	var vf := (goal - _vis_t) * 280.0 - _vis_vel * 20.0
+	_vis_vel += vf * dt
+	_vis_t = clampf(_vis_t + _vis_vel * dt, 0.0, 1.15)
+	if not shown and _vis_t < 0.01 and absf(_vis_vel) < 0.05:
+		_vis_t = 0.0
+		_vis_vel = 0.0
 	if not _anchor_ready and anchor_pos != Vector2.ZERO:
 		_cur_anchor = anchor_pos
 		_anchor_ready = true
 	else:
-		_cur_anchor = _cur_anchor.lerp(anchor_pos, minf(1.0, dt * 16.0))
+		_cur_anchor = _cur_anchor.lerp(anchor_pos, minf(1.0, dt * 18.0))
 
 	# Mechanical spring detent rotation for the 6-shot cylinder
 	var rf := (_rot_goal - _rot_cur) * 260.0 - _rot_vel * 18.0
@@ -69,17 +77,17 @@ func _process(delta: float) -> void:
 	_vkick += kf * dt
 	_kick += _vkick * dt
 
-	if _vis_t > 0.01 or reloading:
+	if _vis_t > 0.005 or absf(_vis_vel) > 0.01 or reloading:
 		queue_redraw()
 
 
 func _draw() -> void:
-	if _vis_t <= 0.01:
+	if _vis_t <= 0.005:
 		return
-	var alpha := clampf(_vis_t, 0.0, 1.0)
+	var alpha := clampf(_vis_t * 1.15, 0.0, 1.0)
 	var tex: Texture2D = WorldData.TEX_UI_REVOLVER_CYLINDER
-	var sc := (1.16 + _kick * 0.03) * (0.82 + 0.18 * alpha)
-	var center := _cur_anchor + Vector2(0.0, (1.0 - alpha) * 18.0)
+	var sc := (1.16 + _kick * 0.03) * (0.76 + 0.24 * _vis_t)
+	var center := _cur_anchor + Vector2(0.0, (1.0 - _vis_t) * 44.0)
 
 	# 1. Soft drop shadow beneath the 6-layer steel cylinder
 	_draw_cylinder_stack(tex, center + Vector2(2.0, 4.0), sc, _rot_cur, Color(0.01, 0.02, 0.03, 0.42 * alpha))

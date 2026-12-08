@@ -14,6 +14,7 @@ var anchor_pos: Vector2 = Vector2.ZERO
 var _cur_anchor: Vector2 = Vector2.ZERO
 var _anchor_ready: bool = false
 var _vis_t: float = 0.0
+var _vis_vel: float = 0.0
 var _blink_t: float = 0.0
 var _font: Font
 
@@ -35,21 +36,28 @@ func set_state(is_shown: bool, pct: float, beam_on: bool, slot_anchor: Vector2) 
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_blink_t += dt
-	_vis_t = lerpf(_vis_t, 1.0 if shown else 0.0, minf(1.0, dt * 12.0))
+	# Crisp spring pop-up from behind the selected hotbar slot!
+	var goal := 1.0 if shown else 0.0
+	var vf := (goal - _vis_t) * 280.0 - _vis_vel * 20.0
+	_vis_vel += vf * dt
+	_vis_t = clampf(_vis_t + _vis_vel * dt, 0.0, 1.15)
+	if not shown and _vis_t < 0.01 and absf(_vis_vel) < 0.05:
+		_vis_t = 0.0
+		_vis_vel = 0.0
 	if not _anchor_ready and anchor_pos != Vector2.ZERO:
 		_cur_anchor = anchor_pos
 		_anchor_ready = true
 	else:
-		_cur_anchor = _cur_anchor.lerp(anchor_pos, minf(1.0, dt * 16.0))
-	if _vis_t > 0.01:
+		_cur_anchor = _cur_anchor.lerp(anchor_pos, minf(1.0, dt * 18.0))
+	if _vis_t > 0.005 or absf(_vis_vel) > 0.01:
 		queue_redraw()
 
 
 func _draw() -> void:
-	if _vis_t <= 0.01:
+	if _vis_t <= 0.005:
 		return
-	var alpha := clampf(_vis_t, 0.0, 1.0)
-	var center := _cur_anchor + Vector2(0.0, (1.0 - alpha) * 14.0)
+	var alpha := clampf(_vis_t * 1.15, 0.0, 1.0)
+	var center := _cur_anchor + Vector2(0.0, (1.0 - _vis_t) * 34.0)
 
 	# Phone-style horizontal pixel-stacked battery capsule (38 x 18 px + right terminal nub!)
 	var bw := 38.0
