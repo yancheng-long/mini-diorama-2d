@@ -37,6 +37,7 @@ const TEX_UI_REVOLVER_HD := preload("res://assets/sprites/ui_item_revolver_hd.pn
 const TEX_UI_WATER_HD := preload("res://assets/sprites/ui_item_water_hd.png")
 const TEX_UI_OPEN_BACKPACK := preload("res://assets/sprites/ui_open_backpack_stack.png")
 const TEX_UI_FRONT_BACKPACK := preload("res://assets/sprites/ui_front_backpack.png")
+const TEX_UI_SMARTWATCH := preload("res://assets/sprites/ui_smartwatch_stack.png")
 const TEX_UI_CHARS_HD := [
 	preload("res://assets/sprites/ui_char_hd_0.png"),
 	preload("res://assets/sprites/ui_char_hd_1.png"),

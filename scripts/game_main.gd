@@ -61,6 +61,8 @@ var _player_spacing := 1.0
 var _speed_mode := 2
 var model_index := 0
 var health := 100
+var stress := 12.0
+var infection := 0.0
 var bag := 0
 var has_revolver := false
 var _dead := false
@@ -233,12 +235,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE:
-			if hud.backpack.is_open:
+			if hud.smartwatch.expanded:
+				hud.smartwatch.close_closeup()
+			elif hud.backpack.is_open:
 				hud.backpack.close_bag()
 			else:
 				hud.radio_menu.toggle_radio(_blur_enabled)
 			return
-		if hud.radio_menu.is_open or hud.backpack.is_open:
+		if hud.radio_menu.is_open or hud.backpack.is_open or hud.smartwatch.expanded:
 			return
 		match event.physical_keycode:
 			KEY_SPACE:
@@ -418,6 +422,7 @@ func _consume_water_anywhere() -> void:
 	if hud.backpack.consume_item_anywhere("water"):
 		bag = maxi(0, bag - 1)
 		health = mini(100, health + 25)
+		stress = maxf(0.0, stress - 18.0)
 		combat.play_sfx(SFX_PICKUP, -4.0, 0.05)
 		_interact_t = 0.28
 		_interact_angle = _player_angle
@@ -545,6 +550,8 @@ func try_fire() -> void:
 
 func _on_player_hit(dmg: int) -> void:
 	health = maxi(0, health - dmg)
+	stress = minf(100.0, stress + 16.0)
+	infection = minf(100.0, infection + 14.0)
 	_start_action("hit", 0.25)
 	if health <= 0:
 		_dead = true
@@ -566,19 +573,29 @@ func _process(delta: float) -> void:
 			hud.backpack.open_bag()
 
 	hud.backpack.set_player_state(health, model_index)
+	hud.smartwatch.set_metrics(float(health), stress, infection, _hour, _clock_paused)
 
 	# Diegetic UI time scaling:
 	# - Radio Esc menu: pauses world cleanly
-	# - Backpack / Pre-open montage / Quick-Use Wheel: slight slow-motion preserving extraction tension!
+	# - Backpack / Pre-open montage / Watch close-up / Quick-Use Wheel: slight slow-motion preserving tension!
 	var world_dt := delta
 	if hud.radio_menu.is_open:
 		world_dt = 0.0
-	elif hud.backpack.is_open or _bag_open_delay > 0.0:
+	elif hud.backpack.is_open or _bag_open_delay > 0.0 or hud.smartwatch.expanded:
 		world_dt = delta * 0.28
 	elif hud.quick_wheel.is_open:
 		world_dt = delta * 0.36
 
 	if world_dt > 0.0:
+		# Live survival physiology: nearby zombies & night raise stress; calm recovers; high infection slowly spreads
+		var near_z := 0
+		for a in crowd.residents:
+			if a.infected and not a.fallen and a.pos.distance_squared_to(player_pos) < 8100.0:
+				near_z += 1
+		var stress_rate := float(near_z) * 2.8 + _night_mix * 0.8 - 2.2
+		stress = clampf(stress + stress_rate * world_dt, 0.0, 100.0)
+		if infection > 25.0:
+			infection = minf(100.0, infection + 0.35 * world_dt)
 		if not _clock_paused:
 			_hour = fposmod(_hour + world_dt * 0.08, 24.0)
 			_update_lighting()

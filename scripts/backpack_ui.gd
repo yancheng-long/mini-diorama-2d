@@ -120,6 +120,13 @@ func get_open_progress() -> float:
 	return clampf(_open_t, 0.0, 1.0)
 
 
+func get_watch_dock_pos() -> Vector2:
+	# Dock the smartwatch cleanly right beside the open backpack & crouching character!
+	if _left_rect.size.x > 10.0:
+		return Vector2(_left_rect.position.x - 42.0, _left_rect.get_center().y + 18.0)
+	return Vector2.ZERO
+
+
 func used_capacity() -> int:
 	var total := 0
 	for it in pouch_items:
@@ -591,22 +598,11 @@ func _draw() -> void:
 
 
 func _draw_left_portrait_panel(alpha: float) -> void:
-	# ZERO background box & ZERO duplicate quick belt! Uses the real bottom StackedHotbar directly!
+	# ZERO background box & ZERO plain green HP bars! (Physiological metrics live on the physical Smartwatch right beside!)
 	var r := _left_rect
 	var cx := r.get_center().x
 
-	# 1. Clean borderless status header + sleek thin HP bar aligned cleanly above the character
-	var hp_ratio := clampf(float(player_health) / 100.0, 0.0, 1.0)
-	var state_txt := "准备丢弃…" if _char_toss_t > 0.35 else ("翻找背包中…" if not _dragging.is_empty() else "整理物资")
-	draw_string(_font, Vector2(r.position.x + 18.0, r.position.y + 18.0), state_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.92, 0.90, 0.84, alpha))
-	draw_string(_font, Vector2(r.end.x - 66.0, r.position.y + 18.0), "%d / 100" % player_health, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.76, 0.82, 0.78, alpha))
-
-	var hp_bar := Rect2(r.position.x + 18.0, r.position.y + 26.0, r.size.x - 36.0, 6.0)
-	draw_rect(hp_bar, Color(0.05, 0.06, 0.08, 0.72 * alpha))
-	var hp_col := Color(0.72, 0.14, 0.16, alpha) if hp_ratio < 0.35 else Color(0.42, 0.74, 0.48, alpha)
-	draw_rect(Rect2(hp_bar.position + Vector2(1.0, 1.0), Vector2((hp_bar.size.x - 2.0) * hp_ratio, hp_bar.size.y - 2.0)), hp_col)
-
-	# 2. LARGE 3x HD FRONT-FACING FULL-BODY CROUCHING CHARACTER with ARMS CLEARLY REACHING INTO THE OPEN BACKPACK!
+	# LARGE 3x HD FRONT-FACING FULL-BODY CROUCHING CHARACTER with ARMS CLEARLY REACHING INTO THE OPEN BACKPACK!
 	var char_tex: Texture2D = WorldData.TEX_UI_CHARS_HD[player_outfit_idx % WorldData.TEX_UI_CHARS_HD.size()]
 	var front_bag_tex: Texture2D = WorldData.TEX_UI_FRONT_BACKPACK
 	var pal: Dictionary = OUTFIT_COLORS[player_outfit_idx % OUTFIT_COLORS.size()]
@@ -620,7 +616,7 @@ func _draw_left_portrait_panel(alpha: float) -> void:
 	var char_sc := 3.75  # 48x80 * 3.75 = 180 x 300 px! Commanding, crisp 3x HD showcase!
 	var cw := float(char_tex.get_width()) * char_sc
 	var ch := float(char_tex.get_height()) * char_sc
-	var char_pos := Vector2(cx - cw * 0.5 + _char_hand_cur.x * 5.0, r.position.y + 48.0 + breath + bounce_y)
+	var char_pos := Vector2(cx - cw * 0.5 + _char_hand_cur.x * 5.0, r.position.y + 32.0 + breath + bounce_y)
 
 	# Subtle ground contact shadow beneath boots & front backpack
 	draw_circle(Vector2(cx, char_pos.y + ch - 4.0), 64.0, Color(0.02, 0.03, 0.04, 0.36 * alpha))
