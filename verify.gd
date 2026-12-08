@@ -38,8 +38,19 @@ func run() -> void:
 		game.do_interact({"kind": "bottle", "ref": b})
 	assert(game.bag == 3, "Expected 3 water bottles")
 
+	# Must NOT shoot before picking up revolver!
+	game.try_fire()
+	assert(not game.has_revolver and game.combat.ammo[0] == 6, "Should not shoot before picking up revolver")
+
+	# Pick up revolver from convenience store checkout counter, then shoot & shatter glass!
+	game.do_interact({"kind": "revolver"})
+	assert(game.has_revolver, "Revolver pickup failed")
+	game.player_pos = Vector2(106, -86)
+	game._player_angle = -PI * 0.5
 	game.try_fire()
 	assert(game.combat.ammo[0] == 5, "Revolver did not consume ammo")
+	var broken_count: int = game.world.glass_panels.filter(func(p): return p.broken).size()
+	assert(broken_count >= 1, "Expected convenience store glass to shatter on shot")
 
 	key(KEY_U)
 	while game.crowd.pending_spawn > 0:

@@ -111,11 +111,12 @@ void fragment() {
 		out_alpha = clamp(out_alpha + fresnel * 0.24 + length(spec_accum) * 0.18, 0.0, 0.88);
 	}
 
-	// Interactable crisp outer-edge rim outline (replaces ground circle!)
-	if (v_custom.b > 0.01) {
-		float rim = smoothstep(0.18, 0.55, edge_mag) * v_custom.b;
-		final_rgb = mix(final_rgb, vec3(1.15, 0.98, 0.58), rim * 0.92);
-		out_alpha = max(out_alpha, rim * 0.85);
+	// Delicate 1-pixel outer-edge rim outline (for glass objects, ONLY the outermost opaque frame highlights!)
+	if (v_custom.b > 0.01 && !is_glass && tex.a > 0.78) {
+		float min_nb = min(min(a_r, a_l), min(a_d, a_u));
+		if (min_nb < 0.08) {
+			final_rgb = mix(final_rgb, vec3(1.12, 0.96, 0.56), 0.52 * v_custom.b);
+		}
 	}
 
 	final_rgb = mix(final_rgb, vec3(1.9, 1.85, 1.75), v_custom.g);

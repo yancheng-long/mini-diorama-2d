@@ -55,6 +55,7 @@ var _speed_mode := 2
 var model_index := 0
 var health := 100
 var bag := 0
+var has_revolver := false
 var _dead := false
 var _immunity := 0.0
 
@@ -225,10 +226,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not _dead:
 					model_index = (model_index + 1) % WorldData.TEX_OUTFITS.size()
 			KEY_C:
-				if not _dead:
+				if not _dead and has_revolver:
 					combat.switch_weapon()
 			KEY_R:
-				if not _dead:
+				if not _dead and has_revolver:
 					combat.start_reload()
 			KEY_G:
 				_blur_enabled = not _blur_enabled
@@ -308,6 +309,13 @@ func _start_action(kind: String, duration: float) -> void:
 func do_interact(target: Dictionary) -> void:
 	if target.kind == "door":
 		world.door_open = not world.door_open
+	elif target.kind == "revolver":
+		if not world.revolver_pickup.collected:
+			world.revolver_pickup.collected = true
+			has_revolver = true
+			combat.selected = 0
+			combat.play_sfx(CombatSystem.SFX_RELOADS[0], -6.0, 0.02)
+			_spawn_dust(world.revolver_pickup.pos, 4)
 	elif target.kind == "bottle":
 		var b: Dictionary = target.ref
 		if not b.collected:
@@ -317,13 +325,13 @@ func do_interact(target: Dictionary) -> void:
 
 
 func try_fire() -> void:
-	if _dead:
+	if _dead or not has_revolver:
 		return
 	var res := combat.fire(player_pos, _player_angle, _aiming)
 	if res.is_empty():
 		return
 	_player_lean += res.recoil_vec
-	_player_squash = Vector2(0.88, 1.12)
+	_player_squash = Vector2(0.96, 1.04)
 	_shake = maxf(_shake, res.shake)
 	_shake_dir = res.shake_dir
 	if res.hitstop > 0.0:
@@ -360,7 +368,7 @@ func _process(delta: float) -> void:
 	var top_p := player_pos + Vector2.UP.rotated(_cam_angle) * (24.0 * 0.85 + 6.0)
 	var prompt_txt: String = "按 N 恢复和平" if _dead else (str(_hovered_interact.label) if not _hovered_interact.is_empty() else "")
 	hud.update_hud(
-		combat.format_status(_blur_enabled),
+		combat.format_status(_blur_enabled, has_revolver),
 		bag, _inventory_open, health, prompt_txt, xform * top_p,
 		crowd.count_alive_zombies(), crowd.pending_spawn
 	)
@@ -438,7 +446,7 @@ func _tick_player(delta: float) -> void:
 
 	if _action_name.is_empty():
 		var spd := _player_vel.length()
-		if _aiming or combat.muzzle_flash_t > 0.0:
+		if has_revolver and (_aiming or combat.muzzle_flash_t > 0.0):
 			_player_row = 9
 		elif spd > 8.0:
 			_player_anim_t += delta * (6.5 + spd * 0.085)
@@ -511,6 +519,13 @@ func _tick_interaction() -> void:
 		best_d = door_d
 		_hovered_interact = {"kind": "door", "label": "左键关门" if world.door_open else "左键开门"}
 
+	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
+		var rpos: Vector2 = world.revolver_pickup.pos
+		var rd := mouse_world.distance_to(rpos)
+		if rd < best_d and player_pos.distance_to(rpos) < 38.0:
+			best_d = rd
+			_hovered_interact = {"kind": "revolver", "label": "左键拾取 左轮手枪"}
+
 	for b in world.bottles:
 		if b.collected:
 			continue
@@ -553,11 +568,25 @@ func _render_frame() -> void:
 	var door_off := WorldData.DOOR_POS - player_pos
 	var door_out := 1.0 if (door_off.length() < 55.0 and door_off.normalized().dot(facing_dir) > 0.0) else 0.0
 	_draw_items.append({
-		"tex": WorldData.TEX_DOOR, "slices": 26, "rows": 1, "row": 0,
+		"tex": WorldData.TEX_DOOR_BROKEN if world.door_broken else WorldData.TEX_DOOR,
+		"slices": 26, "rows": 1, "row": 0,
 		"pos": WorldData.DOOR_POS, "rot": _door_angle, "scale": Vector2.ONE,
 		"spacing_mul": 1.0, "flash": 0.0, "outline": door_out,
 		"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 	})
+
+	# Revolver pickup on the convenience store checkout counter
+	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
+		var rpos: Vector2 = world.revolver_pickup.pos
+		var roff := rpos - player_pos
+		var rout := 1.0 if (roff.length() < 52.0 and roff.normalized().dot(facing_dir) > 0.0) else 0.0
+		_draw_items.append({
+			"tex": WorldData.TEX_REVOLVER, "slices": 4, "rows": 1, "row": 0,
+			"pos": rpos, "rot": 0.35, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": rout,
+			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
+			"z_offset": float(world.revolver_pickup.z_offset), "_depth": 0.0,
+		})
 
 	# Convenience store roof + Chinese 2020s signboard (smoothly fades out when player enters!)
 	if _shop_roof_alpha > 0.02:

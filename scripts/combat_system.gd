@@ -14,14 +14,15 @@ const SFX_RELOADS := [
 	preload("res://assets/audio/rifle-reload.wav"),
 	preload("res://assets/audio/shotgun-reload.wav"),
 ]
+const SFX_GLASS := preload("res://assets/audio/glass_shatter.wav")
 
 const WEAPON_NAMES := ["左轮", "卡宾", "霰弹"]
 const AMMO_LIMITS := [6, 18, 5]
 const FIRE_DELAYS := [0.34, 0.13, 0.56]
 const RELOAD_TIMES := [1.55, 1.35, 1.75]
 const DAMAGES := [3, 1, 2]
-const RECOILS := [3.4, 1.8, 5.2]
-const SHAKES := [3.2, 1.5, 5.4]
+const RECOILS := [0.52, 0.26, 0.90]
+const SHAKES := [1.8, 0.85, 3.0]
 const IMPULSES := [70.0, 42.0, 88.0]
 const VOLUMES := [-2.5, -4.5, -1.8]
 
@@ -116,9 +117,14 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool) -> Dictionary:
 		var hit_dist := max_dist
 		var hit_actor: Dictionary = {}
 
-		for s in range(1, 25):
-			var d := max_dist * (float(s) / 24.0)
-			if _world.collides(origin + dir * d, 1.5):
+		for s in range(1, 29):
+			var d := max_dist * (float(s) / 28.0)
+			var probe := origin + dir * d
+			var glass_hit := _world.hit_glass_at(probe, 3.0)
+			if not glass_hit.is_empty():
+				_spawn_glass_shatter(probe, dir)
+				continue
+			if _world.collides(probe, 1.5):
 				hit_dist = d
 				break
 
@@ -177,6 +183,10 @@ func melee(player_pos: Vector2, player_angle: float, is_kick: bool) -> Dictionar
 		"life": 0.11, "max_life": 0.11,
 	})
 	var hit := false
+	var glass_hit := _world.hit_glass_at(player_pos + dir * (reach * 0.72), 6.0)
+	if not glass_hit.is_empty():
+		_spawn_glass_shatter(glass_hit.pos, dir)
+		hit = true
 	for actor in _crowd.residents:
 		if actor.fallen:
 			continue
@@ -213,7 +223,27 @@ func _damage_actor(actor: Dictionary, dmg: int, impulse: Vector2) -> bool:
 	return false
 
 
-func format_status(blur_enabled: bool) -> String:
+func _spawn_glass_shatter(pos: Vector2, impact_dir: Vector2) -> void:
+	play_sfx(SFX_GLASS, -2.0, 0.08)
+	_crowd.alert(pos, 180.0, true)
+	for _i in 22:
+		var vdir := impact_dir.rotated(randf_range(-1.15, 1.15))
+		var col := Color(0.84, 0.94, 1.0, 0.92) if (_i % 3 == 0) else Color(0.58, 0.80, 0.90, 0.85)
+		_renderer.particles.append({
+			"pos": pos + Vector2(randf_range(-4, 4), randf_range(-4, 4)),
+			"vel": vdir * randf_range(26.0, 82.0),
+			"z": randf_range(6.0, 22.0),
+			"vz": randf_range(14.0, 44.0),
+			"life": randf_range(0.55, 1.15),
+			"max_life": 1.15,
+			"size": randf_range(1.4, 2.4),
+			"col": col,
+		})
+
+
+func format_status(blur_enabled: bool, has_weapon: bool) -> String:
+	if not has_weapon:
+		return "徒手   前往便利店收银台拾取左轮手枪后可射击    左键互动    H/K 拳脚    F 强风    G 移轴虚化(%s)" % ("开" if blur_enabled else "关")
 	var ammo_txt := "装填中…" if reload_t > 0.0 else "%d / %d" % [ammo[selected], AMMO_LIMITS[selected]]
 	return "%s   %s     左键互动或攻击    右键瞄准    C 切换    R 装填    F 强风    G 移轴虚化(%s)" % [
 		WEAPON_NAMES[selected], ammo_txt, "开" if blur_enabled else "关"

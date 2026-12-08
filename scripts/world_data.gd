@@ -27,13 +27,18 @@ const TEX_CARS := [
 const TEX_SHOP_FLOOR := preload("res://assets/sprites/shop_2020_floor.png")
 const TEX_SHOP_WALL_BACK := preload("res://assets/sprites/shop_wall_back.png")
 const TEX_SHOP_WALL_FRONT := preload("res://assets/sprites/shop_wall_front.png")
+const TEX_SHOP_WALL_FRONT_BROKEN := preload("res://assets/sprites/shop_wall_front_broken.png")
 const TEX_SHOP_WALL_LEFT := preload("res://assets/sprites/shop_wall_left.png")
+const TEX_SHOP_WALL_LEFT_BROKEN := preload("res://assets/sprites/shop_wall_left_broken.png")
 const TEX_SHOP_WALL_RIGHT := preload("res://assets/sprites/shop_wall_right.png")
+const TEX_SHOP_WALL_RIGHT_BROKEN := preload("res://assets/sprites/shop_wall_right_broken.png")
 const TEX_SHOP_ROOF := preload("res://assets/sprites/shop_2020_roof.png")
 const TEX_DOOR := preload("res://assets/sprites/shop_2020_door.png")
+const TEX_DOOR_BROKEN := preload("res://assets/sprites/shop_2020_door_broken.png")
 const TEX_SHELF := preload("res://assets/sprites/prop_shelf.png")
 const TEX_FRIDGE := preload("res://assets/sprites/prop_fridge.png")
 const TEX_COUNTER := preload("res://assets/sprites/prop_counter.png")
+const TEX_REVOLVER := preload("res://assets/sprites/prop_revolver.png")
 const TEX_BLDG_TALL := preload("res://assets/sprites/building_tall.png")
 const TEX_BLDG_MID := preload("res://assets/sprites/building_mid.png")
 const TEX_BLDG_WARM := preload("res://assets/sprites/building_warm.png")
@@ -63,7 +68,10 @@ var static_props: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
 var lamps: Array[Vector2] = []
 var bottles: Array[Dictionary] = []
+var glass_panels: Array[Dictionary] = []
+var revolver_pickup: Dictionary = {}
 var door_open: bool = false
+var door_broken: bool = false
 
 
 func build_district() -> void:
@@ -71,31 +79,64 @@ func build_district() -> void:
 	colliders.clear()
 	lamps.clear()
 	bottles.clear()
+	glass_panels.clear()
 	door_open = false
+	door_broken = false
 
 	# --- Enterable 2020s Chinese Corner Convenience Store (NE quadrant, realistic 96x72 footprint) ---
-	# Subdivide the 4 long walls into ~18-px tiles so 360-degree depth sorting around corners is 100% accurate!
 	for seg in 5:
 		var sx := float(seg) * 18.0
 		var off_x := -36.0 + sx
 		var b_item := _make_item(TEX_SHOP_WALL_BACK, 32, 1, 0, SHOP_POS + Vector2(off_x, -31), 0.0, 2)
 		b_item["sub_rect"] = Rect2(sx, 0, 18, 4)
 		static_props.append(b_item)
-		var f_item := _make_item(TEX_SHOP_WALL_FRONT, 32, 1, 0, SHOP_POS + Vector2(off_x, 31), 0.0, 2)
+
+		var f_pos := SHOP_POS + Vector2(off_x, 31)
+		var f_item := _make_item(TEX_SHOP_WALL_FRONT, 32, 1, 0, f_pos, 0.0, 2)
 		f_item["sub_rect"] = Rect2(sx, 0, 18, 4)
 		static_props.append(f_item)
+		# Front storefront glass windows live in segments 0, 1 (left) and 3, 4 (right)
+		if seg != 2:
+			glass_panels.append({
+				"rect": Rect2(f_pos - Vector2(9, 4), Vector2(18, 8)),
+				"pos": f_pos, "broken": false, "item": f_item,
+				"broken_tex": TEX_SHOP_WALL_FRONT_BROKEN, "is_door": false,
+			})
 
 	var side_cuts := [[0.0, 19.0], [19.0, 20.0], [39.0, 19.0]]
-	for cut in side_cuts:
-		var sy: float = cut[0]
-		var sh_c: float = cut[1]
+	for c_idx in side_cuts.size():
+		var sy: float = side_cuts[c_idx][0]
+		var sh_c: float = side_cuts[c_idx][1]
 		var off_y := -29.0 + sy + sh_c * 0.5
-		var l_item := _make_item(TEX_SHOP_WALL_LEFT, 32, 1, 0, SHOP_POS + Vector2(-43, off_y), 0.0, 2)
+		var l_pos := SHOP_POS + Vector2(-43, off_y)
+		var l_item := _make_item(TEX_SHOP_WALL_LEFT, 32, 1, 0, l_pos, 0.0, 2)
 		l_item["sub_rect"] = Rect2(0, sy, 4, sh_c)
 		static_props.append(l_item)
-		var r_item := _make_item(TEX_SHOP_WALL_RIGHT, 32, 1, 0, SHOP_POS + Vector2(43, off_y), 0.0, 2)
+
+		var r_pos := SHOP_POS + Vector2(43, off_y)
+		var r_item := _make_item(TEX_SHOP_WALL_RIGHT, 32, 1, 0, r_pos, 0.0, 2)
 		r_item["sub_rect"] = Rect2(0, sy, 4, sh_c)
 		static_props.append(r_item)
+
+		# Side glass windows live in segments 1 & 2
+		if c_idx >= 1:
+			glass_panels.append({
+				"rect": Rect2(l_pos - Vector2(4, sh_c * 0.5), Vector2(8, sh_c)),
+				"pos": l_pos, "broken": false, "item": l_item,
+				"broken_tex": TEX_SHOP_WALL_LEFT_BROKEN, "is_door": false,
+			})
+			glass_panels.append({
+				"rect": Rect2(r_pos - Vector2(4, sh_c * 0.5), Vector2(8, sh_c)),
+				"pos": r_pos, "broken": false, "item": r_item,
+				"broken_tex": TEX_SHOP_WALL_RIGHT_BROKEN, "is_door": false,
+			})
+
+	# Glass entrance door panel (shatterable when closed!)
+	glass_panels.append({
+		"rect": Rect2(DOOR_POS - Vector2(10, 4), Vector2(20, 8)),
+		"pos": DOOR_POS, "broken": false, "item": {},
+		"broken_tex": TEX_DOOR_BROKEN, "is_door": true,
+	})
 
 	# Hollow wall colliders (tightened slightly so characters/zombies never poke through wall edges!)
 	colliders.append(Rect2(84, -169, 96, 8))   # Back wall
@@ -110,6 +151,9 @@ func build_district() -> void:
 	_add_prop_box(TEX_SHELF, 22, Vector2(152, -134), Vector2(26, 6))
 	_add_prop_box(TEX_SHELF, 22, Vector2(152, -118), Vector2(26, 6))
 	_add_prop_box(TEX_COUNTER, 15, Vector2(106, -124), Vector2(22, 8))
+
+	# Revolver placed on the checkout counter inside the convenience store!
+	revolver_pickup = {"pos": Vector2(111, -124), "z_offset": 10.5, "collected": false}
 
 	# Surrounding weathered city blocks (spaced cleanly around the larger 96x72 convenience store)
 	_add_building(TEX_BLDG_TALL, 44, Vector2(-126, -126), Vector2(40, 32))
@@ -157,6 +201,22 @@ func build_district() -> void:
 func _add_prop_box(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2) -> void:
 	static_props.append(_make_item(tex, slices, 1, 0, pos, 0.0, 1))
 	colliders.append(Rect2(pos - col_size * 0.5, col_size))
+
+
+func hit_glass_at(pos: Vector2, radius: float = 4.0) -> Dictionary:
+	for panel in glass_panels:
+		if panel.broken:
+			continue
+		if panel.is_door and door_open:
+			continue
+		if panel.rect.grow(radius).has_point(pos):
+			panel.broken = true
+			if panel.is_door:
+				door_broken = true
+			else:
+				panel.item.tex = panel.broken_tex
+			return panel
+	return {}
 
 
 func collides(pos: Vector2, radius: float) -> bool:
