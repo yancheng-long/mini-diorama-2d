@@ -1273,7 +1273,7 @@ func _render_frame() -> void:
 		var k := clampf(float(fp.t) / float(fp.dur), 0.0, 1.0)
 		var ease_k := k * k * (3.0 - 2.0 * k)
 		var to_bag: bool = bool(fp.get("to_bag", false))
-		var dst_pos := (player_pos - facing_dir * 3.8) if to_bag else (player_pos + facing_dir * 4.0)
+		var dst_pos := (player_pos - facing_dir * 2.2) if to_bag else (player_pos + facing_dir * 4.0)
 		var cur_pos: Vector2 = fp.start_pos.lerp(dst_pos, ease_k)
 		var arc_h := 14.0 if to_bag else 8.0
 		var arc_z := lerpf(float(fp.start_z), 14.5, ease_k) + sin(k * PI) * arc_h
@@ -1325,11 +1325,11 @@ func _render_frame() -> void:
 	# Wearable tactical field backpack mounted snugly on the player's upper back!
 	if not _dead:
 		_draw_items.append({
-			"tex": WorldData.TEX_WEAR_BACKPACK, "slices": 10, "rows": 1, "row": 0,
-			"pos": player_pos - facing_dir * 3.6, "rot": _player_angle,
+			"tex": WorldData.TEX_WEAR_BACKPACK, "slices": 6, "rows": 1, "row": 0,
+			"pos": player_pos - facing_dir * 1.9, "rot": _player_angle,
 			"scale": Vector2(_player_squash.x * _wear_bag_squash.x, _player_squash.y * _wear_bag_squash.y),
 			"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
-			"lean_vec": _player_lean, "z_offset": 9.5, "no_shadow": true,
+			"lean_vec": _player_lean, "z_offset": 10.5, "no_shadow": true,
 			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 
