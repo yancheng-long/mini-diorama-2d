@@ -1,0 +1,165 @@
+class_name SearchableContainer
+extends RefCounted
+
+# Generic data-driven searchable container registry & instance factory.
+# Supports arbitrary container types (fridge, locker, crate, etc.), each with:
+# - Configurable initial world search duration (only triggers on first search)
+# - Configurable per-zone random search duration range (default 2.0 - 4.0s)
+# - Multi-zone layout searched sequentially top-to-bottom, left-to-right
+# - Configurable weighted random loot pool per container type
+
+const CONTAINER_SPECS := {
+	"fridge": {
+		"name": "冷藏冰箱",
+		"world_search_time": 1.25,
+		"zone_search_min": 2.0,
+		"zone_search_max": 4.0,
+		"world_slices": 27,
+		"ui_slices": 18,
+		"ui_back_end": 11,
+		"ui_front_start": 12,
+		"cover_style": "frosted_glass",
+		"zones": [
+			{"label": "上层左格", "norm_rect": Rect2(0.118, 0.163, 0.368, 0.337)},
+			{"label": "上层右格", "norm_rect": Rect2(0.513, 0.163, 0.368, 0.337)},
+			{"label": "下层左格", "norm_rect": Rect2(0.118, 0.533, 0.368, 0.337)},
+			{"label": "下层右格", "norm_rect": Rect2(0.513, 0.533, 0.368, 0.337)},
+		],
+		# Weighted random loot entries for convenience store refrigerator
+		"loot_table": [
+			{"id": "water", "weight": 44, "min_count": 1, "max_count": 3},
+			{"id": "battery", "weight": 20, "min_count": 1, "max_count": 2},
+			{"id": "ammo", "weight": 16, "min_count": 1, "max_count": 3},
+			{"id": "ammo_box", "weight": 10, "min_count": 1, "max_count": 1},
+			{"id": "flashlight", "weight": 10, "min_count": 1, "max_count": 1},
+		],
+		"zone_empty_chance": 0.22,
+		"max_items_per_zone": 2,
+		"min_total_items": 3,
+	},
+}
+
+
+static func get_spec(ctype: String) -> Dictionary:
+	return CONTAINER_SPECS.get(ctype, CONTAINER_SPECS["fridge"])
+
+
+static func create_instance(
+	id: String,
+	ctype: String,
+	pos: Vector2,
+	half_ext: Vector2,
+	tex_closed: Texture2D,
+	tex_opened: Texture2D,
+	ui_tex: Texture2D
+) -> Dictionary:
+	var spec := get_spec(ctype)
+	var zones: Array[Dictionary] = []
+	var zone_defs: Array = spec.zones
+	var total_items := 0
+	var next_z := 1
+
+	for zi in zone_defs.size():
+		var zd: Dictionary = zone_defs[zi]
+		var z_items: Array[Dictionary] = []
+		var dur := randf_range(float(spec.zone_search_min), float(spec.zone_search_max))
+		if randf() > float(spec.get("zone_empty_chance", 0.2)):
+			var roll_cnt := 1 if randf() < 0.62 else mini(int(spec.get("max_items_per_zone", 2)), 2)
+			for _k in roll_cnt:
+				var entry := _roll_loot_entry(spec.loot_table)
+				if not entry.is_empty():
+					var cnt := randi_range(int(entry.min_count), int(entry.max_count))
+					var offset := Vector2(randf_range(-20.0, 20.0), randf_range(-16.0, 18.0))
+					z_items.append({
+						"id": String(entry.id),
+						"count": cnt,
+						"pos": offset,
+						"vel": Vector2.ZERO,
+						"rot": randf_range(-0.22, 0.22),
+						"vrot": 0.0,
+						"lift": 0.0,
+						"z_order": next_z,
+					})
+					next_z += 1
+					total_items += 1
+		zones.append({
+			"index": zi,
+			"label": String(zd.label),
+			"norm_rect": zd.norm_rect,
+			"state": "covered",  # "covered" | "searching" | "revealed"
+			"search_t": 0.0,
+			"search_dur": dur,
+			"reveal_anim": 0.0,
+			"shake": 0.0,
+			"items": z_items,
+		})
+
+	# Guarantee minimum loot so a fresh fridge is never completely empty
+	var min_total := int(spec.get("min_total_items", 2))
+	while total_items < min_total and zones.size() > 0:
+		var pick_zi := randi() % zones.size()
+		var entry := _roll_loot_entry(spec.loot_table)
+		if entry.is_empty():
+			break
+		var cnt := randi_range(int(entry.min_count), int(entry.max_count))
+		zones[pick_zi].items.append({
+			"id": String(entry.id),
+			"count": cnt,
+			"pos": Vector2(randf_range(-18.0, 18.0), randf_range(-14.0, 16.0)),
+			"vel": Vector2.ZERO,
+			"rot": randf_range(-0.22, 0.22),
+			"vrot": 0.0,
+			"lift": 0.0,
+			"z_order": next_z,
+		})
+		next_z += 1
+		total_items += 1
+
+	return {
+		"id": id,
+		"type": ctype,
+		"name": String(spec.name),
+		"pos": pos,
+		"half_ext": half_ext,
+		"tex_closed": tex_closed,
+		"tex_opened": tex_opened,
+		"ui_tex": ui_tex,
+		"world_slices": int(spec.world_slices),
+		"ui_slices": int(spec.ui_slices),
+		"ui_back_end": int(spec.ui_back_end),
+		"ui_front_start": int(spec.ui_front_start),
+		"world_search_time": float(spec.world_search_time),
+		"searched_world": false,
+		"zones": zones,
+		"next_z": next_z,
+	}
+
+
+static func _roll_loot_entry(loot_table: Array) -> Dictionary:
+	var total_w := 0
+	for e in loot_table:
+		total_w += int(e.weight)
+	if total_w <= 0:
+		return {}
+	var r := randi() % total_w
+	var acc := 0
+	for e in loot_table:
+		acc += int(e.weight)
+		if r < acc:
+			return e
+	return loot_table[0]
+
+
+static func ensure_active_zone_searching(container: Dictionary) -> int:
+	# Ensures sequential top-to-bottom, left-to-right zone searching.
+	# Returns index of currently searching zone, or -1 if all zones are revealed.
+	var zones: Array = container.get("zones", [])
+	for i in zones.size():
+		if String(zones[i].state) == "searching":
+			return i
+	for i in zones.size():
+		if String(zones[i].state) == "covered":
+			zones[i].state = "searching"
+			zones[i].search_t = 0.0
+			return i
+	return -1

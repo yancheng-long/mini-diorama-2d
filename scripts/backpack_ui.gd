@@ -12,6 +12,9 @@ signal item_used(item_id: String)
 signal item_dropped_to_world(item_id: String, item_name: String, count: int)
 signal box_tapped(opened: bool)
 signal hotbar_modified
+signal container_item_taken(item_id: String, count: int)
+signal container_item_stored(item_id: String, count: int)
+signal container_zone_revealed
 
 var try_load_revolver_cb: Callable = Callable()
 var try_load_battery_cb: Callable = Callable()
@@ -104,6 +107,13 @@ var _char_toss_t: float = 0.0
 var _bag_tilt: Vector2 = Vector2.ZERO              # Smooth mouse-follow 2.5D parallax tilt!
 var _anim_clock: float = 0.0
 
+# Right-side 3x HD Searchable Container panel state
+var active_container: Dictionary = {}
+var _container_rect: Rect2 = Rect2()
+var _container_zone_rects: Array[Rect2] = []
+var _container_tilt: Vector2 = Vector2.ZERO
+var _container_shake: float = 0.0
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -145,11 +155,26 @@ func open_bag() -> void:
 	queue_redraw()
 
 
+func open_with_container(container: Dictionary) -> void:
+	active_container = container
+	_container_zone_rects.clear()
+	_container_shake = 2.5
+	SearchableContainer.ensure_active_zone_searching(active_container)
+	if is_open:
+		_char_vbounce += 4.0
+		queue_redraw()
+	else:
+		open_bag()
+
+
 func close_bag() -> void:
 	if not is_open:
 		return
 	_cancel_drag()
 	is_open = false
+	active_container = {}
+	_container_rect = Rect2()
+	_container_zone_rects.clear()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	closed.emit()
 	queue_redraw()
@@ -200,6 +225,32 @@ func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
 	if item_id == "battery":
 		return WorldData.TEX_UI_BATTERY_HD
 	return fallback
+
+
+func _world_tex_for(item_id: String) -> Texture2D:
+	match item_id:
+		"revolver": return WorldData.TEX_REVOLVER
+		"water": return WorldData.TEX_BOTTLE
+		"ammo_box": return WorldData.TEX_AMMO_BOX
+		"ammo": return WorldData.TEX_UI_AMMO_HD
+		"flashlight": return WorldData.TEX_FLASHLIGHT
+		"battery": return WorldData.TEX_BATTERY
+	return WorldData.TEX_BOTTLE
+
+
+func _world_slices_for(item_id: String) -> int:
+	match item_id:
+		"revolver": return 4
+		"water": return 5
+		"ammo_box": return 4
+		"ammo": return 10
+		"flashlight": return 3
+		"battery": return 4
+	return 4
+
+
+func _is_stackable_item(item_id: String) -> bool:
+	return item_id in ["water", "ammo", "ammo_box", "battery"]
 
 
 func add_pouch_item(item_id: String, item_name: String, tex: Texture2D, slices: int, drop_local: Vector2 = Vector2.INF) -> bool:
@@ -281,6 +332,31 @@ func _cancel_drag() -> void:
 				"tex": it.tex, "slices": int(it.slices), "count": int(_dragging.get("orig_count", 1)),
 			}
 			_hotbar.queue_redraw()
+	elif String(_dragging.source) == "container" and not active_container.is_empty():
+		var zi: int = int(_dragging.get("orig_zone", -1))
+		var zones: Array = active_container.get("zones", [])
+		if zi >= 0 and zi < zones.size():
+			var z: Dictionary = zones[zi]
+			var returned := false
+			if _is_stackable_item(String(it.id)):
+				for existing in z.items:
+					if String(existing.id) == String(it.id):
+						existing.count = int(existing.get("count", 1)) + 1
+						returned = true
+						break
+			if not returned:
+				z.items.append({
+					"id": String(it.id),
+					"count": 1,
+					"pos": Vector2(_dragging.get("orig_pos", Vector2.ZERO)),
+					"vel": Vector2.ZERO,
+					"rot": float(it.get("rot", 0.0)),
+					"vrot": 0.0,
+					"lift": 0.0,
+					"sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0,
+					"z_order": int(active_container.get("next_z", 1)),
+				})
+				active_container.next_z = int(active_container.get("next_z", 1)) + 1
 	_dragging = {}
 
 
@@ -319,6 +395,20 @@ func _process(delta: float) -> void:
 	if _bag_rect.size.x > 10.0:
 		raw_tilt = ((_mouse_pos - bag_c) / Vector2(360.0, 280.0)).clamp(Vector2(-1.0, -1.0), Vector2(1.0, 1.0))
 	_bag_tilt = _bag_tilt.lerp(raw_tilt, minf(1.0, dt * 10.0))
+
+	# Independent mouse-follow 3D tilt & sequential zone search for the right-side 3x HD container!
+	if not active_container.is_empty():
+		var cont_c := _container_rect.get_center()
+		var raw_ctilt := Vector2.ZERO
+		if _container_rect.size.x > 10.0:
+			raw_ctilt = ((_mouse_pos - cont_c) / Vector2(340.0, 280.0)).clamp(Vector2(-1.0, -1.0), Vector2(1.0, 1.0))
+		_container_tilt = _container_tilt.lerp(raw_ctilt, minf(1.0, dt * 10.0))
+		_container_shake = maxf(0.0, _container_shake - dt * 16.0)
+		if is_open:
+			_tick_container_search_and_physics(dt)
+	else:
+		_container_tilt = _container_tilt.lerp(Vector2.ZERO, minf(1.0, dt * 10.0))
+		_container_shake = 0.0
 
 	# Silky Side-View Magnified Revolver + Left Swing-Out Cylinder springs!
 	_rev_hold_t = maxf(0.0, _rev_hold_t - dt)
@@ -534,7 +624,8 @@ func _gui_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
 				var on_hotbar := (_find_belt_slot_at(_mouse_pos) >= 0)
-				if not on_hotbar and not _bag_rect.grow(18.0).has_point(_mouse_pos) and not _left_rect.grow(14.0).has_point(_mouse_pos):
+				var on_cont := (not active_container.is_empty()) and _container_rect.grow(18.0).has_point(_mouse_pos)
+				if not on_hotbar and not on_cont and not _bag_rect.grow(18.0).has_point(_mouse_pos) and not _left_rect.grow(14.0).has_point(_mouse_pos):
 					close_bag()
 					accept_event()
 					return
@@ -603,6 +694,44 @@ func _try_grab() -> void:
 		}
 		_char_vbounce += 4.0
 		_dragging = {"source": "belt", "orig_slot": bi, "orig_count": orig_cnt, "item": it, "prev_mouse": _mouse_pos, "start_mouse": _mouse_pos}
+		return
+
+	# 3. Grab from revealed right-side Searchable Container zone!
+	if not active_container.is_empty():
+		var hit := _find_container_item_at(_mouse_pos)
+		if not hit.is_empty():
+			var zi: int = int(hit.zone_idx)
+			var ii: int = int(hit.item_idx)
+			var zones: Array = active_container.get("zones", [])
+			var z: Dictionary = zones[zi]
+			var cit: Dictionary = z.items[ii]
+			var iid := String(cit.id)
+			var orig_pos: Vector2 = Vector2(cit.pos)
+			var cur_cnt := int(cit.get("count", 1))
+			if cur_cnt > 1:
+				cit.count = cur_cnt - 1
+				cit.sx = 1.24
+				cit.sy = 0.80
+			else:
+				z.items.remove_at(ii)
+			var spec: Dictionary = ITEM_SPECS.get(iid, {"vol": 1, "radius": 24.0, "hd_slices": 10, "name": iid})
+			var wtex := _world_tex_for(iid)
+			var wslices := _world_slices_for(iid)
+			_next_uid += 1
+			var it := {
+				"uid": _next_uid, "id": iid, "name": String(spec.get("name", iid)),
+				"tex": wtex, "slices": wslices,
+				"hd_tex": _hd_tex_for(iid, wtex), "hd_slices": int(spec.hd_slices),
+				"pos": _mouse_pos - _pouch_rect.get_center(), "vel": Vector2.ZERO,
+				"rot": float(cit.get("rot", 0.0)), "vrot": 0.0, "radius": float(spec.radius),
+				"sx": 1.15, "sy": 0.88, "vsx": 3.0, "vsy": -3.0, "lift_z": 12.0,
+				"clicks_left": 3 if iid == "ammo_box" else 0,
+			}
+			_char_vbounce += 4.0
+			_dragging = {
+				"source": "container", "orig_slot": -1, "orig_zone": zi, "orig_pos": orig_pos,
+				"orig_count": 1, "item": it, "prev_mouse": _mouse_pos, "start_mouse": _mouse_pos,
+			}
 
 
 func _spawn_bag_sparks(screen_pos: Vector2, count: int, col: Color, spd_max: float = 160.0) -> void:
@@ -755,6 +884,7 @@ func _try_release() -> void:
 	var bi := _find_belt_slot_at(_mouse_pos)
 	if bi >= 0 and _hotbar != null:
 		var dst: Dictionary = _hotbar.slots[bi]
+		var from_cont := (String(_dragging.source) == "container")
 		if String(dst.id) == "":
 			_hotbar.slots[bi] = {
 				"id": String(it.id), "name": String(it.name),
@@ -763,6 +893,8 @@ func _try_release() -> void:
 			_dragging = {}
 			_hotbar.queue_redraw()
 			hotbar_modified.emit()
+			if from_cont:
+				container_item_taken.emit(String(it.id), 1)
 			_char_vbounce += 3.5
 			return
 		elif String(dst.id) == String(it.id) and String(it.id) != "revolver":
@@ -770,14 +902,70 @@ func _try_release() -> void:
 			_dragging = {}
 			_hotbar.queue_redraw()
 			hotbar_modified.emit()
+			if from_cont:
+				container_item_taken.emit(String(it.id), 1)
 			_char_vbounce += 3.5
 			return
 
-	# 2. Dropped inside the backpack pouch? (Checks capacity if coming from belt!)
+	# 1b. Dropped into Right-Side Searchable Container? (Bidirectional storage + item stacking!)
+	if not active_container.is_empty() and _container_rect.grow(10.0).has_point(_mouse_pos):
+		var zi := _find_container_zone_at(_mouse_pos)
+		var zones: Array = active_container.get("zones", [])
+		if zi >= 0 and zi < zones.size():
+			var z: Dictionary = zones[zi]
+			if String(z.state) == "revealed":
+				var zrect: Rect2 = _container_zone_rects[zi]
+				var local_p := _mouse_pos - zrect.get_center()
+				var lim_x := maxf(10.0, zrect.size.x * 0.5 - 18.0)
+				var lim_y := maxf(10.0, zrect.size.y * 0.5 - 18.0)
+				local_p = local_p.clamp(Vector2(-lim_x, -lim_y), Vector2(lim_x, lim_y))
+				var from_player := (String(_dragging.source) != "container")
+				# Stack onto matching stackable item if dropped right on top of it!
+				var stacked := false
+				if _is_stackable_item(String(it.id)):
+					for other in z.items:
+						if String(other.id) == String(it.id) and Vector2(other.pos).distance_to(local_p) <= 24.0:
+							other.count = int(other.get("count", 1)) + 1
+							other.sx = 1.28
+							other.sy = 0.76
+							other.vsx = -2.0
+							other.vsy = 2.0
+							stacked = true
+							_spawn_bag_sparks(_mouse_pos, 6, Color("9ad4f0"), 110.0)
+							break
+				if not stacked:
+					z.items.append({
+						"id": String(it.id),
+						"count": 1,
+						"pos": local_p,
+						"vel": release_vel * 0.45,
+						"rot": randf_range(-0.28, 0.28),
+						"vrot": randf_range(-3.0, 3.0),
+						"lift": 0.0,
+						"sx": 1.24, "sy": 0.78, "vsx": 0.0, "vsy": 0.0,
+						"z_order": int(active_container.get("next_z", 1)),
+					})
+					active_container.next_z = int(active_container.get("next_z", 1)) + 1
+				_dragging = {}
+				if from_player:
+					container_item_stored.emit(String(it.id), 1)
+				_char_vbounce += 4.5
+				return
+			else:
+				# Locked / still searching zone -> tactile shake & bounce back!
+				z.shake = 6.0
+				_container_shake = 3.5
+				_cancel_drag()
+				return
+		_cancel_drag()
+		return
+
+	# 2. Dropped inside the backpack pouch? (Checks capacity if coming from belt or container!)
 	if _bag_rect.grow(10.0).has_point(_mouse_pos):
-		var coming_from_belt := (String(_dragging.source) == "belt")
-		if coming_from_belt and not can_add_item(String(it.id)):
-			# Full! Bounce back to belt cleanly
+		var from_cont := (String(_dragging.source) == "container")
+		var needs_cap := (String(_dragging.source) == "belt" or from_cont)
+		if needs_cap and not can_add_item(String(it.id)):
+			# Full! Bounce back cleanly
 			_cancel_drag()
 			return
 		it.pos = _mouse_pos - _pouch_rect.get_center()
@@ -787,10 +975,15 @@ func _try_release() -> void:
 		it.vsy = -6.2
 		pouch_items.append(it)
 		_dragging = {}
+		if from_cont:
+			container_item_taken.emit(String(it.id), 1)
 		_char_vbounce += 5.0
 		return
 
-	# 3. Dropped OUTSIDE the backpack -> AUTOMATICALLY DISCARD TO THE 2D MAP!
+	# 3. Dropped OUTSIDE the backpack -> if from container, bounce back safely; else discard to 2D map!
+	if String(_dragging.source) == "container":
+		_cancel_drag()
+		return
 	var drop_id := String(it.id)
 	var drop_name := String(it.name)
 	_dragging = {}
@@ -809,19 +1002,39 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.02, 0.03, 0.04, 0.42 * alpha))
 
 	# Balanced centered composition (leaving clean breathing room above the bottom hotbar!)
-	var left_w := 230.0
-	var bag_w := 384.0
-	var bag_h := 384.0
-	var gap := 48.0
-	var total_w := left_w + gap + bag_w
+	var has_cont := not active_container.is_empty()
 	var swing_y := (1.0 - prog) * 280.0
-	var base_x := (vp.x - total_w) * 0.5
-	var base_y := (vp.y - bag_h) * 0.5 - 32.0 + swing_y
+	if has_cont:
+		var left_w := 200.0
+		var bag_w := 340.0
+		var bag_h := 340.0
+		var cont_w := 304.0
+		var cont_h := 368.0
+		var gap1 := 24.0
+		var gap2 := 34.0
+		var total_w := left_w + gap1 + bag_w + gap2 + cont_w
+		var base_x := (vp.x - total_w) * 0.5 + 18.0
+		var base_y := (vp.y - bag_h) * 0.5 - 30.0 + swing_y
 
-	_left_rect = Rect2(base_x, base_y + 12.0, left_w, bag_h - 24.0)
-	_bag_rect = Rect2(base_x + left_w + gap, base_y, bag_w, bag_h)
-	# Tight inner oval cavity centered strictly inside the hollow dark cloth pouch (zero wall clipping!)
-	_pouch_rect = Rect2(_bag_rect.position.x + 100.0, _bag_rect.position.y + 92.0, 184.0, 156.0)
+		_left_rect = Rect2(base_x, base_y - 4.0, left_w, bag_h + 8.0)
+		_bag_rect = Rect2(base_x + left_w + gap1, base_y, bag_w, bag_h)
+		var b_sc := bag_w / 384.0
+		_pouch_rect = Rect2(_bag_rect.position.x + 100.0 * b_sc, _bag_rect.position.y + 92.0 * b_sc, 184.0 * b_sc, 156.0 * b_sc)
+		_container_rect = Rect2(_bag_rect.end.x + gap2, (vp.y - cont_h) * 0.5 - 30.0 + swing_y, cont_w, cont_h)
+	else:
+		var left_w := 230.0
+		var bag_w := 384.0
+		var bag_h := 384.0
+		var gap := 48.0
+		var total_w := left_w + gap + bag_w
+		var base_x := (vp.x - total_w) * 0.5
+		var base_y := (vp.y - bag_h) * 0.5 - 32.0 + swing_y
+
+		_left_rect = Rect2(base_x, base_y + 12.0, left_w, bag_h - 24.0)
+		_bag_rect = Rect2(base_x + left_w + gap, base_y, bag_w, bag_h)
+		# Tight inner oval cavity centered strictly inside the hollow dark cloth pouch (zero wall clipping!)
+		_pouch_rect = Rect2(_bag_rect.position.x + 100.0, _bag_rect.position.y + 92.0, 184.0, 156.0)
+		_container_rect = Rect2()
 
 	# === LEFT: BORDERLESS 3x HD FULL-BODY CHARACTER (fades smoothly aside when Revolver or Flashlight showcase pops up!) ===
 	var inspect_max := maxf(_rev_inspect_t, _fl_inspect_t)
@@ -829,8 +1042,12 @@ func _draw() -> void:
 	if char_a > 0.02:
 		_draw_left_portrait_panel(char_a)
 
-	# === RIGHT: 18-LAYER ORGANIC OPEN BACKPACK SPRITE-STACK MODEL WITH MOUSE-FOLLOW 3D TILT ===
+	# === CENTER: 18-LAYER ORGANIC OPEN BACKPACK SPRITE-STACK MODEL WITH MOUSE-FOLLOW 3D TILT ===
 	_draw_shaped_rucksack(prog, alpha)
+
+	# === RIGHT: 3x HD SPRITE-STACKED SEARCHABLE CONTAINER (when inspecting a fridge/cabinet!) ===
+	if has_cont:
+		_draw_container_panel(prog, alpha)
 
 	# === UNIFIED SILKY LOADING SHOWCASES (Side-View Revolver OR Side-View Flashlight!) ===
 	if _rev_inspect_t > 0.02:
@@ -846,7 +1063,8 @@ func _draw() -> void:
 	# === FLOATING DRAGGED ITEM (EXACTLY CENTERED ON MOUSE CURSOR!) + CONTEXT PROMPTS ===
 	if not _dragging.is_empty():
 		var dit: Dictionary = _dragging.item
-		var outside := (not _bag_rect.grow(10.0).has_point(_mouse_pos)) and (_find_belt_slot_at(_mouse_pos) < 0)
+		var in_cont := (not active_container.is_empty()) and _container_rect.grow(10.0).has_point(_mouse_pos)
+		var outside := (not _bag_rect.grow(10.0).has_point(_mouse_pos)) and (_find_belt_slot_at(_mouse_pos) < 0) and (not in_cont)
 		var spec: Dictionary = ITEM_SPECS.get(String(dit.id), {"hd_scale": 2.4})
 		var sc: float = float(spec.hd_scale) * 1.10
 		# Compensate vertical stack extrusion so the visual center of the item sits DEAD-CENTER on _mouse_pos!
@@ -871,7 +1089,17 @@ func _draw() -> void:
 			draw_rect(pr, Color(0.10, 0.24, 0.16, 0.94))
 			draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.38, 0.84, 0.52, 0.96))
 			draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.98, 0.90))
-		elif outside:
+		elif in_cont and String(_dragging.source) != "container":
+			var zi_hov := _find_container_zone_at(_mouse_pos)
+			var zones_hov: Array = active_container.get("zones", [])
+			var can_store := (zi_hov >= 0 and zi_hov < zones_hov.size() and String(zones_hov[zi_hov].state) == "revealed")
+			var tip := "松手存入 %s" % String(active_container.name) if can_store else "该区域尚未搜索完毕"
+			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 28.0, sz.x + 20.0, 22.0)
+			draw_rect(pr, Color(0.10, 0.22, 0.28, 0.94) if can_store else Color(0.32, 0.14, 0.12, 0.94))
+			draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.46, 0.80, 0.94, 0.96) if can_store else Color(0.88, 0.36, 0.28, 0.96))
+			draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.90, 0.96, 1.0))
+		elif outside and String(_dragging.source) != "container":
 			var tip := "松手丢弃到地面"
 			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
 			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 28.0, sz.x + 20.0, 22.0)
@@ -964,7 +1192,8 @@ func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
 	# 18-Layer Organic Open Backpack Sprite-Stack Pseudo-3D Model with REAL-TIME MOUSE-FOLLOW TILT!
 	var bag_c := _bag_rect.get_center()
 	var bag_tex: Texture2D = WorldData.TEX_UI_OPEN_BACKPACK
-	var bag_sc := Vector2(6.0, 6.0) * (0.86 + 0.14 * clampf(prog, 0.0, 1.12))
+	var fit_sc := _bag_rect.size.x / 384.0
+	var bag_sc := Vector2(6.0, 6.0) * fit_sc * (0.86 + 0.14 * clampf(prog, 0.0, 1.12))
 	var bag_rot := _bag_tilt.x * 0.065
 	# Each slice shifts smoothly with mouse parallax so you peer into the 3D soft open backpack!
 	var slice_step := Vector2(_bag_tilt.x * 1.15, -2.3 + _bag_tilt.y * 0.85)
@@ -1169,3 +1398,251 @@ func _draw_hd_stacked_item_vec(tex: Texture2D, slices: int, pos: Vector2, sc: Ve
 		draw_set_transform(lp, rot, sc)
 		draw_texture_rect_region(tex, dst, src, mod)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _tick_container_search_and_physics(dt: float) -> void:
+	var zones: Array = active_container.get("zones", [])
+	for zi in zones.size():
+		var z: Dictionary = zones[zi]
+		var st := String(z.state)
+		if st == "searching":
+			z.search_t = float(z.search_t) + dt
+			z.shake = maxf(float(z.get("shake", 0.0)) - dt * 8.0, 1.35)
+			if float(z.search_t) >= float(z.search_dur):
+				z.state = "revealed"
+				z.reveal_anim = 1.0
+				z.shake = 6.5
+				_container_shake = 4.2
+				# Pop newly revealed items with crisp Q-elastic bounce!
+				for cit in z.items:
+					cit.sx = 1.32
+					cit.sy = 0.72
+					cit.vsx = -2.8
+					cit.vsy = 2.8
+					cit.vel = Vector2(randf_range(-28.0, 28.0), randf_range(-22.0, 22.0))
+				if zi < _container_zone_rects.size():
+					var zc := _container_zone_rects[zi].get_center()
+					_spawn_bag_sparks(zc, 12, Color("8ed2f2"), 145.0)
+					_spawn_bag_sparks(zc, 6, Color("f6d468"), 110.0)
+				_char_vbounce += 4.2
+				container_zone_revealed.emit()
+				SearchableContainer.ensure_active_zone_searching(active_container)
+		else:
+			z.shake = maxf(0.0, float(z.get("shake", 0.0)) - dt * 18.0)
+			if st == "revealed":
+				z.reveal_anim = maxf(0.0, float(z.get("reveal_anim", 0.0)) - dt * 3.8)
+
+		# Gentle free-form physics & soft overlap stacking inside revealed zones
+		if String(z.state) == "revealed":
+			var z_items: Array = z.items
+			var lim_x := 36.0
+			var lim_y := 38.0
+			if zi < _container_zone_rects.size():
+				lim_x = maxf(14.0, _container_zone_rects[zi].size.x * 0.5 - 20.0)
+				lim_y = maxf(14.0, _container_zone_rects[zi].size.y * 0.5 - 20.0)
+			for cit in z_items:
+				cit.pos = Vector2(cit.pos) + Vector2(cit.get("vel", Vector2.ZERO)) * dt
+				cit.vel = Vector2(cit.get("vel", Vector2.ZERO)) * exp(-dt * 6.5)
+				cit.rot = wrapf(float(cit.get("rot", 0.0)) + float(cit.get("vrot", 0.0)) * dt, -PI, PI)
+				cit.vrot = float(cit.get("vrot", 0.0)) * exp(-dt * 5.8)
+				var sx := float(cit.get("sx", 1.0))
+				var sy := float(cit.get("sy", 1.0))
+				var vsx := float(cit.get("vsx", 0.0)) + ((1.0 - sx) * 260.0 - float(cit.get("vsx", 0.0)) * 13.0) * dt
+				var vsy := float(cit.get("vsy", 0.0)) + ((1.0 - sy) * 260.0 - float(cit.get("vsy", 0.0)) * 13.0) * dt
+				cit.vsx = vsx
+				cit.vsy = vsy
+				cit.sx = clampf(sx + vsx * dt, 0.72, 1.36)
+				cit.sy = clampf(sy + vsy * dt, 0.72, 1.36)
+				var cp: Vector2 = cit.pos
+				cp.x = clampf(cp.x, -lim_x, lim_x)
+				cp.y = clampf(cp.y, -lim_y, lim_y)
+				cit.pos = cp
+			# Soft overlap separation (0.68x allows natural stacking inside shelves!)
+			for a_i in z_items.size():
+				for b_i in range(a_i + 1, z_items.size()):
+					var a: Dictionary = z_items[a_i]
+					var b: Dictionary = z_items[b_i]
+					var diff: Vector2 = Vector2(b.pos) - Vector2(a.pos)
+					var min_d := 24.0
+					var d2 := diff.length_squared()
+					if d2 < min_d * min_d:
+						var dist := sqrt(maxf(0.01, d2))
+						var n := diff / dist if dist > 0.1 else Vector2(1.0, 0.0)
+						var push := (min_d - dist) * 0.35
+						a.pos = (Vector2(a.pos) - n * push).clamp(Vector2(-lim_x, -lim_y), Vector2(lim_x, lim_y))
+						b.pos = (Vector2(b.pos) + n * push).clamp(Vector2(-lim_x, -lim_y), Vector2(lim_x, lim_y))
+
+
+func _find_container_zone_at(screen_pos: Vector2) -> int:
+	for zi in _container_zone_rects.size():
+		if _container_zone_rects[zi].grow(4.0).has_point(screen_pos):
+			return zi
+	return -1
+
+
+func _find_container_item_at(screen_pos: Vector2) -> Dictionary:
+	var zones: Array = active_container.get("zones", [])
+	for zi in range(zones.size()):
+		if zi >= _container_zone_rects.size():
+			continue
+		var z: Dictionary = zones[zi]
+		if String(z.state) != "revealed":
+			continue
+		var zc := _container_zone_rects[zi].get_center()
+		var z_items: Array = z.items
+		for ii in range(z_items.size() - 1, -1, -1):
+			var cit: Dictionary = z_items[ii]
+			var spec: Dictionary = ITEM_SPECS.get(String(cit.id), {"radius": 24.0})
+			var ipos := zc + Vector2(cit.pos)
+			if ipos.distance_to(screen_pos) <= float(spec.radius) * 1.15:
+				return {"zone_idx": zi, "item_idx": ii}
+	return {}
+
+
+func _draw_container_panel(prog: float, alpha: float) -> void:
+	var ctex: Texture2D = active_container.ui_tex
+	var total_slices: int = int(active_container.ui_slices)
+	var back_end: int = int(active_container.ui_back_end)
+	var front_start: int = int(active_container.ui_front_start)
+	var sw := float(ctex.get_width()) / float(total_slices)
+	var sh := float(ctex.get_height())
+	var fit_sc := minf(_container_rect.size.x / sw, _container_rect.size.y / sh)
+	var sc_val := fit_sc * (0.86 + 0.14 * clampf(prog, 0.0, 1.12))
+	var cont_sc := Vector2(sc_val, sc_val)
+	var cont_rot := _container_tilt.x * 0.055
+	var slice_step := Vector2(_container_tilt.x * 1.15, -2.0 + _container_tilt.y * 0.78)
+	var shake_off := Vector2(sin(_anim_clock * 46.0), cos(_anim_clock * 38.0)) * (_container_shake * 0.65)
+	var cont_c := _container_rect.get_center() + shake_off
+	var content_a := clampf((prog - 0.25) / 0.45, 0.0, 1.0) * alpha
+
+	# Compute live zone screen rects aligned to the recessed interior shelf plane (slice ~5)
+	var zones: Array = active_container.get("zones", [])
+	_container_zone_rects.clear()
+	var shelf_origin := cont_c + slice_step * 5.0 - Vector2(sw * sc_val * 0.5, sh * sc_val * 0.5)
+	for zi in zones.size():
+		var nr: Rect2 = zones[zi].norm_rect
+		var zr := Rect2(
+			shelf_origin.x + nr.position.x * sw * sc_val,
+			shelf_origin.y + nr.position.y * sh * sc_val,
+			nr.size.x * sw * sc_val,
+			nr.size.y * sh * sc_val
+		)
+		_container_zone_rects.append(zr)
+
+	# PASS 0: Ground drop shadow beneath the 3x HD container
+	_draw_stack_slice_range(ctex, total_slices, 1, 0, 0, 2, cont_c + Vector2(12.0, 20.0), cont_sc, cont_rot, Vector2(0.0, -1.0), Color(0.01, 0.02, 0.03, 0.42 * alpha))
+
+	# PASS 1: Deep cold backplate, cabinet sides & internal shelves (slices 0..back_end)
+	_draw_stack_slice_range(ctex, total_slices, 1, 0, 0, back_end, cont_c, cont_sc, cont_rot, slice_step, Color(1, 1, 1, alpha))
+
+	# PASS 2: 3x HD Sprite-Stacked items nested INSIDE each REVEALED compartment!
+	if content_a > 0.02:
+		var hov_zone := _find_container_zone_at(_mouse_pos)
+		for zi in zones.size():
+			var z: Dictionary = zones[zi]
+			if String(z.state) != "revealed":
+				continue
+			var zr: Rect2 = _container_zone_rects[zi]
+			var zc := zr.get_center()
+			# Subtle icy highlight when hovering a revealed zone while dragging an item in
+			if not _dragging.is_empty() and hov_zone == zi:
+				draw_rect(zr.grow(-2.0), Color(0.42, 0.78, 0.94, 0.14 * content_a))
+				draw_rect(zr.grow(-2.0), Color(0.56, 0.86, 0.98, 0.48 * content_a), false, 2.0)
+
+			var z_items: Array = z.items
+			for cit in z_items:
+				var iid := String(cit.id)
+				var spec: Dictionary = ITEM_SPECS.get(iid, {"hd_scale": 2.2, "hd_slices": 10})
+				var base_sc: float = float(spec.hd_scale) * 0.88
+				var sc_vec := Vector2(base_sc * float(cit.get("sx", 1.0)), base_sc * float(cit.get("sy", 1.0)))
+				var htex := _hd_tex_for(iid, _world_tex_for(iid))
+				var hslices := int(spec.hd_slices)
+				var wp := zc + Vector2(cit.pos).rotated(cont_rot)
+				_draw_hd_stacked_item_vec(htex, hslices, wp + Vector2(4.0, 8.0), sc_vec, float(cit.get("rot", 0.0)) + cont_rot, Color(0.01, 0.02, 0.03, 0.48 * content_a))
+				_draw_hd_stacked_item_vec(htex, hslices, wp, sc_vec, float(cit.get("rot", 0.0)) + cont_rot, Color(1.0, 1.0, 1.0, content_a))
+				var cnt := int(cit.get("count", 1))
+				if cnt > 1:
+					var btxt := "×%d" % cnt
+					var bsz := _font.get_string_size(btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+					var br := Rect2(wp.x + 8.0, wp.y + 4.0, bsz.x + 6.0, 14.0)
+					draw_rect(br, Color(0.06, 0.08, 0.12, 0.86 * content_a))
+					draw_rect(Rect2(br.position.x, br.position.y, br.size.x, 1.5), Color(0.62, 0.84, 0.96, 0.85 * content_a))
+					draw_string(_font, br.position + Vector2(3.0, 11.0), btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.95, 0.97, 1.0, content_a))
+
+			if z_items.is_empty():
+				var etxt := "空"
+				var esz := _font.get_string_size(etxt, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+				draw_string(_font, zc - Vector2(esz.x * 0.5, -4.0), etxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.46, 0.56, 0.66, 0.55 * content_a))
+
+	# PASS 3: Front beveled rim, rubber gasket, hinges & top header fascia (slices front_start..end)
+	_draw_stack_slice_range(ctex, total_slices, 1, 0, front_start, total_slices - 1, cont_c, cont_sc, cont_rot, slice_step, Color(1, 1, 1, alpha))
+
+	# PASS 4: Diegetic Frosted Glass / Door Covers on "covered", "searching", and popping-open zones!
+	if content_a > 0.02:
+		var front_off := slice_step * float(total_slices - 6)
+		for zi in zones.size():
+			var z: Dictionary = zones[zi]
+			var st := String(z.state)
+			var rev_anim := float(z.get("reveal_anim", 0.0))
+			if st == "revealed" and rev_anim <= 0.01:
+				continue
+			var base_zr: Rect2 = _container_zone_rects[zi]
+			var z_shake := Vector2(sin(_anim_clock * 34.0 + float(zi)), cos(_anim_clock * 29.0 + float(zi))) * float(z.get("shake", 0.0))
+			var zr := Rect2(base_zr.position + front_off + z_shake, base_zr.size)
+			var cover_a := content_a if st != "revealed" else content_a * rev_anim
+			if st == "revealed":
+				# Pop & slide outward as cover disappears!
+				zr.position.y -= (1.0 - rev_anim) * 14.0
+				zr = zr.grow((1.0 - rev_anim) * 5.0)
+
+			# Opaque frosted-glass pixel shutter door completely hiding contents behind it
+			draw_rect(zr, Color(0.14, 0.19, 0.25, 0.96 * cover_a))
+			draw_rect(zr.grow(-3.0), Color(0.20, 0.28, 0.36, 0.95 * cover_a))
+			# Top & left metallic bevel + bottom/right shadow
+			draw_rect(Rect2(zr.position.x, zr.position.y, zr.size.x, 3.0), Color(0.46, 0.58, 0.68, 0.85 * cover_a))
+			draw_rect(Rect2(zr.position.x, zr.position.y, 3.0, zr.size.y), Color(0.38, 0.48, 0.58, 0.78 * cover_a))
+			draw_rect(Rect2(zr.position.x, zr.end.y - 3.0, zr.size.x, 3.0), Color(0.08, 0.11, 0.15, 0.90 * cover_a))
+			# Diagonal frosted-glass pixel sheen streaks
+			for k in 3:
+				var sx0 := zr.position.x + 12.0 + float(k) * 26.0
+				var sy0 := zr.position.y + 10.0
+				draw_line(Vector2(sx0, sy0), Vector2(sx0 - 8.0, sy0 + 22.0), Color(0.56, 0.74, 0.86, 0.24 * cover_a), 3.0)
+			# Brushed steel vertical handle on inner edge
+			var hx := (zr.end.x - 10.0) if (zi % 2 == 0) else (zr.position.x + 7.0)
+			draw_rect(Rect2(hx, zr.get_center().y - 14.0, 3.0, 28.0), Color(0.68, 0.76, 0.84, 0.85 * cover_a))
+
+			var zc := zr.get_center()
+			if st == "searching":
+				var prog_z := clampf(float(z.search_t) / maxf(0.1, float(z.search_dur)), 0.0, 1.0)
+				# Tactile scanning bar shimmer sweeping across the frosted door
+				var scan_y := zr.position.y + 6.0 + fmod(_anim_clock * 64.0, maxf(10.0, zr.size.y - 12.0))
+				draw_rect(Rect2(zr.position.x + 4.0, scan_y, zr.size.x - 8.0, 3.0), Color(0.95, 0.80, 0.36, 0.36 * cover_a))
+				# Golden circular progress ring + orbiting magnifying glass (Delta-Force / extraction style!)
+				var rr := 20.0
+				draw_circle(zc, rr + 3.0, Color(0.06, 0.08, 0.12, 0.72 * cover_a))
+				draw_arc(zc, rr, 0.0, TAU, 32, Color(0.12, 0.15, 0.20, 0.88 * cover_a), 3.8)
+				draw_arc(zc, rr, -PI * 0.5, -PI * 0.5 + TAU * prog_z, 32, Color(0.95, 0.78, 0.32, 0.96 * cover_a), 3.2)
+				var orb := Vector2(cos(_anim_clock * 5.6) * 2.4, sin(_anim_clock * 5.6) * 2.4)
+				var mc := zc + orb + Vector2(-2.0, -2.0)
+				draw_arc(mc, 6.0, 0.0, TAU, 18, Color(0.94, 0.96, 1.0, 0.94 * cover_a), 2.0)
+				draw_line(mc + Vector2(4.2, 4.2), mc + Vector2(9.0, 9.0), Color(0.94, 0.82, 0.44, 0.96 * cover_a), 2.4)
+				# Active border pulse on the cabinet compartment
+				draw_rect(zr.grow(-1.0), Color(0.95, 0.78, 0.32, (0.45 + 0.30 * sin(_anim_clock * 9.0)) * cover_a), false, 2.0)
+			elif st == "covered":
+				# Subtle waiting-to-search emblem
+				draw_arc(zc, 11.0, 0.0, TAU, 18, Color(0.46, 0.58, 0.68, 0.42 * cover_a), 1.8)
+				draw_circle(zc, 3.0, Color(0.56, 0.68, 0.78, 0.50 * cover_a))
+
+	# Container name & progress readout cleanly beneath the 3x HD fridge
+	var rev_cnt := 0
+	for z in zones:
+		if String(z.state) == "revealed":
+			rev_cnt += 1
+	var status_str := "已搜完" if rev_cnt >= zones.size() else "搜索中 %d/%d" % [rev_cnt, zones.size()]
+	var title_txt := "%s · %s" % [String(active_container.name), status_str]
+	var tsz := _font.get_string_size(title_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+	var tx := cont_c.x - tsz.x * 0.5
+	var ty := _container_rect.end.y + 10.0
+	draw_string(_font, Vector2(tx + 1.0, ty + 1.0), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.04, 0.05, 0.07, 0.9 * alpha))
+	draw_string(_font, Vector2(tx, ty), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.84, 0.90, 0.96, alpha))
+

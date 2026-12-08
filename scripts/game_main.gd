@@ -87,6 +87,7 @@ var _has_pointer := false
 var _inventory_open := false
 var _door_angle := 0.0
 var _hovered_interact: Dictionary = {}
+var _active_search: Dictionary = {}
 
 # Pre-allocated draw buffers (zero GC churn per frame)
 var _draw_items: Array[Dictionary] = []
@@ -146,6 +147,9 @@ func _ready() -> void:
 	hud.backpack.item_used.connect(_on_backpack_item_used)
 	hud.backpack.item_dropped_to_world.connect(_on_backpack_item_dropped)
 	hud.backpack.box_tapped.connect(func(opened: bool): combat.play_sfx(SFX_PICKUP, -2.5 if opened else -6.5, 0.12))
+	hud.backpack.container_item_taken.connect(_on_container_item_taken)
+	hud.backpack.container_item_stored.connect(_on_container_item_stored)
+	hud.backpack.container_zone_revealed.connect(func(): combat.play_sfx(SFX_PICKUP, -3.5, 0.10))
 	hud.backpack.try_load_revolver_cb = _try_manual_load_revolver
 	hud.backpack.try_load_battery_cb = _try_load_battery_into_flashlight
 	hud.quick_wheel.action_triggered.connect(_on_quick_wheel_action)
@@ -684,6 +688,23 @@ func do_interact(target: Dictionary) -> void:
 			target_pos = bt.pos
 			bt.collected = true
 			_route_pickup(target_pos, float(bt.get("z_offset", 0.0)), "battery", "干电池", WorldData.TEX_BATTERY, 4, WorldData.TEX_UI_BATTERY_HD, 10, false, Color("e8a864"))
+	elif target.kind == "container":
+		var cont: Dictionary = target.ref
+		target_pos = cont.pos
+		if bool(cont.searched_world):
+			# Already searched before: skip world ring progress and open immediately!
+			_active_search = {}
+			hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+			hud.backpack.open_with_container(cont)
+			combat.play_sfx(SFX_DOOR, -6.5, 0.08)
+		else:
+			# First-time search: start circular ring progress bar at container position!
+			_active_search = {
+				"container": cont,
+				"t": 0.0,
+				"dur": float(cont.world_search_time),
+			}
+			combat.play_sfx(SFX_PICKUP, -8.0, 0.08)
 
 	# Trigger expressive universal upper-body reach-and-grab animation
 	var to_t := target_pos - player_pos
@@ -694,6 +715,29 @@ func do_interact(target: Dictionary) -> void:
 		_interact_angle = _player_angle
 	_interact_t = 0.34
 	_player_squash = Vector2(1.10, 0.91)
+
+
+func _on_container_item_taken(item_id: String, count: int) -> void:
+	if item_id == "water":
+		bag += count
+	elif item_id == "revolver":
+		has_revolver = true
+	elif item_id == "flashlight":
+		has_flashlight = true
+	combat.play_sfx(SFX_PICKUP, -4.0, 0.08)
+
+
+func _on_container_item_stored(item_id: String, count: int) -> void:
+	if item_id == "water":
+		bag = maxi(0, bag - count)
+	elif item_id == "revolver":
+		if hud.backpack.count_item_total("revolver") <= 0:
+			has_revolver = false
+	elif item_id == "flashlight":
+		if hud.backpack.count_item_total("flashlight") <= 0:
+			has_flashlight = false
+			flashlight_on = false
+	combat.play_sfx(SFX_PICKUP, -6.5, 0.12)
 
 
 func _spawn_grab_ripple(start_pos: Vector2, start_z: float) -> void:
@@ -841,11 +885,34 @@ func _process(delta: float) -> void:
 		_flashlight_active(),
 		fl_anchor
 	)
-	if not _hovered_interact.is_empty():
+	if not _hovered_interact.is_empty() and _active_search.is_empty():
 		var tip_world: Vector2 = _hovered_interact.pos + up_dir * float(_hovered_interact.top_z)
 		hud.update_hover_tooltip(true, xform * tip_world, _hovered_interact.name, _hovered_interact.action, _hovered_interact.in_range)
 	else:
 		hud.update_hover_tooltip(false, Vector2.ZERO, "", "", false)
+
+	# World-space circular search progress ring (only triggers on first search of a container)
+	if not _active_search.is_empty():
+		var sc: Dictionary = _active_search.container
+		if _dead or hud.backpack.is_open or hud.radio_menu.is_open or player_pos.distance_to(sc.pos) > 48.0:
+			_active_search = {}
+			hud.search_ring.set_search_state(false, Vector2.ZERO, 0.0)
+		else:
+			_active_search.t = float(_active_search.t) + world_dt
+			var dur: float = maxf(0.05, float(_active_search.dur))
+			var prog := clampf(float(_active_search.t) / dur, 0.0, 1.0)
+			var ring_world: Vector2 = sc.pos + up_dir * (float(sc.world_slices) * 0.55 * _renderer.layer_spacing)
+			hud.search_ring.set_search_state(true, xform * ring_world, prog, "搜索中")
+			if float(_active_search.t) >= dur:
+				sc.searched_world = true
+				_active_search = {}
+				hud.search_ring.set_search_state(false, Vector2.ZERO, 0.0)
+				_spawn_grab_ripple(sc.pos, 14.0)
+				combat.play_sfx(SFX_DOOR, -4.5, 0.08)
+				hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+				hud.backpack.open_with_container(sc)
+	else:
+		hud.search_ring.set_search_state(false, Vector2.ZERO, 0.0)
 
 
 func _tick_player(delta: float) -> void:
@@ -1137,6 +1204,22 @@ func _tick_interaction() -> void:
 				"pos": bt.pos, "top_z": float(bt.get("z_offset", 0.0)) + 5.0,
 			}
 
+	for cont in world.searchable_containers:
+		var cpos: Vector2 = cont.pos
+		var cd := mouse_world.distance_to(cpos)
+		var c_in_box := Rect2(cpos - Vector2(16.0, 20.0), Vector2(32.0, 32.0)).has_point(mouse_world)
+		if (cd < best_d or c_in_box) and _has_line_of_sight(player_pos, cpos):
+			var dist_p := player_pos.distance_to(cpos)
+			if dist_p <= maxf(58.0, _item_detect_range(cpos)):
+				best_d = minf(best_d, cd)
+				_hovered_interact = {
+					"kind": "container", "ref": cont,
+					"name": String(cont.name),
+					"action": "查看" if bool(cont.searched_world) else "搜索",
+					"in_range": dist_p <= 44.0,
+					"pos": cpos, "top_z": float(cont.world_slices) * _renderer.layer_spacing,
+				}
+
 
 func _tick_camera(delta: float) -> void:
 	var cam_turn := 0.0
@@ -1170,6 +1253,20 @@ func _render_frame() -> void:
 
 	for p in world.static_props:
 		_draw_items.append(p)
+
+	# Searchable containers (swap sprite-stack texture once searched_world == true!)
+	for cont in world.searchable_containers:
+		var cpos: Vector2 = cont.pos
+		var is_hov: bool = (not _hovered_interact.is_empty() and _hovered_interact.kind == "container" and _hovered_interact.ref == cont)
+		var is_searching_this: bool = (not _active_search.is_empty() and _active_search.container == cont)
+		var cout := 1.0 if (is_hov or is_searching_this or (player_pos.distance_to(cpos) <= 38.0 and _has_line_of_sight(player_pos, cpos))) else 0.0
+		_draw_items.append({
+			"tex": cont.tex_opened if bool(cont.searched_world) else cont.tex_closed,
+			"slices": int(cont.world_slices), "rows": 1, "row": 0,
+			"pos": cpos, "rot": 0.0, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.12 if is_searching_this else 0.0, "outline": cout,
+			"lean_vec": Vector2.ZERO, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
+		})
 
 	var door_off := WorldData.DOOR_POS - player_pos
 	var door_out := 1.0 if (door_off.length() < 55.0 and door_off.normalized().dot(facing_dir) > 0.0) else 0.0

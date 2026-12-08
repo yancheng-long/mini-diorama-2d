@@ -61,6 +61,8 @@ const TEX_DOOR := preload("res://assets/sprites/shop_2020_door.png")
 const TEX_DOOR_BROKEN := preload("res://assets/sprites/shop_2020_door_broken.png")
 const TEX_SHELF := preload("res://assets/sprites/prop_shelf.png")
 const TEX_FRIDGE := preload("res://assets/sprites/prop_fridge.png")
+const TEX_FRIDGE_OPENED := preload("res://assets/sprites/prop_fridge_opened.png")
+const TEX_UI_FRIDGE_HD := preload("res://assets/sprites/ui_fridge_hd_stack.png")
 const TEX_COUNTER := preload("res://assets/sprites/prop_counter.png")
 const TEX_REVOLVER := preload("res://assets/sprites/prop_revolver.png")
 const TEX_GIB_ARM := preload("res://assets/sprites/prop_gib_arm.png")
@@ -98,6 +100,7 @@ var bottles: Array[Dictionary] = []
 var ammo_pickups: Array[Dictionary] = []
 var battery_pickups: Array[Dictionary] = []
 var glass_panels: Array[Dictionary] = []
+var searchable_containers: Array[Dictionary] = []
 var revolver_pickup: Dictionary = {}
 var flashlight_pickup: Dictionary = {}
 var door_open: bool = false
@@ -175,9 +178,10 @@ func build_district() -> void:
 	colliders.append(Rect2(84, -107, 38, 8))   # Front-left glass wall
 	colliders.append(Rect2(142, -107, 38, 8))  # Front-right glass wall
 
-	# Realistic interior furniture (refrigerators, shelves, checkout counter)
-	_add_prop_box(TEX_FRIDGE, 27, Vector2(114, -158), Vector2(26, 8))
-	_add_prop_box(TEX_FRIDGE, 27, Vector2(150, -158), Vector2(26, 8))
+	# Realistic interior furniture (searchable refrigerators, shelves, checkout counter)
+	searchable_containers.clear()
+	_add_searchable_container("fridge_left", "fridge", Vector2(114, -158), Vector2(26, 8), TEX_FRIDGE, TEX_FRIDGE_OPENED, TEX_UI_FRIDGE_HD)
+	_add_searchable_container("fridge_right", "fridge", Vector2(150, -158), Vector2(26, 8), TEX_FRIDGE, TEX_FRIDGE_OPENED, TEX_UI_FRIDGE_HD)
 	_add_prop_box(TEX_SHELF, 22, Vector2(152, -134), Vector2(26, 6))
 	_add_prop_box(TEX_SHELF, 22, Vector2(152, -118), Vector2(26, 6))
 	_add_prop_box(TEX_COUNTER, 15, Vector2(106, -124), Vector2(22, 8))
@@ -239,6 +243,20 @@ func build_district() -> void:
 
 func _add_prop_box(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2) -> void:
 	static_props.append(_make_item(tex, slices, 1, 0, pos, 0.0, 1))
+	colliders.append(Rect2(pos - col_size * 0.5, col_size))
+
+
+func _add_searchable_container(
+	id: String,
+	ctype: String,
+	pos: Vector2,
+	col_size: Vector2,
+	tex_closed: Texture2D,
+	tex_opened: Texture2D,
+	ui_tex: Texture2D
+) -> void:
+	var inst := SearchableContainer.create_instance(id, ctype, pos, col_size * 0.5, tex_closed, tex_opened, ui_tex)
+	searchable_containers.append(inst)
 	colliders.append(Rect2(pos - col_size * 0.5, col_size))
 
 
