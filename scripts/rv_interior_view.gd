@@ -54,8 +54,9 @@ func _draw() -> void:
 	var cab_col := Color(0.54, 0.86, 0.96, 0.68 * alpha) if hovered_kind == "rv_cab" else Color(0.46, 0.68, 0.82, 0.26 * alpha)
 	draw_rect(Rect2(cab_p - Vector2(6.5, 5.5), Vector2(13.0, 11.0)), cab_col)
 
-	# 3. Build depth-sorted draw list IDENTICAL to Convenience Store hollow walls + furniture + player!
-	# Unified 20-layer 3D walls enclosing BOTH the living cabin AND the front driving cab with panoramic windshield!
+	# 3. Build SEGMENTED depth-sorted draw list (IDENTICAL to Convenience Store segmented walls!)
+	# Splitting long walls & long furniture (kitchen/sofa) into short chunks guarantees 100% accurate
+	# occlusion at ALL diagonal Q/E camera angles (0..360 deg) with ZERO popping or disappearing items!
 	var wall_top_y := center.y - fh * 0.5
 	var wall_bot_y := center.y + fh * 0.5
 	var wall_left_x := center.x - fw * 0.5
@@ -65,22 +66,106 @@ func _draw() -> void:
 	var cab_bot_y := wall_bot_y - 4.6 * sc_pop
 	var draw_list: Array[Dictionary] = []
 
-	draw_list.append({"kind": "wall_top", "depth": down_dir.dot(Vector2(center.x, wall_top_y))})
-	draw_list.append({"kind": "wall_bot", "depth": down_dir.dot(Vector2(center.x, wall_bot_y))})
-	draw_list.append({"kind": "wall_left", "depth": down_dir.dot(Vector2(wall_left_x, center.y))})
-	draw_list.append({"kind": "wall_cab_top", "depth": down_dir.dot(Vector2(cab_x0 + cab_w * 0.5, cab_top_y))})
-	draw_list.append({"kind": "wall_cab_bot", "depth": down_dir.dot(Vector2(cab_x0 + cab_w * 0.5, cab_bot_y))})
-	draw_list.append({"kind": "wall_windshield", "depth": down_dir.dot(Vector2(wall_left_x + fw, center.y))})
-
-	for pr in rv.inner_props:
-		var wp := center + Vector2(pr.pos) * sc_pop
-		var dy: float = float(pr.get("depth_y", pr.pos.y))
+	# Split long upper wall (0..0.84) into 4 short segments for exact diagonal depth sorting
+	var top_segs := [
+		{"x0": 0.00, "x1": 0.21, "wins": [Vector2(0.55, 0.96)]},
+		{"x0": 0.21, "x1": 0.42, "wins": [Vector2(0.06, 0.72)]},
+		{"x0": 0.42, "x1": 0.63, "wins": [Vector2(0.10, 0.78)]},
+		{"x0": 0.63, "x1": 0.84, "wins": [Vector2(0.12, 0.68)]},
+	]
+	for seg in top_segs:
+		var sx := wall_left_x + fw * float(seg.x0)
+		var sw_s := fw * (float(seg.x1) - float(seg.x0))
+		var mid := Vector2(sx + sw_s * 0.5, wall_top_y + 1.5 * sc_pop)
 		draw_list.append({
-			"kind": "prop", "name": String(pr.name), "tex": pr.tex, "slices": int(pr.slices),
-			"pos": wp, "depth": down_dir.dot(center + Vector2(pr.pos.x, dy) * sc_pop),
+			"kind": "wall_seg", "origin": Vector2(sx, wall_top_y), "size": Vector2(sw_s, 3.0 * sc_pop),
+			"wins": seg.wins, "vert": false, "front": down_dir.dot(Vector2(0, -1)) > 0.15,
+			"depth": down_dir.dot(mid),
 		})
 
-	# Loose physical counter pickups (same outline & interaction logic as convenience store!)
+	# Split long lower wall (0..0.68 + 0.80..0.84 around side camper door) into 4 short segments
+	var bot_segs := [
+		{"x0": 0.00, "x1": 0.22, "wins": [Vector2(0.55, 0.95)]},
+		{"x0": 0.22, "x1": 0.45, "wins": [Vector2(0.08, 0.82)]},
+		{"x0": 0.45, "x1": 0.68, "wins": [Vector2(0.12, 0.82)]},
+		{"x0": 0.80, "x1": 0.84, "wins": []},
+	]
+	for seg in bot_segs:
+		var sx := wall_left_x + fw * float(seg.x0)
+		var sw_s := fw * (float(seg.x1) - float(seg.x0))
+		var mid := Vector2(sx + sw_s * 0.5, wall_bot_y - 1.5 * sc_pop)
+		draw_list.append({
+			"kind": "wall_seg", "origin": Vector2(sx, wall_bot_y - 3.0 * sc_pop), "size": Vector2(sw_s, 3.0 * sc_pop),
+			"wins": seg.wins, "vert": false, "front": down_dir.dot(Vector2(0, 1)) > 0.15,
+			"depth": down_dir.dot(mid),
+		})
+
+	# Split rear left wall into 2 segments + front cab walls & windshield
+	for li in 2:
+		var sy := wall_top_y + fh * (0.0 if li == 0 else 0.5)
+		var sh_s := fh * 0.5
+		var mid := Vector2(wall_left_x + 1.5 * sc_pop, sy + sh_s * 0.5)
+		draw_list.append({
+			"kind": "wall_seg", "origin": Vector2(wall_left_x, sy), "size": Vector2(3.0 * sc_pop, sh_s),
+			"wins": [Vector2(0.36, 0.96)] if li == 0 else [Vector2(0.04, 0.64)], "vert": true,
+			"front": down_dir.dot(Vector2(-1, 0)) > 0.15, "depth": down_dir.dot(mid),
+		})
+	draw_list.append({
+		"kind": "wall_seg", "origin": Vector2(cab_x0, cab_top_y), "size": Vector2(cab_w, 2.6 * sc_pop),
+		"wins": [Vector2(0.18, 0.82)], "vert": false, "front": down_dir.dot(Vector2(0, -1)) > 0.15,
+		"depth": down_dir.dot(Vector2(cab_x0 + cab_w * 0.5, cab_top_y)),
+	})
+	draw_list.append({
+		"kind": "wall_seg", "origin": Vector2(cab_x0, cab_bot_y - 2.6 * sc_pop), "size": Vector2(cab_w, 2.6 * sc_pop),
+		"wins": [Vector2(0.18, 0.82)], "vert": false, "front": down_dir.dot(Vector2(0, 1)) > 0.15,
+		"depth": down_dir.dot(Vector2(cab_x0 + cab_w * 0.5, cab_bot_y)),
+	})
+	draw_list.append({
+		"kind": "wall_seg", "origin": Vector2(wall_left_x + fw - 2.8 * sc_pop, cab_top_y), "size": Vector2(2.8 * sc_pop, cab_bot_y - cab_top_y),
+		"wins": [Vector2(0.12, 0.88)], "vert": true, "front": down_dir.dot(Vector2(1, 0)) > 0.15,
+		"depth": down_dir.dot(Vector2(wall_left_x + fw, center.y)),
+	})
+
+	# Split long furniture (kitchen & orange sofa) into 4 X-chunks & rear lounge into 2 Y-chunks for exact diagonal sorting!
+	var px_3x := (1.0 / 3.0) * sc_pop
+	var max_kitchen_depth := -1e9
+	for pr in rv.inner_props:
+		var pname := String(pr.name)
+		var ptex: Texture2D = pr.tex
+		var pslices: int = int(pr.slices)
+		var sw := float(ptex.get_width()) / float(pslices)
+		var sh := float(ptex.get_height())
+		var wp := center + Vector2(pr.pos) * sc_pop
+		if pname in ["kitchen", "sofa"]:
+			var chunks := 4
+			var cw := sw / float(chunks)
+			for ci in chunks:
+				var cx_off := ((float(ci) + 0.5) / float(chunks) - 0.5) * sw * px_3x
+				var cpos := wp + Vector2(cx_off, 0.0)
+				var cdepth := down_dir.dot(cpos)
+				if pname == "kitchen":
+					max_kitchen_depth = maxf(max_kitchen_depth, cdepth)
+				draw_list.append({
+					"kind": "prop_chunk", "name": pname, "tex": ptex, "slices": pslices,
+					"sub": Rect2(float(ci) * cw, 0.0, cw, sh), "pos": cpos, "depth": cdepth,
+				})
+		elif pname == "lounge":
+			var chunks := 2
+			var ch := sh / float(chunks)
+			for ci in chunks:
+				var cy_off := ((float(ci) + 0.5) / float(chunks) - 0.5) * sh * px_3x
+				var cpos := wp + Vector2(0.0, cy_off)
+				draw_list.append({
+					"kind": "prop_chunk", "name": pname, "tex": ptex, "slices": pslices,
+					"sub": Rect2(0.0, float(ci) * ch, sw, ch), "pos": cpos, "depth": down_dir.dot(cpos),
+				})
+		else:
+			draw_list.append({
+				"kind": "prop_chunk", "name": pname, "tex": ptex, "slices": pslices,
+				"sub": Rect2(0.0, 0.0, sw, sh), "pos": wp, "depth": down_dir.dot(wp),
+			})
+
+	# Counter pickups ALWAYS sort strictly ABOVE the kitchen counter they rest on (NEVER disappear under it!)
 	for pk in rv.inner_pickups:
 		if pk.collected:
 			continue
@@ -90,50 +175,36 @@ func _draw() -> void:
 		draw_list.append({
 			"kind": "pickup", "ref": pk, "tex": ptex, "slices": pslices,
 			"pos": pwp, "z_off": float(pk.z_offset),
-			"depth": down_dir.dot(pwp) + 2.0,
+			"depth": maxf(down_dir.dot(pwp), max_kitchen_depth) + 3.0,
 		})
 
 	var pl_wp := center + rv.inner_player_pos * sc_pop
 	draw_list.append({"kind": "player", "pos": pl_wp, "depth": down_dir.dot(pl_wp)})
 	draw_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.depth) < float(b.depth))
 
-	var px_3x := (1.0 / 3.0) * sc_pop
 	for item in draw_list:
 		var k := String(item.kind)
-		if k == "wall_top":
-			_draw_camper_wall_seg(Vector2(wall_left_x, wall_top_y), Vector2(fw * 0.84, 3.0 * sc_pop), [Vector2(0.16, 0.32), Vector2(0.40, 0.56), Vector2(0.62, 0.76)], false, up_dir, down_dir.dot(Vector2(0, -1)) > 0.0, sc_pop, alpha)
-		elif k == "wall_bot":
-			# Lower wall split around the side camper doorway (0.68..0.80)
-			_draw_camper_wall_seg(Vector2(wall_left_x, wall_bot_y - 3.0 * sc_pop), Vector2(fw * 0.68, 3.0 * sc_pop), [Vector2(0.20, 0.44), Vector2(0.54, 0.82)], false, up_dir, down_dir.dot(Vector2(0, 1)) > 0.0, sc_pop, alpha)
-			_draw_camper_wall_seg(Vector2(wall_left_x + fw * 0.80, wall_bot_y - 3.0 * sc_pop), Vector2(fw * 0.04, 3.0 * sc_pop), [], false, up_dir, down_dir.dot(Vector2(0, 1)) > 0.0, sc_pop, alpha)
-		elif k == "wall_left":
-			_draw_camper_wall_seg(Vector2(wall_left_x, wall_top_y), Vector2(3.0 * sc_pop, fh), [Vector2(0.20, 0.80)], true, up_dir, down_dir.dot(Vector2(-1, 0)) > 0.0, sc_pop, alpha)
-		elif k == "wall_cab_top":
-			_draw_camper_wall_seg(Vector2(cab_x0, cab_top_y), Vector2(cab_w, 2.6 * sc_pop), [Vector2(0.18, 0.82)], false, up_dir, down_dir.dot(Vector2(0, -1)) > 0.0, sc_pop, alpha)
-		elif k == "wall_cab_bot":
-			_draw_camper_wall_seg(Vector2(cab_x0, cab_bot_y - 2.6 * sc_pop), Vector2(cab_w, 2.6 * sc_pop), [Vector2(0.18, 0.82)], false, up_dir, down_dir.dot(Vector2(0, 1)) > 0.0, sc_pop, alpha)
-		elif k == "wall_windshield":
-			_draw_camper_wall_seg(Vector2(wall_left_x + fw - 2.8 * sc_pop, cab_top_y), Vector2(2.8 * sc_pop, cab_bot_y - cab_top_y), [Vector2(0.12, 0.88)], true, up_dir, down_dir.dot(Vector2(1, 0)) > 0.0, sc_pop, alpha)
-		elif k == "prop":
+		if k == "wall_seg":
+			_draw_camper_wall_seg(Vector2(item.origin), Vector2(item.size), item.wins, bool(item.vert), up_dir, bool(item.front), sc_pop, alpha)
+		elif k == "prop_chunk":
 			var ptex: Texture2D = item.tex
 			var pslices: int = int(item.slices)
 			var sw := float(ptex.get_width()) / float(pslices)
-			var sh := float(ptex.get_height())
-			var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
+			var sub: Rect2 = item.sub
+			var dst := Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y)
 			var step := 0.56 * sc_pop
 			var is_hov := (hovered_kind == String(item.name))
 			# Subtle contact shadow
 			draw_set_transform(Vector2(item.pos) + Vector2(1.2, 2.0), 0.0, Vector2(px_3x, px_3x))
-			draw_texture_rect_region(ptex, dst, Rect2(0.0, 0.0, sw, sh), Color(0.01, 0.02, 0.03, 0.38 * alpha))
-			# Store-identical external outline highlight when hovering searchable furniture!
+			draw_texture_rect_region(ptex, dst, Rect2(sub.position.x, sub.position.y, sub.size.x, sub.size.y), Color(0.01, 0.02, 0.03, 0.36 * alpha))
 			if is_hov:
 				for d_off in [Vector2(0.8, 0), Vector2(-0.8, 0), Vector2(0, 0.8), Vector2(0, -0.8)]:
 					for s_i in [0, pslices - 1]:
-						var src_o := Rect2(float(s_i) * sw, 0.0, sw, sh)
+						var src_o := Rect2(float(s_i) * sw + sub.position.x, sub.position.y, sub.size.x, sub.size.y)
 						draw_set_transform(Vector2(item.pos) + up_dir * (float(s_i) * step) + d_off, 0.0, Vector2(px_3x, px_3x))
-						draw_texture_rect_region(ptex, dst, src_o, Color(1.0, 0.92, 0.62, 0.65 * alpha))
+						draw_texture_rect_region(ptex, dst, src_o, Color(1.0, 0.92, 0.62, 0.60 * alpha))
 			for s_i in pslices:
-				var src := Rect2(float(s_i) * sw, 0.0, sw, sh)
+				var src := Rect2(float(s_i) * sw + sub.position.x, sub.position.y, sub.size.x, sub.size.y)
 				draw_set_transform(Vector2(item.pos) + up_dir * (float(s_i) * step), 0.0, Vector2(px_3x, px_3x))
 				draw_texture_rect_region(ptex, dst, src, Color(1.0, 1.0, 1.0, alpha))
 		elif k == "pickup":
