@@ -15,6 +15,7 @@ const TEX_OUTFITS := [
 const TEX_ZOMBIES := [
 	preload("res://assets/sprites/zombie_0.png"),
 	preload("res://assets/sprites/zombie_1.png"),
+	preload("res://assets/sprites/zombie_2.png"),
 ]
 const TEX_CARS := [
 	preload("res://assets/sprites/car_0.png"),
