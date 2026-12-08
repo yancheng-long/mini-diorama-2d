@@ -41,12 +41,16 @@ var _elapsed := 0.0
 var _blur_enabled := true
 var _leaves: Array[Dictionary] = []
 
-# Player state
+# Player state (split upper/lower body for independent movement & mouse aim!)
 var player_pos := Vector2(-34.0, -34.0)
 var _player_vel := Vector2.ZERO
-var _player_angle := 0.6
+var _player_angle := 0.6       # Upper body / aim facing (tracks mouse)
+var _lower_angle := 0.6        # Lower body / legs facing (tracks movement direction)
 var _player_anim_t := 0.0
-var _player_row := 0
+var _player_row := 0           # Lower body animation row
+var _upper_row := 0            # Upper body animation row
+var _interact_t := 0.0         # Universal upper-body interact reach timer
+var _interact_angle := 0.0     # Target angle during interact reach
 var _player_lean := Vector2.ZERO
 var _player_squash := Vector2.ONE
 var _player_flash := 0.0
@@ -139,6 +143,7 @@ func _ready() -> void:
 	if peaceful_reset and not saved_view.is_empty():
 		player_pos = saved_view.point
 		_player_angle = saved_view.facing
+		_lower_angle = saved_view.facing
 		_cam_angle = saved_view.yaw
 		_cam_zoom = saved_view.zoom
 		_zoom_goal = saved_view.zoom
@@ -308,21 +313,35 @@ func _start_action(kind: String, duration: float) -> void:
 
 
 func do_interact(target: Dictionary) -> void:
+	var target_pos: Vector2 = target.get("pos", WorldData.DOOR_POS)
 	if target.kind == "door":
+		target_pos = WorldData.DOOR_POS
 		world.door_open = not world.door_open
 	elif target.kind == "revolver":
 		if not world.revolver_pickup.collected:
+			target_pos = world.revolver_pickup.pos
 			world.revolver_pickup.collected = true
 			has_revolver = true
 			combat.selected = 0
 			combat.play_sfx(CombatSystem.SFX_RELOADS[0], -6.0, 0.02)
-			_spawn_dust(world.revolver_pickup.pos, 4)
+			_spawn_dust(target_pos, 4)
 	elif target.kind == "bottle":
 		var b: Dictionary = target.ref
 		if not b.collected:
+			target_pos = b.pos
 			b.collected = true
 			bag += 1
-			_spawn_dust(b.pos, 5)
+			_spawn_dust(target_pos, 5)
+
+	# Trigger universal upper-body interact reach animation (works even while moving!)
+	var to_t := target_pos - player_pos
+	if to_t.length_squared() > 1.0:
+		_interact_angle = to_t.angle()
+		_player_lean += to_t.normalized() * 1.15
+	else:
+		_interact_angle = _player_angle
+	_interact_t = 0.28
+	_player_squash = Vector2(1.06, 0.95)
 
 
 func try_fire() -> void:
@@ -383,6 +402,7 @@ func _process(delta: float) -> void:
 
 func _tick_player(delta: float) -> void:
 	_immunity = maxf(0.0, _immunity - delta)
+	_interact_t = maxf(0.0, _interact_t - delta)
 	_player_flash = maxf(0.0, _player_flash - delta * 4.5)
 	_player_squash = _player_squash.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
 	_player_lean = _player_lean.lerp(Vector2.ZERO, minf(1.0, delta * 11.0))
@@ -397,6 +417,7 @@ func _tick_player(delta: float) -> void:
 		_player_spacing = lerpf(_player_spacing, 0.16, minf(1.0, delta * 7.0))
 		_player_vel = _player_vel.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))
 		_player_row = 0
+		_upper_row = 0
 		return
 	_player_spacing = lerpf(_player_spacing, 1.0, minf(1.0, delta * 10.0))
 
@@ -405,35 +426,59 @@ func _tick_player(delta: float) -> void:
 	var world_move := raw.normalized().rotated(_cam_angle) if raw.length_squared() > 0.01 else Vector2.ZERO
 	var target_vel: Vector2 = world_move * float(WorldData.SPEEDS[mode])
 
+	var action_upper_override := -1
+	var action_lower_override := -1
 	if not _action_name.is_empty():
 		_action_t += delta
 		var p := _action_t / maxf(0.01, _action_dur)
 		if _action_name == "roll":
 			target_vel = _action_dir * 138.0 * (1.0 - p * 0.45)
-			_player_row = 12
-		elif _action_name == "punch" or _action_name == "kick":
-			target_vel *= 0.25
+			action_lower_override = 12
+			action_upper_override = 12
+			_lower_angle = _action_dir.angle()
+		elif _action_name == "punch":
+			target_vel *= 0.45
 			if p < 0.22:
-				_player_lean = -_action_dir * 2.2
-				_player_row = 0
+				_player_lean = -_action_dir * 1.4
+				action_upper_override = 0
 			elif p < 0.65:
-				_player_row = 10 if _action_name == "punch" else 11
-				_player_lean = _action_dir * 3.8
+				action_upper_override = 10
+				_player_lean = _action_dir * 2.2
 				if not _action_hit_done:
 					_action_hit_done = true
-					_player_squash = Vector2(1.22, 0.84)
-					var mres := combat.melee(player_pos, _player_angle, _action_name == "kick")
+					_player_squash = Vector2(1.16, 0.88)
+					var mres := combat.melee(player_pos, _player_angle, false)
 					if not mres.is_empty():
 						_hitstop = maxf(_hitstop, mres.hitstop)
 						_shake = maxf(_shake, mres.shake)
 						_shake_dir = mres.shake_dir
 			else:
-				_player_row = 0
+				action_upper_override = 0
+		elif _action_name == "kick":
+			target_vel *= 0.25
+			if p < 0.22:
+				_player_lean = -_action_dir * 1.6
+				action_lower_override = 0
+			elif p < 0.65:
+				action_lower_override = 11
+				action_upper_override = 11
+				_lower_angle = _player_angle
+				_player_lean = _action_dir * 2.0
+				if not _action_hit_done:
+					_action_hit_done = true
+					_player_squash = Vector2(1.18, 0.86)
+					var mres := combat.melee(player_pos, _player_angle, true)
+					if not mres.is_empty():
+						_hitstop = maxf(_hitstop, mres.hitstop)
+						_shake = maxf(_shake, mres.shake)
+						_shake_dir = mres.shake_dir
+			else:
+				action_lower_override = 0
 		elif _action_name == "wave":
-			_player_row = 13
+			action_upper_override = 13
 		elif _action_name == "hit":
-			_player_lean = -_action_dir * 3.2
-			_player_row = 0
+			_player_lean = -_action_dir * 2.0
+			action_upper_override = 0
 		if _action_t >= _action_dur:
 			_action_name = ""
 
@@ -444,25 +489,43 @@ func _tick_player(delta: float) -> void:
 	if not world.collides(player_pos + Vector2(0.0, step.y), 4.5):
 		player_pos.y += step.y
 
-	if _has_pointer:
+	# Split orientation:
+	# - Upper body (_player_angle) tracks mouse cursor (or interacted object briefly)
+	# - Lower body (_lower_angle) tracks movement velocity independently!
+	if _interact_t > 0.0:
+		_player_angle = lerp_angle(_player_angle, _interact_angle, minf(1.0, delta * 24.0))
+	elif _has_pointer:
 		var off := get_global_mouse_position() - player_pos
 		if off.length_squared() > 16.0:
-			_player_angle = lerp_angle(_player_angle, off.angle(), minf(1.0, delta * 20.0))
+			_player_angle = lerp_angle(_player_angle, off.angle(), minf(1.0, delta * 22.0))
 	elif _player_vel.length_squared() > 25.0:
 		_player_angle = lerp_angle(_player_angle, _player_vel.angle(), minf(1.0, delta * 16.0))
 
-	if _action_name.is_empty():
-		var spd := _player_vel.length()
-		if has_revolver and (_aiming or combat.muzzle_flash_t > 0.0):
-			_player_row = 9
-		elif spd > 8.0:
-			_player_anim_t += delta * (6.5 + spd * 0.085)
-			_player_row = 1 + (int(floor(_player_anim_t)) % 8)
-			_player_lean = _player_lean.lerp(_player_vel.normalized() * clampf(spd / 55.0, 0.0, 2.2), minf(1.0, delta * 10.0))
-			if randf() < delta * 10.0:
-				_spawn_dust(player_pos, 1)
-		else:
-			_player_row = 0
+	var spd := _player_vel.length()
+	if spd > 8.0:
+		if action_lower_override < 0:
+			_lower_angle = lerp_angle(_lower_angle, _player_vel.angle(), minf(1.0, delta * 16.0))
+		_player_anim_t += delta * (6.5 + spd * 0.085)
+		_player_row = 1 + (int(floor(_player_anim_t)) % 8)
+		_player_lean = _player_lean.lerp(_player_vel.normalized() * clampf(spd / 75.0, 0.0, 1.4), minf(1.0, delta * 10.0))
+		if randf() < delta * 10.0:
+			_spawn_dust(player_pos, 1)
+	else:
+		_lower_angle = lerp_angle(_lower_angle, _player_angle, minf(1.0, delta * 12.0))
+		_player_row = 0
+
+	if action_lower_override >= 0:
+		_player_row = action_lower_override
+
+	# Upper body animation selection (independent of legs!)
+	if _interact_t > 0.0:
+		_upper_row = 14
+	elif action_upper_override >= 0:
+		_upper_row = action_upper_override
+	elif has_revolver:
+		_upper_row = 9
+	else:
+		_upper_row = _player_row
 
 
 func _tick_fx(delta: float) -> void:
@@ -645,15 +708,16 @@ func _render_frame() -> void:
 	var crowd_lod := 2 if crowd.residents.size() > 140 else 1
 	for actor in crowd.residents:
 		_draw_items.append({
-			"tex": actor.tex, "slices": 24, "rows": 14, "row": actor.row,
+			"tex": actor.tex, "slices": 24, "rows": 15, "row": actor.row,
 			"pos": actor.pos, "rot": actor.angle, "scale": Vector2.ONE,
 			"spacing_mul": actor.spacing, "flash": actor.flash, "outline": 0.0,
 			"lean_vec": Vector2.ZERO, "shadow_slice": 1, "lod_step": crowd_lod, "_depth": 0.0,
 		})
 
 	_draw_items.append({
-		"tex": WorldData.TEX_OUTFITS[model_index], "slices": 24, "rows": 14, "row": _player_row,
-		"pos": player_pos, "rot": _player_angle, "scale": _player_squash,
+		"tex": WorldData.TEX_OUTFITS[model_index], "slices": 24, "rows": 15, "row": _player_row,
+		"pos": player_pos, "rot": _lower_angle, "scale": _player_squash,
+		"split_layer": 12, "upper_rot": _player_angle, "upper_row": _upper_row,
 		"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
 		"lean_vec": _player_lean, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 	})

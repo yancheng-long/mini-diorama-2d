@@ -151,12 +151,18 @@ func _draw_shadows() -> void:
 			var dst := Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y)
 			var step_h := layer_spacing * sp_mul * sc.y
 
+			var split_l: int = item.get("split_layer", -1)
+			var u_rot: float = item.get("upper_rot", item.rot)
+			var u_row: int = item.get("upper_row", row)
 			var stride := 2 if (slices >= 36 and item.lod_step > 1) else 1
 			var i := 0
 			while i < slices:
-				var src := Rect2(i * sw + sub.position.x, row * sh + sub.position.y, sub.size.x, sub.size.y)
+				var is_up := (split_l >= 0 and i >= split_l)
+				var r_use := u_row if is_up else row
+				var ang_use := u_rot if is_up else float(item.rot)
+				var src := Rect2(i * sw + sub.position.x, r_use * sh + sub.position.y, sub.size.x, sub.size.y)
 				var off := proj * (float(i) * step_h)
-				_shadow_node.draw_set_transform(item.pos + off, item.rot, sc)
+				_shadow_node.draw_set_transform(item.pos + off, ang_use, sc)
 				_shadow_node.draw_texture_rect_region(tex, dst, src, sh_col)
 				i += stride
 
@@ -246,15 +252,21 @@ func _draw() -> void:
 					draw_texture_rect_region(tex, dst, osrc, out_enc)
 				oi += lod_step
 
-		# Normal lit pass (item itself is NEVER brightened!)
+		# Normal lit pass (supports split upper/lower body rotation & animation row!)
+		var split_l: int = item.get("split_layer", -1)
+		var u_rot: float = item.get("upper_rot", item.rot)
+		var u_row: int = item.get("upper_row", row)
 		var i := 0
 		while i < slices:
+			var is_up := (split_l >= 0 and i >= split_l)
+			var r_use := u_row if is_up else row
+			var ang_use := u_rot if is_up else float(item.rot)
 			var frac := float(i) * inv_max
 			var z_h := base_z + float(i) * step
 			var layer_pos: Vector2 = item.pos + up_dir * z_h + lean_vec * (frac * 5.0)
-			var src := Rect2(i * sw + sub.position.x, row * sh + sub.position.y, sub.size.x, sub.size.y)
+			var src := Rect2(i * sw + sub.position.x, r_use * sh + sub.position.y, sub.size.x, sub.size.y)
 			var enc := Color(clampf(z_h / 64.0, 0.0, 1.0), flash, 0.0, opacity)
-			draw_set_transform(layer_pos, item.rot, sc)
+			draw_set_transform(layer_pos, ang_use, sc)
 			draw_texture_rect_region(tex, dst, src, enc)
 			i += lod_step
 
