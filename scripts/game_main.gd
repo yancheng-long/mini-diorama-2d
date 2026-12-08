@@ -1357,23 +1357,25 @@ func _render_frame() -> void:
 
 	# Priority 0: Handheld Tactical Flashlight Directional Spotlight emitted directly from the front lens tip!
 	if _flashlight_active():
+		var up_dir_fl := Vector2.UP.rotated(_cam_angle)
+		var lens_z := 13.5 * _renderer.layer_spacing + 1.0
 		var lens_pos := player_pos + facing_dir * 7.8
-		# Ground/wall/zombie 3D spotlight (positioned slightly ahead so it never pinches at the player's feet!)
+		# Ground/wall/zombie 3D spotlight aligned visually with the handheld flashlight lens (NEVER from the feet!)
 		shader_lights.append({
-			"pos": player_pos + facing_dir * 12.0, "z": 18.0, "radius": 195.0,
-			"color": Color(2.15, 2.04, 1.78),
+			"pos": lens_pos + up_dir_fl * lens_z, "z": 16.0, "radius": 195.0,
+			"color": Color(2.05, 1.94, 1.70),
 			"cone_cos": 0.78, "dir": facing_dir,
 		})
 		# Volumetric beam cone shooting pixel-accurately from the handheld flashlight's front lens at hand height!
 		_light_items.append({
-			"cone": true, "pos": lens_pos, "z": 14.5, "radius": 135.0,
+			"cone": true, "pos": lens_pos, "z": lens_z, "radius": 135.0,
 			"length": 135.0, "near_w": 1.8, "far_w": 42.0,
 			"rot": _player_angle, "scale": Vector2.ONE,
-			"color": Color(1.0, 0.95, 0.80, 0.28),
+			"color": Color(1.0, 0.95, 0.80, 0.26),
 		})
 		_light_items.append({
-			"pos": lens_pos, "z": 14.5, "radius": 9.5, "rot": _player_angle, "scale": Vector2.ONE,
-			"color": Color(1.0, 0.97, 0.86, 0.45),
+			"pos": lens_pos, "z": lens_z, "radius": 9.0, "rot": _player_angle, "scale": Vector2.ONE,
+			"color": Color(1.0, 0.97, 0.86, 0.44),
 		})
 
 	# Priority 1: Gunfire muzzle flash (illuminates nearby zombies & walls!)

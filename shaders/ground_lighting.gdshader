@@ -44,9 +44,12 @@ void fragment() {
 
 			float cone_cos = u_light_col[i].w;
 			if (cone_cos > -0.5) {
-				vec2 to_px_xy = normalize(v_world_pos - lpos.xy + vec2(0.0001));
+				vec2 d_xy = v_world_pos - lpos.xy;
+				float d_len = length(d_xy);
+				vec2 to_px_xy = d_xy / max(d_len, 0.0001);
 				float spot_dot = dot(to_px_xy, u_light_dir[i]);
 				att *= smoothstep(cone_cos, cone_cos + 0.28, spot_dot);
+				att *= smoothstep(2.0, 18.0, d_len);
 			}
 
 			float l_ndl = max(dot(normal, ldir), 0.15);
