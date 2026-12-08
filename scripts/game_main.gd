@@ -15,11 +15,13 @@ var combat := CombatSystem.new()
 var hud := HudController.new()
 
 var _ground := Sprite2D.new()
+var _shop_floor := Sprite2D.new()
 var _ground_mat := ShaderMaterial.new()
 var _renderer := StackRenderer2D.new()
 var _light_layer := LightLayer2D.new()
 var _camera := Camera2D.new()
 var _tilt_mat := ShaderMaterial.new()
+var _shop_roof_alpha := 1.0
 
 # Camera & view
 var _cam_angle := 0.0
@@ -87,6 +89,13 @@ func _ready() -> void:
 	_ground.material = _ground_mat
 	_ground.z_index = -100
 	add_child(_ground)
+
+	_shop_floor.texture = WorldData.TEX_SHOP_FLOOR
+	_shop_floor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_shop_floor.material = _ground_mat
+	_shop_floor.position = WorldData.SHOP_POS
+	_shop_floor.z_index = -90
+	add_child(_shop_floor)
 
 	_renderer.z_index = 0
 	add_child(_renderer)
@@ -363,6 +372,8 @@ func _tick_player(delta: float) -> void:
 	_player_squash = _player_squash.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
 	_player_lean = _player_lean.lerp(Vector2.ZERO, minf(1.0, delta * 11.0))
 	_door_angle = lerpf(_door_angle, -1.45 if world.door_open else 0.0, minf(1.0, delta * 8.0))
+	var inside_shop := WorldData.SHOP_INTERIOR_RECT.grow(6.0).has_point(player_pos)
+	_shop_roof_alpha = lerpf(_shop_roof_alpha, 0.0 if inside_shop else 1.0, minf(1.0, delta * 9.0))
 
 	if _held and not _dead and combat.fire_delay <= 0.0:
 		try_fire()
@@ -542,11 +553,22 @@ func _render_frame() -> void:
 	var door_off := WorldData.DOOR_POS - player_pos
 	var door_out := 1.0 if (door_off.length() < 55.0 and door_off.normalized().dot(facing_dir) > 0.0) else 0.0
 	_draw_items.append({
-		"tex": WorldData.TEX_DOOR, "slices": 16, "rows": 1, "row": 0,
+		"tex": WorldData.TEX_DOOR, "slices": 26, "rows": 1, "row": 0,
 		"pos": WorldData.DOOR_POS, "rot": _door_angle, "scale": Vector2.ONE,
 		"spacing_mul": 1.0, "flash": 0.0, "outline": door_out,
 		"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 	})
+
+	# Convenience store roof + Chinese 2020s signboard (smoothly fades out when player enters!)
+	if _shop_roof_alpha > 0.02:
+		_draw_items.append({
+			"tex": WorldData.TEX_SHOP_ROOF, "slices": 12, "rows": 1, "row": 0,
+			"pos": WorldData.SHOP_POS, "rot": 0.0, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
+			"z_offset": 32.0 * _renderer.layer_spacing, "opacity": _shop_roof_alpha,
+			"depth_bias": 48.0, "_depth": 0.0,
+		})
 
 	for b in world.bottles:
 		if b.collected:
@@ -557,7 +579,8 @@ func _render_frame() -> void:
 			"tex": WorldData.TEX_BOTTLE, "slices": 5, "rows": 1, "row": 0,
 			"pos": b.pos, "rot": 0.0, "scale": Vector2.ONE,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": bout,
-			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
+			"z_offset": float(b.get("z_offset", 0.0)), "_depth": 0.0,
 		})
 
 	for car in crowd.cars:
@@ -619,10 +642,16 @@ func _render_frame() -> void:
 				"pos": lp, "z": 22.0, "radius": 46.0, "rot": 0.0, "scale": Vector2.ONE,
 				"color": Color(1.0, 0.74, 0.36, 0.24 * _night_mix),
 			})
-		# Convenience store warm storefront light
+		# Convenience store interior fluorescent ceiling lights + cool beverage fridge LED!
+		var shop_glow := maxf(0.45, _night_mix)
 		shader_lights.append({
-			"pos": Vector2(114, -104), "z": 14.0, "radius": 95.0,
-			"color": Color(1.35, 0.96, 0.48) * _night_mix,
+			"pos": Vector2(114, -134), "z": 26.0, "radius": 92.0,
+			"color": Color(1.15, 1.08, 0.92) * shop_glow,
+			"cone_cos": -1.0, "dir": Vector2.RIGHT,
+		})
+		shader_lights.append({
+			"pos": Vector2(148, -148), "z": 18.0, "radius": 82.0,
+			"color": Color(0.68, 1.05, 1.18) * shop_glow,
 			"cone_cos": -1.0, "dir": Vector2.RIGHT,
 		})
 		# Car headlights (directional spotlight cones!)

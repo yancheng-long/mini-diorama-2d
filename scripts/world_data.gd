@@ -24,8 +24,16 @@ const TEX_CARS := [
 	preload("res://assets/sprites/car_4.png"),
 	preload("res://assets/sprites/car_5.png"),
 ]
-const TEX_SHOP := preload("res://assets/sprites/shop_corner.png")
-const TEX_DOOR := preload("res://assets/sprites/shop_door.png")
+const TEX_SHOP_FLOOR := preload("res://assets/sprites/shop_2020_floor.png")
+const TEX_SHOP_WALL_BACK := preload("res://assets/sprites/shop_wall_back.png")
+const TEX_SHOP_WALL_FRONT := preload("res://assets/sprites/shop_wall_front.png")
+const TEX_SHOP_WALL_LEFT := preload("res://assets/sprites/shop_wall_left.png")
+const TEX_SHOP_WALL_RIGHT := preload("res://assets/sprites/shop_wall_right.png")
+const TEX_SHOP_ROOF := preload("res://assets/sprites/shop_2020_roof.png")
+const TEX_DOOR := preload("res://assets/sprites/shop_2020_door.png")
+const TEX_SHELF := preload("res://assets/sprites/prop_shelf.png")
+const TEX_FRIDGE := preload("res://assets/sprites/prop_fridge.png")
+const TEX_COUNTER := preload("res://assets/sprites/prop_counter.png")
 const TEX_BLDG_TALL := preload("res://assets/sprites/building_tall.png")
 const TEX_BLDG_MID := preload("res://assets/sprites/building_mid.png")
 const TEX_BLDG_WARM := preload("res://assets/sprites/building_warm.png")
@@ -35,7 +43,9 @@ const TEX_BOTTLE := preload("res://assets/sprites/water_bottle.png")
 
 const WORLD_LIMIT := 440.0
 const SPEEDS := [28.0, 48.0, 74.0, 102.0, 130.0]
-const DOOR_POS := Vector2(114.0, -104.0)
+const SHOP_POS := Vector2(132.0, -134.0)
+const SHOP_INTERIOR_RECT := Rect2(86.0, -168.0, 92.0, 72.0)
+const DOOR_POS := Vector2(132.0, -103.0)
 
 # [hour, ambient_hex, sun_hex, bg_hex, night_mix]
 const LIGHTING := [
@@ -63,18 +73,36 @@ func build_district() -> void:
 	bottles.clear()
 	door_open = false
 
-	# Corner convenience store (NE quadrant)
-	_add_building(TEX_SHOP, 34, Vector2(114, -124), Vector2(40, 24))
+	# --- Enterable 2020s Chinese Corner Convenience Store (NE quadrant, realistic 96x72 footprint) ---
+	# 4 separate hollow wall pieces for 100% accurate 360-degree interior/exterior depth sorting
+	static_props.append(_make_item(TEX_SHOP_WALL_BACK, 32, 1, 0, SHOP_POS + Vector2(0, -31), 0.0, 2))
+	static_props.append(_make_item(TEX_SHOP_WALL_FRONT, 32, 1, 0, SHOP_POS + Vector2(0, 31), 0.0, 2))
+	static_props.append(_make_item(TEX_SHOP_WALL_LEFT, 32, 1, 0, SHOP_POS + Vector2(-43, 0), 0.0, 2))
+	static_props.append(_make_item(TEX_SHOP_WALL_RIGHT, 32, 1, 0, SHOP_POS + Vector2(43, 0), 0.0, 2))
 
-	# Weathered city blocks
+	# Hollow wall colliders (leaving a wide 20-px doorway open at x=[122..142])
+	colliders.append(Rect2(86, -168, 92, 6))   # Back wall
+	colliders.append(Rect2(86, -166, 6, 64))   # Left wall
+	colliders.append(Rect2(172, -166, 6, 64))  # Right wall
+	colliders.append(Rect2(86, -106, 36, 6))   # Front-left glass wall
+	colliders.append(Rect2(142, -106, 36, 6))  # Front-right glass wall
+
+	# Realistic interior furniture (refrigerators, shelves, checkout counter)
+	_add_prop_box(TEX_FRIDGE, 27, Vector2(114, -158), Vector2(26, 8))
+	_add_prop_box(TEX_FRIDGE, 27, Vector2(150, -158), Vector2(26, 8))
+	_add_prop_box(TEX_SHELF, 22, Vector2(152, -134), Vector2(26, 6))
+	_add_prop_box(TEX_SHELF, 22, Vector2(152, -118), Vector2(26, 6))
+	_add_prop_box(TEX_COUNTER, 15, Vector2(106, -124), Vector2(22, 8))
+
+	# Surrounding weathered city blocks (spaced cleanly around the larger 96x72 convenience store)
 	_add_building(TEX_BLDG_TALL, 44, Vector2(-126, -126), Vector2(40, 32))
 	_add_building(TEX_BLDG_WARM, 40, Vector2(-190, -124), Vector2(38, 30))
 	_add_building(TEX_BLDG_MID, 36, Vector2(-124, -192), Vector2(36, 28))
 	_add_building(TEX_BLDG_TALL, 44, Vector2(-264, -126), Vector2(40, 32))
 
-	_add_building(TEX_BLDG_MID, 36, Vector2(182, -124), Vector2(36, 28))
-	_add_building(TEX_BLDG_TALL, 44, Vector2(126, -196), Vector2(40, 32))
-	_add_building(TEX_BLDG_WARM, 40, Vector2(248, -126), Vector2(38, 30))
+	_add_building(TEX_BLDG_MID, 36, Vector2(222, -124), Vector2(36, 28))
+	_add_building(TEX_BLDG_TALL, 44, Vector2(132, -214), Vector2(40, 32))
+	_add_building(TEX_BLDG_WARM, 40, Vector2(282, -126), Vector2(38, 30))
 
 	_add_building(TEX_BLDG_WARM, 40, Vector2(126, 126), Vector2(38, 30))
 	_add_building(TEX_BLDG_TALL, 44, Vector2(194, 126), Vector2(40, 32))
@@ -94,20 +122,24 @@ func build_district() -> void:
 		static_props.append(_make_item(TEX_TREE, 22, 1, 0, tree_pts[i], float(i) * 0.9, 8))
 		colliders.append(Rect2(tree_pts[i] - Vector2(4, 4), Vector2(8, 8)))
 
-	# Corner streetlights + shop entrance light
+	# 4 Corner streetlights
 	var lamp_pts: Array[Vector2] = [
 		Vector2(76, 76), Vector2(-76, 76), Vector2(76, -76), Vector2(-76, -76),
-		Vector2(114, -98),
 	]
 	for i in lamp_pts.size():
 		lamps.append(lamp_pts[i])
-		if i < 4:
-			static_props.append(_make_item(TEX_LAMP, 28, 1, 0, lamp_pts[i], atan2(-lamp_pts[i].y, -lamp_pts[i].x), 2))
+		static_props.append(_make_item(TEX_LAMP, 28, 1, 0, lamp_pts[i], atan2(-lamp_pts[i].y, -lamp_pts[i].x), 2))
 
-	# 3 Collectible mineral water bottles
-	var bottle_pts: Array[Vector2] = [Vector2(94, -92), Vector2(132, -92), Vector2(-98, 102)]
-	for i in bottle_pts.size():
-		bottles.append({"id": i, "pos": bottle_pts[i], "collected": false})
+	# 3 Collectible mineral water bottles inside the convenience store!
+	# (1 on the checkout counter, 1 in front of the cold drink fridge, 1 by the grocery aisle)
+	bottles.append({"id": 0, "pos": Vector2(102, -124), "z_offset": 10.5, "collected": false})
+	bottles.append({"id": 1, "pos": Vector2(128, -148), "z_offset": 0.0, "collected": false})
+	bottles.append({"id": 2, "pos": Vector2(134, -126), "z_offset": 0.0, "collected": false})
+
+
+func _add_prop_box(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2) -> void:
+	static_props.append(_make_item(tex, slices, 1, 0, pos, 0.0, 1))
+	colliders.append(Rect2(pos - col_size * 0.5, col_size))
 
 
 func collides(pos: Vector2, radius: float) -> bool:
@@ -117,7 +149,7 @@ func collides(pos: Vector2, radius: float) -> bool:
 		if r.grow(radius).has_point(pos):
 			return true
 	if not door_open:
-		if Rect2(DOOR_POS - Vector2(6, 3), Vector2(12, 6)).grow(radius).has_point(pos):
+		if Rect2(DOOR_POS - Vector2(10, 3), Vector2(20, 6)).grow(radius).has_point(pos):
 			return true
 	return false
 

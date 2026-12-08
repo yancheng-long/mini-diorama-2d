@@ -67,10 +67,13 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 
 	_visible_cache.clear()
 	for item in items:
+		var op: float = item.get("opacity", 1.0)
+		if op <= 0.02:
+			continue
 		var p: Vector2 = item.pos
 		if absf(p.x - view_center.x) > max_dx or absf(p.y - view_center.y) > max_dy:
 			continue
-		item._depth = down_dir.dot(p)
+		item._depth = down_dir.dot(p) + float(item.get("depth_bias", 0.0))
 		_visible_cache.append(item)
 	_visible_cache.sort_custom(_sort_depth)
 
@@ -209,16 +212,18 @@ func _draw() -> void:
 		var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 
 		var step := layer_spacing * sp_mul * sc.y
+		var base_z: float = item.get("z_offset", 0.0)
+		var opacity: float = item.get("opacity", 1.0)
 		var lod_step: int = item.lod_step
 		var inv_max := 1.0 / float(maxi(1, slices - 1))
 		var i := 0
 		while i < slices:
 			var frac := float(i) * inv_max
-			var z_h := float(i) * step
+			var z_h := base_z + float(i) * step
 			var layer_pos: Vector2 = item.pos + up_dir * z_h + lean_vec * (frac * 5.0)
 			var src := Rect2(i * sw, row * sh, sw, sh)
-			# Pack (height_z / 64.0, hit_flash, 0.0, 1.0) into vertex COLOR for stack_lighting.gdshader
-			var enc := Color(clampf(z_h / 64.0, 0.0, 1.0), flash, 0.0, 1.0)
+			# Pack (height_z / 64.0, hit_flash, 0.0, opacity) into vertex COLOR for stack_lighting.gdshader
+			var enc := Color(clampf(z_h / 64.0, 0.0, 1.0), flash, 0.0, opacity)
 			draw_set_transform(layer_pos, item.rot, sc)
 			draw_texture_rect_region(tex, dst, src, enc)
 			i += lod_step
