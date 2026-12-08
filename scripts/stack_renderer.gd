@@ -219,8 +219,9 @@ func _draw_shadows() -> void:
 				_shadow_node.draw_texture_rect_region(tex, dst, src, sh_col)
 				i += stride
 
-	# 2. Night / Point-Light Swinging Shadows (continuous unbroken projection away from nearest light!)
-	elif active_lights.size() > 0:
+	# 2. Night / Point-Light & Directional Spotlight Swinging Shadows (flashlight & car headlights ALWAYS cast crisp shadows!)
+	_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, lerpf(0.34, 0.50, night_mix))
+	if active_lights.size() > 0:
 		for item in _visible_cache:
 			var slices: int = item.slices
 			if slices >= 30 or item.get("no_shadow", false) or item.get("z_offset", 0.0) > 4.0:
@@ -230,25 +231,31 @@ func _draw_shadows() -> void:
 			var best_ratio := 0.85
 			var p: Vector2 = item.pos
 			for l in active_lights:
+				var is_spot: bool = float(l.get("cone_cos", -1.0)) > -0.5
+				# During daytime/dusk only strong directional spotlights (flashlight/headlights) add extra shadows
+				if sun_strength > 0.05 and not is_spot:
+					continue
 				var lp: Vector2 = l.pos
 				var rad: float = l.radius
 				var d := p.distance_to(lp)
-				if d < 4.0 or d >= rad * 0.90:
+				if d < 5.0 or d >= rad * 0.92:
 					continue
-				var cone: float = l.get("cone_cos", -1.0)
-				if cone > -0.5:
+				if is_spot:
 					var to_p := (p - lp) / d
-					if to_p.dot(l.get("dir", Vector2.RIGHT)) < cone:
+					var cone: float = l.get("cone_cos", -1.0)
+					if to_p.dot(l.get("dir", Vector2.RIGHT)) < cone - 0.04:
 						continue
 				var att := 1.0 - (d / rad)
 				var col: Color = l.color
 				var w := att * att * maxf(col.r, maxf(col.g, col.b))
+				if is_spot:
+					w *= 1.45
 				if w > best_w:
 					best_w = w
 					best_dir = (p - lp) / d
-					best_ratio = clampf(d / maxf(14.0, float(l.z)), 0.35, 1.35)
+					best_ratio = clampf(d / maxf(9.0, float(l.z)), 0.55, 1.85) if is_spot else clampf(d / maxf(14.0, float(l.z)), 0.35, 1.35)
 
-			if best_w > 0.16:
+			if best_w > 0.14:
 				var tex: Texture2D = item.tex
 				var rows: int = item.rows
 				var row: int = item.row
@@ -258,11 +265,17 @@ func _draw_shadows() -> void:
 				var sp_mul: float = item.spacing_mul
 				var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 				var step_h := layer_spacing * sp_mul * sc.y
+				var split_l: int = item.get("split_layer", -1)
+				var u_rot: float = item.get("upper_rot", item.rot)
+				var u_row: int = item.get("upper_row", row)
 				var i := 0
 				while i < slices:
-					var src := Rect2(i * sw, row * sh, sw, sh)
+					var is_up := (split_l >= 0 and i >= split_l)
+					var r_use := u_row if is_up else row
+					var ang_use := u_rot if is_up else float(item.rot)
+					var src := Rect2(i * sw, r_use * sh, sw, sh)
 					var off := best_dir * (float(i) * step_h * best_ratio)
-					_shadow_node.draw_set_transform(p + off, item.rot, sc)
+					_shadow_node.draw_set_transform(p + off, ang_use, sc)
 					_shadow_node.draw_texture_rect_region(tex, dst, src, sh_col)
 					i += 1
 

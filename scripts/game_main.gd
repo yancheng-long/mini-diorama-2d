@@ -141,6 +141,7 @@ func _ready() -> void:
 	hud.clock_pause_toggled.connect(func(): _clock_paused = not _clock_paused; _update_lighting())
 	hud.clock_step_requested.connect(_advance_clock)
 	hud.backpack_toggled.connect(_toggle_backpack)
+	hud.hotbar.backpack_clicked.connect(_toggle_backpack)
 	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
 	hud.backpack.item_used.connect(_on_backpack_item_used)
 	hud.backpack.item_dropped_to_world.connect(_on_backpack_item_dropped)
@@ -615,13 +616,37 @@ func _use_equipped_water() -> void:
 		hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "+25 生命", Color("6ee89a"))
 
 
+func _route_pickup(
+	target_pos: Vector2, start_z: float, item_id: String, item_name: String,
+	world_tex: Texture2D, world_slices: int, ui_tex: Texture2D, ui_slices: int,
+	stackable: bool, toast_col: Color
+) -> void:
+	var xform := get_viewport().get_canvas_transform()
+	var up_dir := Vector2.UP.rotated(_cam_angle)
+	var start_screen := xform * (target_pos + up_dir * start_z)
+	var screen_p := xform * (player_pos + up_dir * 26.0)
+	_spawn_grab_ripple(target_pos, start_z)
+
+	# Default ALL pickups to bottom hotbar first; if hotbar is full, automatically overflow into Backpack!
+	if hud.hotbar.can_fit_in_hotbar(item_id, stackable):
+		hud.hotbar.fly_pickup_to_slot(start_screen, item_id, item_name, ui_tex, ui_slices, stackable)
+		hud.spawn_float_toast(screen_p, "获得 %s" % item_name, toast_col)
+	else:
+		hud.backpack.add_pouch_item(item_id, item_name, ui_tex, ui_slices)
+		hud.hotbar.fly_pickup_to_bag(start_screen, item_id, ui_tex, ui_slices)
+		_flying_pickups.append({
+			"tex": world_tex, "slices": world_slices,
+			"start_pos": target_pos, "start_z": start_z,
+			"t": 0.0, "dur": 0.34, "rot": 0.2, "to_bag": true,
+		})
+		combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
+		hud.spawn_float_toast(screen_p, "快捷栏已满 · %s → 背包" % item_name, toast_col)
+
+
 func do_interact(target: Dictionary) -> void:
 	var target_pos: Vector2 = target.get("pos", WorldData.DOOR_POS)
 	if target.kind != "door" and not _has_line_of_sight(player_pos, target_pos):
 		return
-	var xform := get_viewport().get_canvas_transform()
-	var up_dir := Vector2.UP.rotated(_cam_angle)
-	var screen_p := xform * (player_pos + up_dir * 26.0)
 
 	if target.kind == "door":
 		target_pos = WorldData.DOOR_POS
@@ -633,64 +658,32 @@ func do_interact(target: Dictionary) -> void:
 			world.revolver_pickup.collected = true
 			has_revolver = true
 			combat.selected = 0
-			var start_z := float(world.revolver_pickup.z_offset)
-			var start_screen := xform * (target_pos + up_dir * start_z)
-			hud.hotbar.fly_pickup_to_slot(start_screen, "revolver", "左轮手枪", WorldData.TEX_REVOLVER, 4, false)
-			_spawn_grab_ripple(target_pos, start_z)
-			hud.spawn_float_toast(screen_p, "获得 左轮手枪", Color("f6d878"))
+			_route_pickup(target_pos, float(world.revolver_pickup.z_offset), "revolver", ".38 左轮手枪", WorldData.TEX_REVOLVER, 4, WorldData.TEX_UI_REVOLVER_HD, 12, false, Color("f6d878"))
 	elif target.kind == "bottle":
 		var b: Dictionary = target.ref
 		if not b.collected:
 			target_pos = b.pos
 			b.collected = true
 			bag += 1
-			var start_z := float(b.get("z_offset", 0.0))
-			var start_screen := xform * (target_pos + up_dir * start_z)
-			hud.hotbar.fly_pickup_to_slot(start_screen, "water", "矿泉水", WorldData.TEX_BOTTLE, 5, true)
-			_spawn_grab_ripple(target_pos, start_z)
-			hud.spawn_float_toast(screen_p, "+1 矿泉水", Color("8cd8f8"))
+			_route_pickup(target_pos, float(b.get("z_offset", 0.0)), "water", "矿泉水", WorldData.TEX_BOTTLE, 5, WorldData.TEX_UI_WATER_HD, 15, true, Color("8cd8f8"))
 	elif target.kind == "ammo_box":
 		var ab: Dictionary = target.ref
 		if not ab.collected:
 			target_pos = ab.pos
 			ab.collected = true
-			var start_z := float(ab.get("z_offset", 0.0))
-			# Sealed ammo box flies in a 3D arc straight into the player's worn backpack!
-			_flying_pickups.append({
-				"tex": WorldData.TEX_AMMO_BOX, "slices": 4,
-				"start_pos": target_pos, "start_z": start_z,
-				"t": 0.0, "dur": 0.34, "rot": 0.15, "to_bag": true,
-			})
-			hud.backpack.add_pouch_item("ammo_box", ".38 弹药盒", WorldData.TEX_UI_AMMO_BOX_HD, 10)
-			combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
-			_spawn_grab_ripple(target_pos, start_z)
-			hud.spawn_float_toast(screen_p, "获得 .38 弹药盒 → 背包", Color("f0ce68"))
+			_route_pickup(target_pos, float(ab.get("z_offset", 0.0)), "ammo_box", ".38 弹药盒", WorldData.TEX_AMMO_BOX, 4, WorldData.TEX_UI_AMMO_BOX_HD, 10, false, Color("f0ce68"))
 	elif target.kind == "flashlight":
 		if not world.flashlight_pickup.collected:
 			target_pos = world.flashlight_pickup.pos
 			world.flashlight_pickup.collected = true
 			has_flashlight = true
-			var start_z := float(world.flashlight_pickup.z_offset)
-			var start_screen := xform * (target_pos + up_dir * start_z)
-			hud.hotbar.fly_pickup_to_slot(start_screen, "flashlight", "手电筒", WorldData.TEX_UI_FLASHLIGHT_HD, 10, false)
-			_spawn_grab_ripple(target_pos, start_z)
-			hud.spawn_float_toast(screen_p, "获得 手电筒", Color("b8d8f0"))
+			_route_pickup(target_pos, float(world.flashlight_pickup.z_offset), "flashlight", "手电筒", WorldData.TEX_FLASHLIGHT, 3, WorldData.TEX_UI_FLASHLIGHT_HD, 10, false, Color("b8d8f0"))
 	elif target.kind == "battery":
 		var bt: Dictionary = target.ref
 		if not bt.collected:
 			target_pos = bt.pos
 			bt.collected = true
-			var start_z := float(bt.get("z_offset", 0.0))
-			# Battery flies in a 3D arc straight into the player's worn backpack!
-			_flying_pickups.append({
-				"tex": WorldData.TEX_BATTERY, "slices": 4,
-				"start_pos": target_pos, "start_z": start_z,
-				"t": 0.0, "dur": 0.34, "rot": 0.4, "to_bag": true,
-			})
-			hud.backpack.add_pouch_item("battery", "干电池", WorldData.TEX_UI_BATTERY_HD, 10)
-			combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
-			_spawn_grab_ripple(target_pos, start_z)
-			hud.spawn_float_toast(screen_p, "获得 干电池 → 背包", Color("e8a864"))
+			_route_pickup(target_pos, float(bt.get("z_offset", 0.0)), "battery", "干电池", WorldData.TEX_BATTERY, 4, WorldData.TEX_UI_BATTERY_HD, 10, false, Color("e8a864"))
 
 	# Trigger expressive universal upper-body reach-and-grab animation
 	var to_t := target_pos - player_pos
@@ -752,6 +745,7 @@ func _process(delta: float) -> void:
 			hud.backpack.open_bag()
 
 	hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+	hud.hotbar.set_bag_count(hud.backpack.pouch_items.size(), BackpackUI.MAX_CAPACITY)
 	hud.smartwatch.set_metrics(float(health), stress, infection, _hour, _clock_paused)
 
 	# Diegetic UI time scaling:
@@ -1359,27 +1353,25 @@ func _render_frame() -> void:
 	var shader_lights: Array[Dictionary] = []
 	_light_items.clear()
 
-	# Priority 0: Handheld Tactical Flashlight Directional Spotlight emitted directly from the front lens tip!
+	# Priority 0: Car-Headlight-Style Soft Tactical Flashlight (natural warm beam + casts real dynamic shadows on illuminated targets!)
 	if _flashlight_active():
-		var up_dir_fl := Vector2.UP.rotated(_cam_angle)
 		var lens_z := 13.5 * _renderer.layer_spacing + 1.0
 		var lens_pos := player_pos + facing_dir * 7.8
-		# Ground/wall/zombie 3D spotlight aligned visually with the handheld flashlight lens (NEVER from the feet!)
+		# True 3D directional spotlight (matches car headlight softness, casts real elongated shadows on zombies & obstacles!)
 		shader_lights.append({
-			"pos": lens_pos + up_dir_fl * lens_z, "z": 16.0, "radius": 195.0,
-			"color": Color(2.05, 1.94, 1.70),
-			"cone_cos": 0.78, "dir": facing_dir,
+			"pos": player_pos + facing_dir * 12.0, "z": 11.0, "radius": 172.0,
+			"color": Color(1.42, 1.32, 0.96),
+			"cone_cos": 0.68, "dir": facing_dir, "cast_shadow": true,
 		})
-		# Volumetric beam cone shooting pixel-accurately from the handheld flashlight's front lens at hand height!
+		# Soft car-headlight-style feathered air haze from the handheld lens (zero harsh glare!)
 		_light_items.append({
-			"cone": true, "pos": lens_pos, "z": lens_z, "radius": 135.0,
-			"length": 135.0, "near_w": 1.8, "far_w": 42.0,
-			"rot": _player_angle, "scale": Vector2.ONE,
-			"color": Color(1.0, 0.95, 0.80, 0.26),
+			"pos": lens_pos + facing_dir * 26.0, "z": lens_z, "radius": 28.0, "rot": _player_angle,
+			"scale": Vector2(1.85, 0.68),
+			"color": Color(1.0, 0.93, 0.72, 0.16),
 		})
 		_light_items.append({
-			"pos": lens_pos, "z": lens_z, "radius": 9.0, "rot": _player_angle, "scale": Vector2.ONE,
-			"color": Color(1.0, 0.97, 0.86, 0.44),
+			"pos": lens_pos, "z": lens_z, "radius": 6.5, "rot": _player_angle, "scale": Vector2.ONE,
+			"color": Color(1.0, 0.96, 0.84, 0.28),
 		})
 
 	# Priority 1: Gunfire muzzle flash (illuminates nearby zombies & walls!)

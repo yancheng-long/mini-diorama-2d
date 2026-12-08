@@ -9,6 +9,7 @@ extends Control
 
 signal slot_selected(index: int)
 signal item_landed(slot_index: int, item_id: String)
+signal backpack_clicked
 
 const SLOT_SIZE := 54.0
 const SLOT_GAP := 12.0
@@ -31,6 +32,28 @@ var _bar_bounce_y: float = 0.0
 var _bar_bounce_vy: float = 0.0
 var _active_alpha: float = 0.68
 var _font: Font
+var bag_count: int = 0
+var bag_cap: int = 10
+var _bag_hover: bool = false
+var _bag_spring := {"sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "dy": 0.0, "vdy": 0.0, "flash": 0.0, "hov_t": 0.0}
+
+
+func set_bag_count(cnt: int, cap: int = 10) -> void:
+	bag_count = cnt
+	bag_cap = cap
+
+
+func can_fit_in_hotbar(item_id: String, stackable: bool) -> bool:
+	return find_target_slot(item_id, stackable) >= 0
+
+
+func fly_pickup_to_bag(start_screen_pos: Vector2, item_id: String, tex: Texture2D, slices: int) -> void:
+	reveal(5.5)
+	_flying.append({
+		"id": item_id, "name": "", "tex": tex, "slices": slices,
+		"slot_idx": -2, "start": start_screen_pos,
+		"t": 0.0, "dur": 0.36, "rot": 0.0,
+	})
 
 
 func _ready() -> void:
@@ -208,10 +231,35 @@ func _commit_to_slot(idx: int, item_id: String, item_name: String, tex: Texture2
 
 func _get_slot_center(idx: int, slide_val: float) -> Vector2:
 	var vp := get_viewport_rect().size
-	var total_w := float(max_slots) * SLOT_SIZE + float(max_slots - 1) * SLOT_GAP
+	var slots_w := float(max_slots) * SLOT_SIZE + float(max_slots - 1) * SLOT_GAP
+	var total_w := slots_w + SLOT_GAP + 10.0 + SLOT_SIZE
 	var start_x := (vp.x - total_w) * 0.5 + SLOT_SIZE * 0.5
 	var base_y := vp.y - 44.0 + slide_val * 110.0 + _bar_bounce_y
 	return Vector2(start_x + float(idx) * (SLOT_SIZE + SLOT_GAP), base_y)
+
+
+func _get_bag_center(slide_val: float) -> Vector2:
+	var last_c := _get_slot_center(max_slots - 1, slide_val)
+	return Vector2(last_c.x + SLOT_SIZE + SLOT_GAP + 10.0, last_c.y)
+
+
+func get_bag_rect() -> Rect2:
+	var c := _get_bag_center(_slide_pos)
+	return Rect2(c.x - SLOT_SIZE * 0.5, c.y - SLOT_SIZE * 0.5 - 12.0, SLOT_SIZE, SLOT_SIZE + 12.0)
+
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventMouseMotion:
+		_bag_hover = get_bag_rect().has_point(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if get_bag_rect().has_point(event.position):
+			_bag_spring.vsx += 2.2
+			_bag_spring.vsy -= 2.0
+			_bag_spring.vdy -= 44.0
+			backpack_clicked.emit()
+			get_viewport().set_input_as_handled()
 
 
 func get_slot_rect(idx: int) -> Rect2:
@@ -259,13 +307,44 @@ func _process(delta: float) -> void:
 		sp.sel_t = clampf(float(sp.sel_t) + float(sp.vsel) * dt, -0.15, 1.35)
 		sp.flash = maxf(0.0, sp.flash - dt * 3.8)
 
-	# Tick flying pickups arcing directly into their target hotbar slot!
+	# Right-side backpack icon Q-elastic spring + hover lift
+	var bfx: float = (1.0 - float(_bag_spring.sx)) * 290.0 - float(_bag_spring.vsx) * 13.5
+	var bfy: float = (1.0 - float(_bag_spring.sy)) * 290.0 - float(_bag_spring.vsy) * 13.5
+	var bfdy: float = -float(_bag_spring.dy) * 260.0 - float(_bag_spring.vdy) * 13.0
+	_bag_spring.vsx = float(_bag_spring.vsx) + bfx * dt
+	_bag_spring.vsy = float(_bag_spring.vsy) + bfy * dt
+	_bag_spring.vdy = float(_bag_spring.vdy) + bfdy * dt
+	_bag_spring.sx = float(_bag_spring.sx) + float(_bag_spring.vsx) * dt
+	_bag_spring.sy = float(_bag_spring.sy) + float(_bag_spring.vsy) * dt
+	_bag_spring.dy = float(_bag_spring.dy) + float(_bag_spring.vdy) * dt
+	_bag_spring.flash = maxf(0.0, float(_bag_spring.flash) - dt * 3.8)
+	_bag_spring.hov_t = lerpf(float(_bag_spring.hov_t), 1.0 if _bag_hover else 0.0, minf(1.0, dt * 14.0))
+
+	# Tick flying pickups arcing directly into their target hotbar slot OR right-side backpack icon!
 	for i in range(_flying.size() - 1, -1, -1):
 		var fl := _flying[i]
 		fl.t += dt
 		fl.rot += dt * 7.5
 		if fl.t >= fl.dur:
-			_commit_to_slot(fl.slot_idx, fl.id, fl.name, fl.tex, fl.slices)
+			if int(fl.slot_idx) == -2:
+				_bag_spring.sx = 1.32
+				_bag_spring.sy = 0.72
+				_bag_spring.vsx = 0.8
+				_bag_spring.vsy = 2.6
+				_bag_spring.dy = 8.0
+				_bag_spring.vdy = 42.0
+				_bag_spring.flash = 1.0
+				_bar_bounce_vy += 55.0
+				var bc := _get_bag_center(0.0)
+				for si in 8:
+					var ang := (float(si) / 8.0) * TAU + randf_range(-0.2, 0.2)
+					_sparks.append({
+						"pos": bc, "vel": Vector2(cos(ang), sin(ang)) * randf_range(48.0, 105.0),
+						"life": 0.30, "max_life": 0.30, "size": randf_range(3.0, 4.5),
+						"col": Color("f0cf72") if (si % 2 == 0) else Color("fff4d4"),
+					})
+			else:
+				_commit_to_slot(fl.slot_idx, fl.id, fl.name, fl.tex, fl.slices)
 			_flying.remove_at(i)
 
 	# Tick landing pixel sparks
@@ -284,12 +363,13 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var vp := get_viewport_rect().size
-	var total_w := float(max_slots) * SLOT_SIZE + float(max_slots - 1) * SLOT_GAP
+	var slots_w := float(max_slots) * SLOT_SIZE + float(max_slots - 1) * SLOT_GAP
+	var total_w := slots_w + SLOT_GAP + 10.0 + SLOT_SIZE
 	var tray_cx := vp.x * 0.5
 	var tray_cy := vp.y - 44.0 + _slide_pos * 110.0 + _bar_bounce_y
 	var ga := _active_alpha  # Master semi-transparent feel!
 
-	# 0. Wide low-profile pixel-stacked bottom dock rail (NO full wrapping outer box!)
+	# 0. Wide low-profile pixel-stacked bottom dock rail (frames 4 slots + right-side backpack icon!)
 	var rail_w := total_w + 84.0
 	var rail_h := 20.0
 	var rail_top_y := tray_cy + SLOT_SIZE * 0.5 - 12.0
@@ -386,6 +466,47 @@ func _draw() -> void:
 			draw_rect(cnt_r, Color(0.06, 0.08, 0.11, 0.58 * ga))
 			draw_string(_font, cnt_r.position + Vector2(2.0, 10.0), "×%d" % slot.count, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.96, 0.97, 0.99, 0.94 * ga))
 
+	# 1b. Right-side 2.5D Pixel-Stacked Backpack Icon (docked cleanly to the right of Slot 4!)
+	var bag_hov := float(_bag_spring.hov_t)
+	var bag_c := _get_bag_center(_slide_pos) + Vector2(0.0, float(_bag_spring.dy) - 6.0 * bag_hov)
+	var bag_sc := 1.0 + 0.05 * bag_hov
+	var bw := SLOT_SIZE * float(_bag_spring.sx) * bag_sc
+	var bh := SLOT_SIZE * float(_bag_spring.sy) * bag_sc
+	# Subtle brass vertical divider between slot 4 and the backpack icon
+	var div_x := bag_c.x - SLOT_SIZE * 0.5 - (SLOT_GAP + 10.0) * 0.5
+	draw_rect(Rect2(div_x - 1.0, tray_cy - 18.0, 2.0, 28.0), Color(0.62, 0.50, 0.24, 0.58 * ga))
+	# Drop shadow + 6-layer pixel-stacked pouch housing
+	draw_rect(Rect2(bag_c.x - bw * 0.5 + 2.0, bag_c.y - bh * 0.5 + 5.0, bw, bh), Color(0.03, 0.04, 0.06, 0.28 * ga))
+	for bl in STACK_LAYERS:
+		var bly := bag_c.y - float(bl) * STACK_STEP
+		var br := Rect2(bag_c.x - bw * 0.5, bly - bh * 0.5, bw, bh)
+		var bt := float(bl) / float(STACK_LAYERS - 1)
+		var bcol := Color(0.15, 0.14, 0.13).lerp(Color(0.36, 0.34, 0.30), bt)
+		bcol.a = (0.40 + 0.28 * bt + 0.10 * bag_hov) * ga
+		if float(_bag_spring.flash) > 0.01:
+			bcol = bcol.lerp(Color(0.86, 0.72, 0.36, 0.90), float(_bag_spring.flash) * 0.50)
+		draw_rect(br, bcol)
+		if bl >= STACK_LAYERS - 2:
+			draw_rect(br.grow(-4.0), Color(0.10, 0.10, 0.12, 0.44 * ga))
+	var btop_c := Vector2(bag_c.x, bag_c.y - float(STACK_LAYERS - 1) * STACK_STEP)
+	var btop_r := Rect2(bag_c.x - bw * 0.5, btop_c.y - bh * 0.5, bw, bh)
+	draw_rect(Rect2(btop_c.x - 8.0, btop_r.position.y, 16.0, 2.0), Color(0.76, 0.62, 0.30, 0.78 * ga))
+	# Crisp pixel-art backpack sprite inside the right pouch slot
+	var bag_tex: Texture2D = WorldData.TEX_UI_FRONT_BACKPACK
+	var b_aspect := float(bag_tex.get_width()) / maxf(1.0, float(bag_tex.get_height()))
+	var icon_h := 36.0 * minf(float(_bag_spring.sx), float(_bag_spring.sy)) * bag_sc
+	var icon_w := icon_h * b_aspect
+	draw_texture_rect(bag_tex, Rect2(btop_c.x - icon_w * 0.5, btop_c.y - icon_h * 0.5 + 2.0, icon_w, icon_h), false, Color(1.0, 1.0, 1.0, clampf(ga + 0.24, 0.0, 1.0)))
+	# [B] key badge in top-left & bag item count in bottom-right
+	draw_rect(Rect2(btop_r.position.x + 4.0, btop_r.position.y + 4.0, 14.0, 14.0), Color(0.06, 0.08, 0.11, 0.58 * ga))
+	draw_string(_font, btop_r.position + Vector2(7.0, 15.0), "B", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.92, 0.80, 0.44, 0.94 * ga))
+	if bag_count > 0:
+		var bc_txt := "%d/%d" % [bag_count, bag_cap]
+		var bcsz := _font.get_string_size(bc_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+		var bcr := Rect2(btop_r.end.x - bcsz.x - 8.0, btop_r.end.y - 16.0, bcsz.x + 4.0, 12.0)
+		draw_rect(bcr, Color(0.06, 0.08, 0.11, 0.68 * ga))
+		draw_string(_font, bcr.position + Vector2(2.0, 9.0), bc_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.96, 0.94, 0.86, 0.95 * ga))
+
 	# Selected item name pill cleanly above the raised slot
 	var sel := get_selected_item()
 	if sel.id != "":
@@ -397,11 +518,12 @@ func _draw() -> void:
 		draw_rect(Rect2(tray_cx - pill_w * 0.5, pill_y, pill_w, 2.0), Color(0.56, 0.62, 0.72, 0.72 * ga))
 		draw_string(_font, Vector2(tray_cx - sz.x * 0.5, pill_y + 14.0), cap_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.92, 0.94, 0.98, 0.92 * ga))
 
-	# 2. Draw flying picked-up items arcing smoothly from world -> target hotbar slot (in 3x HD!)
+	# 2. Draw flying picked-up items arcing smoothly from world -> target hotbar slot OR right-side backpack icon!
 	for fl in _flying:
 		var k := clampf(float(fl.t) / float(fl.dur), 0.0, 1.0)
 		var ease_k := k * k * (3.0 - 2.0 * k)
-		var dst_center := _get_slot_center(fl.slot_idx, 0.0) + Vector2(0.0, -float(STACK_LAYERS - 1) * STACK_STEP + 6.0)
+		var dst_base := _get_bag_center(0.0) if int(fl.slot_idx) == -2 else _get_slot_center(fl.slot_idx, 0.0)
+		var dst_center := dst_base + Vector2(0.0, -float(STACK_LAYERS - 1) * STACK_STEP + 6.0)
 		var pos: Vector2 = fl.start.lerp(dst_center, ease_k)
 		pos.y -= sin(k * PI) * 86.0
 		var fid := String(fl.id)
