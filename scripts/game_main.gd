@@ -838,7 +838,15 @@ func _process(delta: float) -> void:
 		if not hud.backpack.is_open:
 			_tick_player(world_dt)
 		else:
+			# Synchronize in-world character pose with BackpackUI: crouched, leaning forward & rummaging in low-poly bag!
 			_interact_t = maxf(0.0, _interact_t - world_dt)
+			_player_row = 0
+			_upper_row = 14
+			_player_spacing = lerpf(_player_spacing, 0.86, minf(1.0, delta * 10.0))
+			var fwd := Vector2.RIGHT.rotated(_lower_angle)
+			var rummage_sway := sin(_elapsed * 8.5) * 0.16 + hud.backpack._char_hand_cur.x * 0.35
+			_player_angle = lerp_angle(_player_angle, _lower_angle + rummage_sway, minf(1.0, delta * 14.0))
+			_player_lean = _player_lean.lerp(fwd * 1.35, minf(1.0, delta * 10.0))
 		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip)
 		_tick_fx(world_dt)
 		_tick_interaction()
@@ -1421,20 +1429,30 @@ func _render_frame() -> void:
 		"lean_vec": _player_lean, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 	})
 
-	# Wearable tactical field backpack mounted snugly on the player's upper back!
-	# Cancel z_offset * 0.65 depth boost so the backpack ONLY draws in front when the player's back faces the camera!
+	# Wearable tactical field backpack: on the player's back normally, OR placed on the ground right in front when rummaging!
 	if not _dead:
 		var down_dir := Vector2.DOWN.rotated(_cam_angle)
-		var back_dot := down_dir.dot(-facing_dir)
-		var bag_bias := -10.5 * 0.65 + (0.6 if back_dot > 0.25 else -0.8)
-		_draw_items.append({
-			"tex": WorldData.TEX_WEAR_BACKPACK, "slices": 6, "rows": 1, "row": 0,
-			"pos": player_pos - facing_dir * 1.9, "rot": _player_angle,
-			"scale": Vector2(_player_squash.x * _wear_bag_squash.x, _player_squash.y * _wear_bag_squash.y),
-			"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
-			"lean_vec": _player_lean, "z_offset": 10.5, "depth_bias": bag_bias,
-			"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
-		})
+		if hud.backpack.is_open:
+			var front_dir := Vector2.RIGHT.rotated(_lower_angle)
+			_draw_items.append({
+				"tex": WorldData.TEX_WEAR_BACKPACK, "slices": 6, "rows": 1, "row": 0,
+				"pos": player_pos + front_dir * 6.2, "rot": _lower_angle,
+				"scale": _wear_bag_squash,
+				"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+				"lean_vec": Vector2.ZERO, "z_offset": 0.0, "depth_bias": 0.0,
+				"no_shadow": false, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			})
+		else:
+			var back_dot := down_dir.dot(-facing_dir)
+			var bag_bias := -10.5 * 0.65 + (0.6 if back_dot > 0.25 else -0.8)
+			_draw_items.append({
+				"tex": WorldData.TEX_WEAR_BACKPACK, "slices": 6, "rows": 1, "row": 0,
+				"pos": player_pos - facing_dir * 1.9, "rot": _player_angle,
+				"scale": Vector2(_player_squash.x * _wear_bag_squash.x, _player_squash.y * _wear_bag_squash.y),
+				"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
+				"lean_vec": _player_lean, "z_offset": 10.5, "depth_bias": bag_bias,
+				"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			})
 
 	# Render held mineral water bottle OR compact handheld tactical flashlight right in the character's outstretched hand!
 	if not _dead and _equipped_id() == "water":
