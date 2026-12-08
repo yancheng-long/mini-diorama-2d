@@ -53,6 +53,7 @@ var _player_row := 0           # Lower body animation row
 var _upper_row := 0            # Upper body animation row
 var _interact_t := 0.0         # Universal upper-body interact reach timer
 var _interact_angle := 0.0     # Target angle during interact reach
+var _bag_open_delay := 0.0     # Pre-open character rummaging animation timer
 var _player_lean := Vector2.ZERO
 var _player_squash := Vector2.ONE
 var _player_flash := 0.0
@@ -135,6 +136,7 @@ func _ready() -> void:
 	hud.backpack_toggled.connect(_toggle_backpack)
 	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
 	hud.backpack.item_used.connect(_on_backpack_item_used)
+	hud.backpack.item_dropped_to_world.connect(_on_backpack_item_dropped)
 	hud.quick_wheel.action_triggered.connect(_on_quick_wheel_action)
 	hud.radio_menu.action_selected.connect(_on_radio_menu_action)
 
@@ -371,18 +373,45 @@ func _toggle_backpack() -> void:
 		return
 	if hud.quick_wheel.is_open:
 		hud.quick_wheel.release_and_close()
-	hud.backpack.toggle_bag()
 	if hud.backpack.is_open:
-		_held = false
-		_aiming = false
-		_interact_t = 0.28
-		_interact_angle = _player_angle
-		combat.play_sfx(SFX_PICKUP, -8.0, 0.06)
+		_bag_open_delay = 0.0
+		hud.backpack.close_bag()
+		return
+	if _bag_open_delay > 0.0:
+		return
+	# Seamless 2-stage montage: player character first hunches & rummages pack for 0.26s, then backpack swings open!
+	_held = false
+	_aiming = false
+	_bag_open_delay = 0.26
+	_interact_t = 0.36
+	_interact_angle = _player_angle
+	_player_squash = Vector2(1.12, 0.86)
+	_player_lean = Vector2.RIGHT.rotated(_player_angle) * 0.95
+	combat.play_sfx(SFX_PICKUP, -8.0, 0.06)
 
 
-func _on_backpack_item_used(item_id: String, _source: String, _slot_or_uid: int) -> void:
+func _on_backpack_item_used(item_id: String) -> void:
 	if item_id == "water":
 		_consume_water_anywhere()
+
+
+func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -> void:
+	var drop_dir := Vector2.RIGHT.rotated(_player_angle + randf_range(-0.55, 0.55))
+	var drop_pos := player_pos + drop_dir * randf_range(12.0, 17.0)
+	if world.collides(drop_pos, 4.0):
+		drop_pos = player_pos
+	if item_id == "water":
+		bag = maxi(0, bag - count)
+		world.bottles.append({"pos": drop_pos, "z_offset": 0.0, "collected": false})
+	elif item_id == "revolver":
+		world.revolver_pickup = {"pos": drop_pos, "z_offset": 0.0, "collected": false}
+		if hud.backpack.count_item_total("revolver") <= 0:
+			has_revolver = false
+	_spawn_dust(drop_pos, 5)
+	combat.play_sfx(SFX_PICKUP, -5.0, 0.14)
+	var xform := get_viewport().get_canvas_transform()
+	var up_dir := Vector2.UP.rotated(_cam_angle)
+	hud.spawn_float_toast(xform * (drop_pos + up_dir * 14.0), "已丢弃 %s" % item_name, Color("e6c884"))
 
 
 func _consume_water_anywhere() -> void:
@@ -528,13 +557,23 @@ func _process(delta: float) -> void:
 		_render_frame()
 		return
 
+	# Pre-open character rummaging montage countdown -> seamless handoff into Backpack UI!
+	if _bag_open_delay > 0.0:
+		_bag_open_delay -= delta
+		if _bag_open_delay <= 0.0:
+			_bag_open_delay = 0.0
+			hud.backpack.set_player_state(health, model_index)
+			hud.backpack.open_bag()
+
+	hud.backpack.set_player_state(health, model_index)
+
 	# Diegetic UI time scaling:
 	# - Radio Esc menu: pauses world cleanly
-	# - Backpack / Quick-Use Wheel: slight slow-motion (0.28x / 0.36x) preserving extraction tension!
+	# - Backpack / Pre-open montage / Quick-Use Wheel: slight slow-motion preserving extraction tension!
 	var world_dt := delta
 	if hud.radio_menu.is_open:
 		world_dt = 0.0
-	elif hud.backpack.is_open:
+	elif hud.backpack.is_open or _bag_open_delay > 0.0:
 		world_dt = delta * 0.28
 	elif hud.quick_wheel.is_open:
 		world_dt = delta * 0.36
@@ -831,8 +870,9 @@ func _tick_camera(delta: float) -> void:
 		cam_turn += 1.0
 	_cam_angle = wrapf(_cam_angle + cam_turn * 1.55 * delta, -PI, PI)
 
-	# Camera montage: smoothly zoom closer when opening the canvas rucksack!
-	var bag_zoom_boost := hud.backpack.get_open_progress() * 0.65
+	# Camera montage: smoothly zoom closer during pre-open rummaging & while backpack is open!
+	var pre_zoom := (1.0 - _bag_open_delay / 0.26) * 0.35 if _bag_open_delay > 0.0 else 0.0
+	var bag_zoom_boost := maxf(pre_zoom, hud.backpack.get_open_progress() * 0.65)
 	_cam_zoom = lerpf(_cam_zoom, _zoom_goal + bag_zoom_boost, minf(1.0, delta * 9.0))
 	_cam_pos = _cam_pos.lerp(player_pos, minf(1.0, delta * 8.0))
 	_shake = maxf(0.0, _shake - delta * 22.0)
