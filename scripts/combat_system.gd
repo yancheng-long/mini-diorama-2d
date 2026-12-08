@@ -289,10 +289,8 @@ func _spawn_glass_shatter(pos: Vector2, impact_dir: Vector2) -> void:
 		})
 
 
-func format_status(blur_enabled: bool, has_weapon: bool) -> String:
+func format_status(_blur_enabled: bool, has_weapon: bool) -> String:
 	if not has_weapon:
-		return "徒手   前往便利店收银台拾取左轮手枪后可射击    左键互动    H/K 拳脚    F 强风    G 移轴虚化(%s)" % ("开" if blur_enabled else "关")
+		return ""
 	var ammo_txt := "装填中…" if reload_t > 0.0 else "%d / %d" % [ammo[selected], AMMO_LIMITS[selected]]
-	return "%s   %s     左键互动或攻击    右键瞄准    C 切换    R 装填    F 强风    G 移轴虚化(%s)" % [
-		WEAPON_NAMES[selected], ammo_txt, "开" if blur_enabled else "关"
-	]
+	return "%s   %s" % [WEAPON_NAMES[selected], ammo_txt]

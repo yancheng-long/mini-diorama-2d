@@ -22,13 +22,14 @@ var _slot_springs: Array[Dictionary] = []
 var _flying: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
 
-# Smooth slide-up & auto-hide spring state
-var _shown: bool = false
+# Smooth bottom resting translucent state + active pop/bounce spring
+var _shown: bool = true
 var _hide_timer: float = 0.0
-var _slide_pos: float = 1.0            # 1.0 = tucked below screen, 0.0 = fully popped up!
+var _slide_pos: float = 0.0            # 0.0 = resting at very bottom
 var _slide_vel: float = 0.0
 var _bar_bounce_y: float = 0.0
 var _bar_bounce_vy: float = 0.0
+var _active_alpha: float = 0.68
 var _font: Font
 
 
@@ -208,24 +209,23 @@ func _get_slot_center(idx: int, slide_val: float) -> Vector2:
 	var vp := get_viewport_rect().size
 	var total_w := float(max_slots) * SLOT_SIZE + float(max_slots - 1) * SLOT_GAP
 	var start_x := (vp.x - total_w) * 0.5 + SLOT_SIZE * 0.5
-	var base_y := vp.y - 96.0 + slide_val * 135.0 + _bar_bounce_y
+	var base_y := vp.y - 44.0 + slide_val * 110.0 + _bar_bounce_y
 	return Vector2(start_x + float(idx) * (SLOT_SIZE + SLOT_GAP), base_y)
 
 
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 
-	# Auto-hide timer (stays visible while items are flying in!)
+	# Rest permanently at the very bottom in a sleek translucent state; brighten smoothly on pickup/switch!
 	if _flying.size() > 0:
-		_shown = true
-		_hide_timer = maxf(_hide_timer, 3.5)
-	elif _shown and _hide_timer < 900.0:
-		_hide_timer -= dt
-		if _hide_timer <= 0.0:
-			_shown = false
+		_hide_timer = maxf(_hide_timer, 3.0)
+	elif _hide_timer > 0.0 and _hide_timer < 900.0:
+		_hide_timer = maxf(0.0, _hide_timer - dt)
 
-	# Silky spring slide-up / slide-down animation
-	var target_slide := 0.0 if _shown else 1.0
+	var target_alpha := 0.84 if (_hide_timer > 0.0 or _flying.size() > 0) else 0.58
+	_active_alpha = lerpf(_active_alpha, target_alpha, minf(1.0, dt * 6.5))
+
+	var target_slide := 0.0
 	var slide_force := (target_slide - _slide_pos) * 190.0 - _slide_vel * 18.0
 	_slide_vel += slide_force * dt
 	_slide_pos += _slide_vel * dt
@@ -268,46 +268,45 @@ func _process(delta: float) -> void:
 			sk.vel *= exp(-dt * 6.0)
 			sk.col.a = clampf(sk.life / sk.max_life, 0.0, 1.0)
 
-	if _slide_pos < 0.99 or _flying.size() > 0 or _sparks.size() > 0:
-		queue_redraw()
+	queue_redraw()
 
 
 func _draw() -> void:
-	if _slide_pos >= 0.995 and _flying.is_empty():
-		return
-
 	var vp := get_viewport_rect().size
 	var total_w := float(max_slots) * SLOT_SIZE + float(max_slots - 1) * SLOT_GAP
 	var tray_w := total_w + 36.0
-	var tray_h := SLOT_SIZE + 26.0
+	var tray_h := SLOT_SIZE + 24.0
 	var tray_cx := vp.x * 0.5
-	var tray_cy := vp.y - 96.0 + _slide_pos * 135.0 + _bar_bounce_y
+	var tray_cy := vp.y - 44.0 + _slide_pos * 110.0 + _bar_bounce_y
+	var ga := _active_alpha  # Master semi-transparent feel!
 
-	# 0. Decorated 4-layer pixel-stacked outer tactical chassis tray!
-	draw_rect(Rect2(tray_cx - tray_w * 0.5 + 4.0, tray_cy - tray_h * 0.5 + 10.0, tray_w, tray_h), Color(0.02, 0.03, 0.05, 0.52))
+	# 0. Translucent 4-layer pixel-stacked outer tactical chassis tray!
+	draw_rect(Rect2(tray_cx - tray_w * 0.5 + 3.0, tray_cy - tray_h * 0.5 + 7.0, tray_w, tray_h), Color(0.02, 0.03, 0.05, 0.28 * ga))
 	for tl in 4:
 		var tly := tray_cy - float(tl) * 2.0
 		var tr := Rect2(tray_cx - tray_w * 0.5, tly - tray_h * 0.5, tray_w, tray_h)
 		var f := float(tl) / 3.0
-		var frame_c := Color(0.11, 0.13, 0.16).lerp(Color(0.24, 0.27, 0.32), f)
+		var frame_c := Color(0.10, 0.12, 0.16).lerp(Color(0.22, 0.26, 0.32), f)
+		frame_c.a = (0.36 + 0.22 * f) * ga
 		draw_rect(tr, frame_c)
 		if tl == 3:
-			# Inner recessed tactical plate + crisp top highlight bevel
-			draw_rect(tr.grow(-3.0), Color(0.14, 0.16, 0.20))
-			draw_rect(Rect2(tr.position.x + 3.0, tr.position.y + 1.0, tr.size.x - 6.0, 2.0), Color(0.36, 0.40, 0.46))
-			# Left & right weathered hazard grip ticks (post-apocalyptic tactical accent)
+			# Translucent recessed plate + crisp top highlight bevel
+			draw_rect(tr.grow(-3.0), Color(0.11, 0.13, 0.18, 0.42 * ga))
+			draw_rect(Rect2(tr.position.x + 3.0, tr.position.y + 1.0, tr.size.x - 6.0, 2.0), Color(0.46, 0.52, 0.60, 0.55 * ga))
+			# Left & right weathered hazard grip ticks
 			for k in 4:
-				var gy := tr.position.y + 14.0 + float(k) * 12.0
+				var gy := tr.position.y + 13.0 + float(k) * 12.0
 				var stripe_c := Color("8c6e34") if (k % 2 == 0) else Color("2b3038")
+				stripe_c.a = 0.72 * ga
 				draw_rect(Rect2(tr.position.x + 5.0, gy, 7.0, 5.0), stripe_c)
 				draw_rect(Rect2(tr.end.x - 12.0, gy, 7.0, 5.0), stripe_c)
 			# 4 corner bolted rivets
 			for rx in [tr.position.x + 5.0, tr.end.x - 9.0]:
 				for ry in [tr.position.y + 5.0, tr.end.y - 9.0]:
-					draw_rect(Rect2(rx, ry, 4.0, 4.0), Color(0.08, 0.09, 0.12))
-					draw_rect(Rect2(rx, ry, 2.0, 2.0), Color(0.46, 0.50, 0.56))
+					draw_rect(Rect2(rx, ry, 4.0, 4.0), Color(0.08, 0.09, 0.12, 0.68 * ga))
+					draw_rect(Rect2(rx, ry, 2.0, 2.0), Color(0.50, 0.55, 0.62, 0.74 * ga))
 
-	# 1. Draw each pixel-stacked 3D slot tray
+	# 1. Draw each translucent pixel-stacked 3D slot tray
 	for i in max_slots:
 		var sp := _slot_springs[i]
 		var center := _get_slot_center(i, _slide_pos) + Vector2(0.0, sp.dy)
@@ -316,8 +315,8 @@ func _draw() -> void:
 		var h := SLOT_SIZE * float(sp.sy)
 
 		# Soft drop shadow underneath the pixel-stacked slot
-		var sh_rect := Rect2(center.x - w * 0.5 + 2.0, center.y - h * 0.5 + 6.0, w, h)
-		draw_rect(sh_rect, Color(0.03, 0.04, 0.06, 0.46))
+		var sh_rect := Rect2(center.x - w * 0.5 + 2.0, center.y - h * 0.5 + 5.0, w, h)
+		draw_rect(sh_rect, Color(0.03, 0.04, 0.06, 0.26 * ga))
 
 		# 6-layer pixel-stacked extruded slot body (bottom -> top)
 		for layer in STACK_LAYERS:
@@ -328,20 +327,22 @@ func _draw() -> void:
 			var rim_col: Color
 			if is_sel:
 				rim_col = Color(0.56, 0.42, 0.16).lerp(Color(0.95, 0.80, 0.40), t)
+				rim_col.a = (0.52 + 0.34 * t) * ga
 			else:
 				rim_col = Color(0.14, 0.16, 0.20).lerp(Color(0.32, 0.36, 0.42), t)
+				rim_col.a = (0.34 + 0.28 * t) * ga
 
 			if sp.flash > 0.01:
-				rim_col = rim_col.lerp(Color(1.0, 0.94, 0.72), sp.flash * 0.75)
+				rim_col = rim_col.lerp(Color(1.0, 0.94, 0.72, 0.92), sp.flash * 0.75)
 
 			draw_rect(r, rim_col)
 
-			# Recessed inner well on upper layers
+			# Translucent recessed inner well on upper layers
 			if layer >= STACK_LAYERS - 2:
 				var inner := r.grow(-4.0)
-				var well_col := Color(0.09, 0.11, 0.14) if layer == STACK_LAYERS - 2 else Color(0.13, 0.16, 0.20)
+				var well_col := Color(0.08, 0.10, 0.14, 0.38 * ga) if layer == STACK_LAYERS - 2 else Color(0.12, 0.15, 0.20, 0.44 * ga)
 				if sp.flash > 0.01:
-					well_col = well_col.lerp(Color(0.42, 0.38, 0.24), sp.flash * 0.6)
+					well_col = well_col.lerp(Color(0.42, 0.38, 0.24, 0.75), sp.flash * 0.6)
 				draw_rect(inner, well_col)
 
 		var top_center := Vector2(center.x, center.y - float(STACK_LAYERS - 1) * STACK_STEP)
@@ -349,7 +350,7 @@ func _draw() -> void:
 
 		# Selected slot tactical corner L-brackets + glowing amber status LED!
 		if is_sel:
-			var bc := Color("ffe89a")
+			var bc := Color(1.0, 0.91, 0.60, 0.88 * ga)
 			var bl := 9.0
 			var bt := 2.0
 			var pad := 3.0
@@ -366,25 +367,25 @@ func _draw() -> void:
 			draw_rect(Rect2(bx1 - bl, by1 - bt, bl, bt), bc)
 			draw_rect(Rect2(bx1 - bt, by1 - bl, bt, bl), bc)
 			# Glowing amber LED pill under active slot
-			draw_rect(Rect2(center.x - 9.0, center.y + h * 0.5 + 3.0, 18.0, 4.0), Color("f6c858"))
-			draw_rect(Rect2(center.x - 5.0, center.y + h * 0.5 + 4.0, 10.0, 2.0), Color("fff4c8"))
+			draw_rect(Rect2(center.x - 9.0, center.y + h * 0.5 + 3.0, 18.0, 4.0), Color(0.96, 0.78, 0.35, 0.82 * ga))
+			draw_rect(Rect2(center.x - 5.0, center.y + h * 0.5 + 4.0, 10.0, 2.0), Color(1.0, 0.96, 0.78, 0.88 * ga))
 
-		# Draw stacked pixel item inside slot (if occupied!)
+		# Draw stacked pixel item inside slot (stays crisp and readable!)
 		var slot := slots[i]
 		if slot.id != "" and slot.tex != null:
-			_draw_stacked_icon(slot.tex, slot.slices, top_center + Vector2(0.0, 4.0), 3.4 * minf(sp.sx, sp.sy), 0.35 if slot.id == "revolver" else 0.0)
+			_draw_stacked_icon(slot.tex, slot.slices, top_center + Vector2(0.0, 4.0), 3.4 * minf(sp.sx, sp.sy), 0.35 if slot.id == "revolver" else 0.0, clampf(ga + 0.18, 0.0, 1.0))
 
-		# Crisp pixel key badge in top-left of slot
+		# Translucent pixel key badge in top-left of slot
 		var badge_r := Rect2(top_rect.position.x + 3.0, top_rect.position.y + 3.0, 15.0, 15.0)
-		draw_rect(badge_r, Color(0.07, 0.08, 0.11, 0.88))
-		var key_col := Color("ffe488") if is_sel else Color("98a4b6")
+		draw_rect(badge_r, Color(0.06, 0.08, 0.11, 0.55 * ga))
+		var key_col := Color(1.0, 0.89, 0.53, 0.92 * ga) if is_sel else Color(0.66, 0.72, 0.80, 0.78 * ga)
 		draw_string(_font, badge_r.position + Vector2(4.0, 12.0), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, key_col)
 
 		# Stack count badge in bottom-right (if count > 1)
 		if slot.count > 1:
 			var cnt_r := Rect2(top_rect.end.x - 24.0, top_rect.end.y - 17.0, 21.0, 14.0)
-			draw_rect(cnt_r, Color(0.07, 0.08, 0.11, 0.88))
-			draw_string(_font, cnt_r.position + Vector2(2.0, 11.0), "×%d" % slot.count, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("f4f6fa"))
+			draw_rect(cnt_r, Color(0.06, 0.08, 0.11, 0.62 * ga))
+			draw_string(_font, cnt_r.position + Vector2(2.0, 11.0), "×%d" % slot.count, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.96, 0.97, 0.99, 0.94 * ga))
 
 	# Selected item name pill cleanly above the hotbar
 	var sel := get_selected_item()
@@ -392,10 +393,10 @@ func _draw() -> void:
 		var cap_txt: String = sel.name if sel.count <= 1 else "%s ×%d" % [sel.name, sel.count]
 		var sz := _font.get_string_size(cap_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
 		var pill_w := sz.x + 18.0
-		var pill_y := tray_cy - tray_h * 0.5 - 30.0
-		draw_rect(Rect2(tray_cx - pill_w * 0.5, pill_y, pill_w, 20.0), Color(0.08, 0.10, 0.13, 0.88))
-		draw_rect(Rect2(tray_cx - pill_w * 0.5, pill_y, pill_w, 2.0), Color("d8b256"))
-		draw_string(_font, Vector2(tray_cx - sz.x * 0.5, pill_y + 14.0), cap_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("f6e092"))
+		var pill_y := tray_cy - tray_h * 0.5 - 28.0
+		draw_rect(Rect2(tray_cx - pill_w * 0.5, pill_y, pill_w, 20.0), Color(0.08, 0.10, 0.13, 0.58 * ga))
+		draw_rect(Rect2(tray_cx - pill_w * 0.5, pill_y, pill_w, 2.0), Color(0.85, 0.70, 0.34, 0.76 * ga))
+		draw_string(_font, Vector2(tray_cx - sz.x * 0.5, pill_y + 14.0), cap_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.96, 0.88, 0.58, 0.92 * ga))
 
 	# 2. Draw flying picked-up items arcing smoothly from world -> target hotbar slot!
 	for fl in _flying:
@@ -405,7 +406,7 @@ func _draw() -> void:
 		var pos: Vector2 = fl.start.lerp(dst_center, ease_k)
 		pos.y -= sin(k * PI) * 86.0
 		var icon_scale := lerpf(2.8, 3.6, sin(k * PI))
-		_draw_stacked_icon(fl.tex, fl.slices, pos, icon_scale, fl.rot)
+		_draw_stacked_icon(fl.tex, fl.slices, pos, icon_scale, fl.rot, 1.0)
 
 	# 3. Draw landing sparks
 	for sk in _sparks:
@@ -413,14 +414,15 @@ func _draw() -> void:
 		draw_rect(Rect2(sk.pos - Vector2(s * 0.5, s * 0.5), Vector2(s, s)), sk.col)
 
 
-func _draw_stacked_icon(tex: Texture2D, slices: int, pos: Vector2, px_scale: float, rot: float) -> void:
+func _draw_stacked_icon(tex: Texture2D, slices: int, pos: Vector2, px_scale: float, rot: float, alpha: float = 1.0) -> void:
 	var sw := float(tex.get_width()) / float(slices)
 	var sh := float(tex.get_height())
 	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 	var step := 1.45 * (px_scale / 3.4)
+	var mod := Color(1.0, 1.0, 1.0, alpha)
 	for s_i in slices:
 		var src := Rect2(s_i * sw, 0.0, sw, sh)
 		var lp := Vector2(pos.x, pos.y - float(s_i) * step)
 		draw_set_transform(lp, rot, Vector2(px_scale, px_scale))
-		draw_texture_rect_region(tex, dst, src, Color.WHITE)
+		draw_texture_rect_region(tex, dst, src, mod)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

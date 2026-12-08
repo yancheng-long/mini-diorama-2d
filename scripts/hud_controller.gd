@@ -9,7 +9,6 @@ signal clock_step_requested(hours: float)
 signal backpack_toggled
 
 var hotbar := StackedHotbar.new()
-var _hint_label := Label.new()
 var _status_label := Label.new()
 var _clock_label := Label.new()
 var _clock_pause_btn := Button.new()
@@ -29,13 +28,9 @@ var _toasts: Array[Dictionary] = []
 func _ready() -> void:
 	layer = 3
 
-	_hint_label.position = Vector2(20, 16)
-	_hint_label.text = "WASD 移动    1–4 / 滚轮 切换物品栏    Q / E 旋转    Ctrl+滚轮 / +- 缩放    空格 切换昼夜"
-	_hint_label.add_theme_constant_override("outline_size", 6)
-	add_child(_hint_label)
 	add_child(hotbar)
 
-	_status_label.position = Vector2(20, 48)
+	_status_label.position = Vector2(20, 16)
 	_status_label.add_theme_constant_override("outline_size", 6)
 	add_child(_status_label)
 
@@ -70,22 +65,22 @@ func _ready() -> void:
 	_fps_label.add_theme_constant_override("outline_size", 6)
 	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	_backpack_btn.position = Vector2(20, 82)
+	_backpack_btn.position = Vector2(20, 48)
 	_backpack_btn.focus_mode = Control.FOCUS_NONE
 	_backpack_btn.pressed.connect(func(): backpack_toggled.emit())
 	add_child(_backpack_btn)
 
-	_life_meter.position = Vector2(146, 86)
+	_life_meter.position = Vector2(146, 52)
 	_life_meter.size = Vector2(180, 22)
 	_life_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_life_meter)
 
-	_inventory_label.position = Vector2(20, 120)
+	_inventory_label.position = Vector2(20, 84)
 	_inventory_label.add_theme_constant_override("outline_size", 6)
 	_inventory_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_inventory_label)
 
-	_perf_label.position = Vector2(20, 154)
+	_perf_label.position = Vector2(20, 114)
 	_perf_label.add_theme_constant_override("outline_size", 6)
 	_perf_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_perf_label.hide()
@@ -93,7 +88,7 @@ func _ready() -> void:
 
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_prompt_label.offset_top = -76
+	_prompt_label.offset_top = -112
 	_prompt_label.add_theme_constant_override("outline_size", 6)
 	_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_prompt_label)
@@ -124,26 +119,6 @@ func _ready() -> void:
 	_hover_action.add_theme_constant_override("outline_size", 5)
 	_hover_action.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hover_box.add_child(_hover_action)
-
-	var actions := HBoxContainer.new()
-	add_child(actions)
-	actions.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	actions.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	actions.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	actions.offset_bottom = -14
-	actions.offset_top = -48
-
-	var labels := {
-		KEY_T: "挥手 T", KEY_V: "翻滚 V", KEY_H: "出拳 H", KEY_K: "踢腿 K",
-		KEY_B: "受击 B", KEY_X: "躺下 X", KEY_M: "换装 M", KEY_I: "背包 I",
-		KEY_U: "尸潮 U", KEY_N: "重置 N",
-	}
-	for code in labels:
-		var btn := Button.new()
-		btn.text = labels[code]
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.pressed.connect(func(): action_key_pressed.emit(code))
-		actions.add_child(btn)
 
 
 func toggle_perf() -> void:
