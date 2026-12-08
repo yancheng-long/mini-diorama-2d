@@ -69,7 +69,8 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 		"pos": pos, "vel": Vector2.ZERO, "angle": randf_range(-PI, PI),
 		"infected": infected, "hp": 4 if infected else 2, "fallen": false,
 		"missing_arm": false, "crawling": false, "head_blown": false,
-		"fall_dir": Vector2.ZERO, "bleed_t": 0.0,
+		"fall_dir": Vector2.ZERO, "fall_t": 0.0, "bleed_t": 0.0,
+		"hit_t": 0.0, "hit_dir": Vector2.ZERO, "hit_twist": 0.0, "squash": Vector2.ONE,
 		"spacing": 1.0, "flash": 0.0, "alert_t": 0.0, "panic_t": 0.0,
 		"wander_t": randf_range(0.5, 3.0), "wander_dir": Vector2.RIGHT.rotated(randf_range(-PI, PI)),
 		"anim_t": randf_range(0.0, 8.0), "row": 0, "tex": tex, "atk_cd": 0.0,
@@ -182,21 +183,37 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 
 	for idx in residents.size():
 		var actor := residents[idx]
-		actor.flash = maxf(0.0, actor.flash - delta * 5.0)
+		actor.flash = 0.0
+		actor.hit_t = maxf(0.0, float(actor.hit_t) - delta)
+		actor.squash = actor.squash.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
 		if actor.fallen:
-			# Smooth death topple onto the ground (tipping along fall_dir + flattening)
-			actor.spacing = lerpf(actor.spacing, 0.20, minf(1.0, delta * 7.5))
-			actor.vel = actor.vel.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))
-			actor.lean = actor.lean.lerp(actor.fall_dir * 2.2, minf(1.0, delta * 9.0))
+			# Phase 1 (0..0.16s): brief stumble/topple; Phase 2 (>=0.16s): true flat 3D corpse lying flush on ground!
+			actor.fall_t = float(actor.fall_t) + delta
+			actor.vel = actor.vel.lerp(Vector2.ZERO, minf(1.0, delta * 8.5))
 			if actor.climb_z > 0.0:
-				actor.climb_vz -= 160.0 * delta
+				actor.climb_vz -= 180.0 * delta
 				actor.climb_z = maxf(0.0, actor.climb_z + actor.climb_vz * delta)
 			var fstep: Vector2 = actor.vel * delta
 			if not _world.collides(actor.pos + Vector2(fstep.x, 0.0), 5.5):
 				actor.pos.x += fstep.x
 			if not _world.collides(actor.pos + Vector2(0.0, fstep.y), 5.5):
 				actor.pos.y += fstep.y
-			actor.row = 21 if (actor.infected and actor.head_blown) else 0
+			if actor.infected:
+				if float(actor.fall_t) < 0.16:
+					var fk := clampf(float(actor.fall_t) / 0.16, 0.0, 1.0)
+					actor.row = 21
+					actor.spacing = lerpf(1.0, 0.45, fk)
+					actor.lean = actor.fall_dir * (fk * 1.45)
+				else:
+					actor.row = 22
+					actor.spacing = 1.0
+					actor.lean = Vector2.ZERO
+					actor.climb_z = 0.0
+					actor.angle = actor.fall_dir.angle()
+			else:
+				actor.spacing = lerpf(actor.spacing, 0.12, minf(1.0, delta * 10.0))
+				actor.lean = Vector2.ZERO
+				actor.row = 0
 			continue
 
 		actor.alert_t = maxf(0.0, actor.alert_t - delta)
@@ -278,6 +295,13 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 		else:
 			actor.climb_z = lerpf(actor.climb_z, 0.0, minf(1.0, delta * 7.5))
 			actor.lean = actor.lean.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))
+
+		# Bullet-impact recoil / whiplash stagger (no white flash — physical kinetic feedback!)
+		if float(actor.hit_t) > 0.0:
+			var hk := clampf(float(actor.hit_t) / 0.24, 0.0, 1.0)
+			actor.lean = actor.hit_dir * (1.85 * hk * hk)
+			if float(actor.hit_t) > 0.10:
+				desired_vel *= 0.12
 
 		actor.vel = actor.vel.lerp(desired_vel + sep, minf(1.0, delta * 7.5))
 		var step: Vector2 = actor.vel * delta

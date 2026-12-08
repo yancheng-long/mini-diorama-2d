@@ -135,8 +135,7 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 func _draw_blood_pools() -> void:
 	var max_dx := view_half_extents.x + 88.0
 	var max_dy := view_half_extents.y + 88.0
-	var dark_col := Color(0.28, 0.04, 0.04, 0.86)
-	var mid_col := Color(0.42, 0.06, 0.05, 0.78)
+	var dark_col := Color(0.32, 0.03, 0.04, 0.90)
 	for bp in blood_pools:
 		var p: Vector2 = bp.pos
 		if absf(p.x - view_center.x) > max_dx or absf(p.y - view_center.y) > max_dy:
@@ -145,7 +144,7 @@ func _draw_blood_pools() -> void:
 		if r < 0.5:
 			continue
 		_blood_node.draw_circle(p, r, dark_col)
-		_blood_node.draw_circle(p + Vector2(r * 0.22, -r * 0.14), r * 0.65, mid_col)
+		_blood_node.draw_circle(p + Vector2(r * 0.28, -r * 0.16), r * 0.62, dark_col)
 
 
 func _draw_shadows() -> void:

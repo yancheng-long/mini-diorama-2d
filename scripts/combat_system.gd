@@ -204,39 +204,43 @@ func melee(player_pos: Vector2, player_angle: float, is_kick: bool) -> Dictionar
 
 
 func _damage_actor(actor: Dictionary, dmg: int, impulse: Vector2) -> bool:
+	const BLOOD_DARK := Color(0.36, 0.03, 0.04, 0.95)
 	actor.hp -= dmg
-	actor.flash = 1.0
+	actor.flash = 0.0
 	actor.vel += impulse
 	actor.alert_t = 12.0
 	var imp_dir := impulse.normalized()
+	actor.hit_t = 0.24
+	actor.hit_dir = imp_dir
+	actor.hit_twist = randf_range(-0.62, 0.62)
+	actor.squash = Vector2(1.14, 0.86)
 
-	# Blood impact spray
-	for _i in 7:
+	# Unified dark crimson blood impact spray
+	for _i in 8:
 		_renderer.particles.append({
 			"pos": actor.pos,
 			"vel": imp_dir.rotated(randf_range(-0.75, 0.75)) * randf_range(24, 72),
 			"z": randf_range(8.0, 17.0), "vz": randf_range(10.0, 34.0),
 			"life": randf_range(0.35, 0.78), "max_life": 0.78,
-			"size": randf_range(1.6, 2.5), "col": Color(0.48, 0.06, 0.06, 0.94),
+			"size": randf_range(1.6, 2.5), "col": BLOOD_DARK,
 		})
 
 	if actor.hp <= 0:
-		# Final killing blow: HEADSHOT BLOOD EXPLOSION + exposed white neck bone + expanding blood pool!
+		# Final killing blow: HEADSHOT BLOOD EXPLOSION + flat ground corpse + expanding dark crimson blood pool!
 		actor.fallen = true
 		actor.head_blown = true
 		actor.fall_dir = imp_dir
+		actor.fall_t = 0.0
 		if actor.infected:
 			actor.row = 21
-		# Massive headshot blood & bone-chip fountain!
-		for j in 22:
-			var is_bone := (j % 6 == 0)
-			var col := Color(0.94, 0.92, 0.86, 0.95) if is_bone else (Color(0.58, 0.06, 0.05, 0.96) if (j % 2 == 0) else Color(0.36, 0.04, 0.04, 0.95))
+		# Unified dark crimson headshot blood fountain!
+		for _j in 22:
 			_renderer.particles.append({
 				"pos": actor.pos + Vector2(randf_range(-2, 2), randf_range(-2, 2)),
 				"vel": imp_dir.rotated(randf_range(-1.4, 1.4)) * randf_range(18.0, 78.0),
 				"z": 18.0 + float(actor.climb_z), "vz": randf_range(30.0, 68.0),
 				"life": randf_range(0.45, 0.95), "max_life": 0.95,
-				"size": randf_range(1.5, 2.6), "col": col,
+				"size": randf_range(1.5, 2.6), "col": BLOOD_DARK,
 			})
 		_spawn_blood_pool(actor.pos, randf_range(6.5, 10.5))
 		return true

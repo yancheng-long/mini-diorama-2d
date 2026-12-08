@@ -819,11 +819,19 @@ func _render_frame() -> void:
 
 	# Always render full continuous slices (lod_step = 1) so hordes NEVER develop horizontal gaps!
 	for actor in crowd.residents:
+		var flat_corpse: bool = actor.fallen and float(actor.fall_t) >= 0.16
+		var hit_k := clampf(float(actor.hit_t) / 0.24, 0.0, 1.0)
+		var is_stagger: bool = actor.infected and hit_k > 0.0 and not actor.crawling and not actor.fallen
 		_draw_items.append({
-			"tex": actor.tex, "slices": 24, "rows": 22 if actor.infected else 15, "row": actor.row,
-			"pos": actor.pos, "rot": actor.angle, "scale": Vector2.ONE,
-			"spacing_mul": actor.spacing, "flash": actor.flash, "outline": 0.0,
+			"tex": actor.tex, "slices": 24, "rows": 23 if actor.infected else 15, "row": actor.row,
+			"pos": actor.pos, "rot": actor.angle, "scale": actor.squash,
+			"split_layer": 11 if is_stagger else -1,
+			"upper_rot": float(actor.angle) + float(actor.hit_twist) * hit_k,
+			"upper_row": actor.row,
+			"spacing_mul": actor.spacing, "flash": 0.0, "outline": 0.0,
 			"lean_vec": actor.lean, "z_offset": actor.climb_z,
+			"depth_bias": -12.0 if flat_corpse else 0.0,
+			"no_shadow": flat_corpse,
 			"shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 		})
 
