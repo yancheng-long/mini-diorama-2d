@@ -214,6 +214,11 @@ func _get_slot_center(idx: int, slide_val: float) -> Vector2:
 	return Vector2(start_x + float(idx) * (SLOT_SIZE + SLOT_GAP), base_y)
 
 
+func get_slot_rect(idx: int) -> Rect2:
+	var c := _get_slot_center(idx, _slide_pos)
+	return Rect2(c.x - SLOT_SIZE * 0.5, c.y - SLOT_SIZE * 0.5 - 10.0, SLOT_SIZE, SLOT_SIZE + 10.0)
+
+
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 
