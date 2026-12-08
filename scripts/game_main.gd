@@ -733,11 +733,31 @@ func do_interact(target: Dictionary) -> void:
 		hud.spawn_float_toast(xp, "进入主驾驶 · WASD行驶 / 空格手刹 / E下车", Color("f4d474"))
 		return
 	elif target.kind == "rv_container":
+		# Exact same store container search logic: first search plays world SearchRingUI, subsequent clicks open immediately!
 		var rc: Dictionary = target.ref
-		SearchableContainer.ensure_active_zone_searching(rc)
-		hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
-		hud.backpack.open_bag_with_container(rc)
-		combat.play_sfx(SFX_PICKUP, -5.0, 0.06)
+		if bool(rc.searched_world):
+			_active_search = {}
+			hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+			hud.backpack.open_with_container(rc)
+			combat.play_sfx(SFX_DOOR, -6.5, 0.08)
+		else:
+			_active_search = {
+				"container": rc,
+				"t": 0.0,
+				"dur": float(rc.world_search_time),
+			}
+			combat.play_sfx(SFX_PICKUP, -8.0, 0.08)
+		return
+	elif target.kind == "rv_pickup":
+		var pk: Dictionary = target.ref
+		if not pk.collected:
+			pk.collected = true
+			var wp := rv.pos + Vector2(pk.pos)
+			if String(pk.kind) == "bottle":
+				bag += 1
+				_route_pickup(wp, float(pk.z_offset), "water", "矿泉水", WorldData.TEX_BOTTLE, 5, WorldData.TEX_UI_WATER_HD, 15, true, Color("8cd8f8"))
+			else:
+				_route_pickup(wp, float(pk.z_offset), "battery", "干电池", WorldData.TEX_BATTERY, 4, WorldData.TEX_UI_BATTERY_HD, 10, false, Color("e8a864"))
 		return
 	elif target.kind == "revolver":
 		if not world.revolver_pickup.collected:
@@ -1273,15 +1293,26 @@ func _tick_interaction() -> void:
 	var mouse_world := get_global_mouse_position()
 	var best_d := 22.0
 
-	# When inside the 3x HD RV interior, handle interior doors, cab passage & searchable crates/mini-fridge!
+	# When inside the 3x HD RV interior, use IDENTICAL interaction logic to the convenience store!
 	if rv.in_interior:
 		var m_loc := mouse_world - rv.pos
 		var p_loc := rv.inner_player_pos
+		for pk in rv.inner_pickups:
+			if pk.collected:
+				continue
+			var pkp: Vector2 = pk.pos
+			if m_loc.distance_to(pkp) < 12.0 and p_loc.distance_to(pkp) <= 34.0:
+				_hovered_interact = {
+					"kind": "rv_pickup", "ref": pk, "name": String(pk.name), "action": "拾取",
+					"in_range": p_loc.distance_to(pkp) <= 28.0,
+					"pos": rv.pos + pkp, "top_z": float(pk.z_offset) + 6.0,
+				}
+				return
 		var ex_p := rv.inner_exit_pos()
-		if m_loc.distance_to(ex_p) < 16.0:
+		if m_loc.distance_to(ex_p) < 15.0:
 			_hovered_interact = {
 				"kind": "rv_exit", "name": "房车车门", "action": "离开房车",
-				"in_range": p_loc.distance_to(ex_p) <= 24.0,
+				"in_range": p_loc.distance_to(ex_p) <= 26.0,
 				"pos": rv.pos + ex_p, "top_z": 6.0,
 			}
 			return
@@ -1289,16 +1320,17 @@ func _tick_interaction() -> void:
 		if m_loc.distance_to(cab_p) < 16.0:
 			_hovered_interact = {
 				"kind": "rv_cab", "name": "主驾驶位", "action": "开始驾驶",
-				"in_range": p_loc.distance_to(cab_p) <= 26.0,
+				"in_range": p_loc.distance_to(cab_p) <= 28.0,
 				"pos": rv.pos + cab_p, "top_z": 8.0,
 			}
 			return
 		for rc in rv.inner_containers:
 			var rcp: Vector2 = rc.pos
 			if m_loc.distance_to(rcp) < 18.0:
+				var act := "打开" if bool(rc.get("searched_world", false)) else "搜索"
 				_hovered_interact = {
-					"kind": "rv_container", "ref": rc, "name": String(rc.name), "action": "搜索",
-					"in_range": p_loc.distance_to(rcp) <= 26.0,
+					"kind": "rv_container", "ref": rc, "name": String(rc.name), "action": act,
+					"in_range": p_loc.distance_to(rcp) <= 28.0,
 					"pos": rv.pos + rcp, "top_z": 12.0,
 				}
 				return
@@ -1424,7 +1456,7 @@ func _tick_camera(delta: float) -> void:
 	var target_zoom := _zoom_goal + bag_zoom_boost
 	var target_cam_pos := player_pos
 	if rv.in_interior:
-		target_zoom = lerpf(_zoom_goal, 4.75, clampf(rv.interior_t, 0.0, 1.0))
+		target_zoom = lerpf(_zoom_goal, 4.25, clampf(rv.interior_t, 0.0, 1.0))
 		target_cam_pos = rv.pos
 	elif rv.driving:
 		target_zoom = maxf(2.15, _zoom_goal - 0.35)

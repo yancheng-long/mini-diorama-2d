@@ -1,10 +1,11 @@
 class_name RvInteriorView
 extends Node2D
 
-# High-Precision 3x Wasteland RV Interior Renderer (Convenience-Store-Sized 116x72 world units = 348x216 at 3x!):
-# - Renders smoothly centered over the RV with ZERO scene reload & ZERO stutter!
-# - Subtly dims the surrounding wasteland street while lighting the cozy cluttered RV cabin
-# - Depth-sorts 3x HD sprite-stacked furniture & a 3x-refined dense-slice player character!
+# High-Precision 3x Elongated Cozy-Wasteland RV Interior (148x54 world units = 444x162 at 3x!):
+# - Matches the iconic narrow-aisle camper layout: rear burnt-orange U-lounge, long upper sage/walnut
+#   galley kitchen + mini-fridge, long lower tufted terracotta-orange leather sofa, sunlit oak corridor!
+# - Identical depth-sorting & outline interaction logic to the Convenience Store:
+#   back walls & kitchen sort behind player; lower sofa & front windowed wall sort cleanly in front!
 
 var rv: RvSystem
 var model_index: int = 0
@@ -18,103 +19,170 @@ func _draw() -> void:
 		return
 	var t := clampf(rv.interior_t, 0.0, 1.06)
 	var alpha := clampf(t * 1.35, 0.0, 1.0)
-	var sc_pop := 0.84 + 0.16 * t
+	var sc_pop := 0.86 + 0.14 * t
 	var up_dir := Vector2.UP.rotated(camera_rotation)
+	var down_dir := -up_dir
 	var center := rv.pos
 
-	# 1. Subtle peripheral dimming over the surrounding city street (keeps wasteland context softly visible!)
+	# 1. Subtle peripheral dimming over the surrounding city street
 	draw_rect(Rect2(center - Vector2(900.0, 600.0), Vector2(1800.0, 1200.0)), Color(0.014, 0.020, 0.034, 0.58 * alpha))
 
-	# 2. Ground drop shadow + 3x Precision RV Floor (348x216 rendered at 1/3 world scale = 116x72!)
+	# 2. Ground drop shadow + 3x Elongated Oak-Plank RV Floor (444x162 at 1/3 world scale = 148x54!)
 	var floor_tex: Texture2D = WorldData.TEX_RV_FLOOR
 	var fw := float(floor_tex.get_width()) / 3.0 * sc_pop
 	var fh := float(floor_tex.get_height()) / 3.0 * sc_pop
 	draw_rect(Rect2(center.x - fw * 0.5 + 3.0, center.y - fh * 0.5 + 5.0, fw, fh), Color(0.01, 0.015, 0.025, 0.65 * alpha))
 	draw_texture_rect(floor_tex, Rect2(center.x - fw * 0.5, center.y - fh * 0.5, fw, fh), false, Color(1.0, 1.0, 1.0, alpha))
 
-	# 2b. Extruded 3D camper back/side cutaway walls (6 stacked layers) + cab driver seats & steering wheel!
-	var wall_top_y := center.y - fh * 0.5
-	var wall_left_x := center.x - fw * 0.5
-	for wl in 6:
-		var wy := wall_top_y - float(wl) * 1.15 * sc_pop
-		var f := float(wl) / 5.0
-		var wcol := Color(0.18, 0.20, 0.24).lerp(Color(0.36, 0.39, 0.44), f)
-		wcol.a = alpha
-		# Back camper wall (left-to-cab)
-		draw_rect(Rect2(wall_left_x, wy, fw * 0.79, 3.2 * sc_pop), wcol)
-		# Left rear wall
-		draw_rect(Rect2(wall_left_x, wy, 3.2 * sc_pop, fh), wcol)
-		# Window cutouts on top wall (slices 2..4)
-		if wl >= 2 and wl <= 4:
-			draw_rect(Rect2(wall_left_x + fw * 0.14, wy, fw * 0.18, 2.8 * sc_pop), Color(0.24, 0.38, 0.48, alpha))
-			draw_rect(Rect2(wall_left_x + fw * 0.44, wy, fw * 0.19, 2.8 * sc_pop), Color(0.24, 0.38, 0.48, alpha))
-
-	# Front cab driver & passenger seats + steering wheel + cluttered floor details!
-	var cab_c := center + Vector2(45.0, 0.0) * sc_pop
-	for sy in [-11.0, 11.0]:
+	# Front cab driver & passenger bucket seats + dashboard & steering wheel (far right x=+58)
+	var cab_c := center + Vector2(58.0, 0.0) * sc_pop
+	for sy in [-9.5, 9.5]:
 		var sp := cab_c + Vector2(-2.0, sy) * sc_pop
-		draw_rect(Rect2(sp - Vector2(4.5, 4.0) * sc_pop, Vector2(9.0, 8.0) * sc_pop), Color(0.22, 0.20, 0.19, alpha))
-		draw_rect(Rect2(sp - Vector2(4.5, 4.0) * sc_pop, Vector2(2.6, 8.0) * sc_pop), Color(0.32, 0.28, 0.25, alpha))
-	# Steering wheel & glowing dash gauges in front of driver seat (top seat)
-	var dash_p := cab_c + Vector2(6.0, -11.0) * sc_pop
-	draw_rect(Rect2(dash_p - Vector2(1.5, 5.0) * sc_pop, Vector2(3.0, 10.0) * sc_pop), Color(0.14, 0.16, 0.19, alpha))
-	draw_circle(dash_p + Vector2(-2.0, 0.0) * sc_pop, 2.2 * sc_pop, Color(0.26, 0.28, 0.32, alpha))
-	draw_rect(Rect2(dash_p + Vector2(0.0, -3.0) * sc_pop, Vector2(1.2, 2.2) * sc_pop), Color(0.32, 0.84, 0.56, 0.85 * alpha))
+		draw_rect(Rect2(sp - Vector2(4.2, 3.8) * sc_pop, Vector2(8.4, 7.6) * sc_pop), Color(0.24, 0.21, 0.19, alpha))
+		draw_rect(Rect2(sp - Vector2(4.2, 3.8) * sc_pop, Vector2(2.4, 7.6) * sc_pop), Color(0.36, 0.30, 0.25, alpha))
+	var dash_p := cab_c + Vector2(6.5, -9.5) * sc_pop
+	draw_rect(Rect2(dash_p - Vector2(1.5, 4.8) * sc_pop, Vector2(3.0, 9.6) * sc_pop), Color(0.14, 0.16, 0.19, alpha))
+	draw_circle(dash_p + Vector2(-2.0, 0.0) * sc_pop, 2.0 * sc_pop, Color(0.28, 0.30, 0.34, alpha))
+	draw_rect(Rect2(dash_p + Vector2(0.0, -2.5) * sc_pop, Vector2(1.2, 2.0) * sc_pop), Color(0.32, 0.84, 0.56, 0.88 * alpha))
 
-	# Interactive doorway floor accents (Exit Door & Front Cab Passage)
+	# Interactive doorway floor markers (Exit Door & Front Cab Passage)
 	var exit_p := center + rv.inner_exit_pos() * sc_pop
-	var exit_col := Color(0.95, 0.80, 0.36, 0.55 * alpha) if hovered_kind == "rv_exit" else Color(0.74, 0.66, 0.44, 0.28 * alpha)
-	draw_rect(Rect2(exit_p - Vector2(9.0, 2.5), Vector2(18.0, 5.0)), exit_col)
+	var exit_col := Color(0.95, 0.80, 0.36, 0.62 * alpha) if hovered_kind == "rv_exit" else Color(0.74, 0.66, 0.44, 0.30 * alpha)
+	draw_rect(Rect2(exit_p - Vector2(8.0, 2.2), Vector2(16.0, 4.4)), exit_col)
 
 	var cab_p := center + rv.inner_cab_pos() * sc_pop
-	var cab_col := Color(0.54, 0.86, 0.96, 0.52 * alpha) if hovered_kind == "rv_cab" else Color(0.46, 0.62, 0.74, 0.24 * alpha)
-	draw_rect(Rect2(cab_p - Vector2(4.0, 8.0), Vector2(8.0, 16.0)), cab_col)
+	var cab_col := Color(0.54, 0.86, 0.96, 0.58 * alpha) if hovered_kind == "rv_cab" else Color(0.46, 0.62, 0.74, 0.24 * alpha)
+	draw_rect(Rect2(cab_p - Vector2(4.0, 7.5), Vector2(8.0, 15.0)), cab_col)
 
-	# 3. Collect & depth-sort all 3x HD sprite-stacked interior furniture + 3x-refined player!
+	# 3. Build depth-sorted draw list IDENTICAL to Convenience Store hollow walls + furniture + player!
+	var wall_top_y := center.y - fh * 0.5
+	var wall_bot_y := center.y + fh * 0.5
+	var wall_left_x := center.x - fw * 0.5
 	var draw_list: Array[Dictionary] = []
+
+	# Back/top camper wall & rear rounded wall (always behind player!)
+	draw_list.append({"kind": "back_wall", "depth": down_dir.dot(Vector2(center.x, wall_top_y)) - 8.0})
+	# Front/bottom camper wall with windows & side door cutout (sorts IN FRONT of player legs, identical to store front glass wall!)
+	draw_list.append({"kind": "front_wall", "depth": down_dir.dot(Vector2(center.x, wall_bot_y)) + 8.0})
+
 	for pr in rv.inner_props:
 		var wp := center + Vector2(pr.pos) * sc_pop
+		var dy: float = float(pr.get("depth_y", pr.pos.y))
 		draw_list.append({
 			"kind": "prop", "name": String(pr.name), "tex": pr.tex, "slices": int(pr.slices),
-			"pos": wp, "depth": wp.y,
+			"pos": wp, "depth": down_dir.dot(center + Vector2(pr.pos.x, dy) * sc_pop),
 		})
+
+	# Loose physical counter pickups (same outline & interaction logic as convenience store!)
+	for pk in rv.inner_pickups:
+		if pk.collected:
+			continue
+		var pwp := center + Vector2(pk.pos) * sc_pop
+		var ptex: Texture2D = WorldData.TEX_BOTTLE if String(pk.kind) == "bottle" else WorldData.TEX_BATTERY
+		var pslices := 5 if String(pk.kind) == "bottle" else 4
+		draw_list.append({
+			"kind": "pickup", "ref": pk, "tex": ptex, "slices": pslices,
+			"pos": pwp, "z_off": float(pk.z_offset),
+			"depth": down_dir.dot(pwp) + 2.0,
+		})
+
 	var pl_wp := center + rv.inner_player_pos * sc_pop
-	draw_list.append({"kind": "player", "pos": pl_wp, "depth": pl_wp.y})
+	draw_list.append({"kind": "player", "pos": pl_wp, "depth": down_dir.dot(pl_wp)})
 	draw_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.depth) < float(b.depth))
 
 	var px_3x := (1.0 / 3.0) * sc_pop
 	for item in draw_list:
-		if String(item.kind) == "prop":
+		var k := String(item.kind)
+		if k == "back_wall":
+			_draw_camper_wall(wall_left_x, wall_top_y, fw, fh, sc_pop, alpha, true)
+		elif k == "front_wall":
+			_draw_camper_wall(wall_left_x, wall_bot_y - 2.6 * sc_pop, fw, fh, sc_pop, alpha, false)
+		elif k == "prop":
 			var ptex: Texture2D = item.tex
 			var pslices: int = int(item.slices)
 			var sw := float(ptex.get_width()) / float(pslices)
 			var sh := float(ptex.get_height())
 			var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
-			var step := 0.58 * sc_pop
+			var step := 0.56 * sc_pop
+			var is_hov := (hovered_kind == String(item.name))
 			# Subtle contact shadow
-			draw_set_transform(Vector2(item.pos) + Vector2(1.4, 2.2), 0.0, Vector2(px_3x, px_3x))
-			draw_texture_rect_region(ptex, dst, Rect2(0.0, 0.0, sw, sh), Color(0.01, 0.02, 0.03, 0.42 * alpha))
-			# Full 3x HD sprite-stack!
-			var hl := 1.15 if (hovered_kind == String(item.name)) else 1.0
+			draw_set_transform(Vector2(item.pos) + Vector2(1.2, 2.0), 0.0, Vector2(px_3x, px_3x))
+			draw_texture_rect_region(ptex, dst, Rect2(0.0, 0.0, sw, sh), Color(0.01, 0.02, 0.03, 0.38 * alpha))
+			# Store-identical external outline highlight when hovering searchable furniture!
+			if is_hov:
+				for d_off in [Vector2(0.8, 0), Vector2(-0.8, 0), Vector2(0, 0.8), Vector2(0, -0.8)]:
+					for s_i in [0, pslices - 1]:
+						var src_o := Rect2(float(s_i) * sw, 0.0, sw, sh)
+						draw_set_transform(Vector2(item.pos) + up_dir * (float(s_i) * step) + d_off, 0.0, Vector2(px_3x, px_3x))
+						draw_texture_rect_region(ptex, dst, src_o, Color(1.0, 0.92, 0.62, 0.65 * alpha))
 			for s_i in pslices:
 				var src := Rect2(float(s_i) * sw, 0.0, sw, sh)
 				draw_set_transform(Vector2(item.pos) + up_dir * (float(s_i) * step), 0.0, Vector2(px_3x, px_3x))
-				draw_texture_rect_region(ptex, dst, src, Color(hl, hl, hl, alpha))
+				draw_texture_rect_region(ptex, dst, src, Color(1.0, 1.0, 1.0, alpha))
+		elif k == "pickup":
+			var ptex: Texture2D = item.tex
+			var pslices: int = int(item.slices)
+			var sw := float(ptex.get_width()) / float(pslices)
+			var sh := float(ptex.get_height())
+			var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
+			var z_base := float(item.z_off) * sc_pop
+			var p_ref: Dictionary = item.ref
+			var in_r := rv.inner_player_pos.distance_to(Vector2(p_ref.pos)) <= 28.0
+			if in_r:
+				for d_off in [Vector2(0.65, 0), Vector2(-0.65, 0), Vector2(0, 0.65), Vector2(0, -0.65)]:
+					for s_i in pslices:
+						var src_o := Rect2(float(s_i) * sw, 0.0, sw, sh)
+						draw_set_transform(Vector2(item.pos) + up_dir * (z_base + float(s_i) * 0.85 * sc_pop) + d_off, 0.0, Vector2(sc_pop, sc_pop))
+						draw_texture_rect_region(ptex, dst, src_o, Color(1.0, 0.94, 0.68, 0.72 * alpha))
+			for s_i in pslices:
+				var src := Rect2(float(s_i) * sw, 0.0, sw, sh)
+				draw_set_transform(Vector2(item.pos) + up_dir * (z_base + float(s_i) * 0.85 * sc_pop), 0.0, Vector2(sc_pop, sc_pop))
+				draw_texture_rect_region(ptex, dst, src, Color(1.0, 1.0, 1.0, alpha))
 		else:
 			_draw_refined_player(Vector2(item.pos), sc_pop, alpha, up_dir)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 4. Silky feathered warm wasteland interior lighting (using soft radial glow texture — zero banding!)
-	var flicker := 0.92 + 0.08 * sin(elapsed * 14.0)
+	# 4. Warm sunlit Airstream-style interior glow (warm lantern + soft golden window light!)
+	var flicker := 0.94 + 0.06 * sin(elapsed * 12.0)
 	var glow_tex: Texture2D = LightLayer2D.GLOW_TEX
-	var lantern_p := center + Vector2(10.0, -21.0) * sc_pop + up_dir * (8.0 * sc_pop)
-	var lr1 := 48.0 * sc_pop
-	var lr2 := 20.0 * sc_pop
-	var cr := 78.0 * sc_pop
-	draw_texture_rect(glow_tex, Rect2(lantern_p - Vector2(lr1, lr1), Vector2(lr1 * 2.0, lr1 * 2.0)), false, Color(1.0, 0.78, 0.36, 0.28 * flicker * alpha))
-	draw_texture_rect(glow_tex, Rect2(lantern_p - Vector2(lr2, lr2), Vector2(lr2 * 2.0, lr2 * 2.0)), false, Color(1.0, 0.90, 0.60, 0.34 * flicker * alpha))
-	draw_texture_rect(glow_tex, Rect2(center - Vector2(cr, cr), Vector2(cr * 2.0, cr * 2.0)), false, Color(1.0, 0.84, 0.52, 0.16 * alpha))
+	var lantern_p := center + Vector2(8.0, -18.0) * sc_pop + up_dir * (7.0 * sc_pop)
+	var lr1 := 44.0 * sc_pop
+	var cr := 72.0 * sc_pop
+	draw_texture_rect(glow_tex, Rect2(lantern_p - Vector2(lr1, lr1), Vector2(lr1 * 2.0, lr1 * 2.0)), false, Color(1.0, 0.82, 0.44, 0.24 * flicker * alpha))
+	draw_texture_rect(glow_tex, Rect2(center - Vector2(cr, cr * 0.65), Vector2(cr * 2.0, cr * 1.3)), false, Color(1.0, 0.86, 0.56, 0.14 * alpha))
+
+
+func _draw_camper_wall(left_x: float, base_y: float, fw: float, fh: float, sc_pop: float, alpha: float, is_back: bool) -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# 7-layer vintage cream/aluminum RV curved wall shell with panoramic windows & wood blinds!
+	var wall_len := fw * 0.84
+	for wl in 7:
+		var wy := base_y - float(wl) * 1.05 * sc_pop
+		var f := float(wl) / 6.0
+		var wcol := Color(0.56, 0.54, 0.48).lerp(Color(0.84, 0.82, 0.76), f)
+		wcol.a = alpha if is_back else (0.78 * alpha)
+		if is_back:
+			draw_rect(Rect2(left_x, wy, wall_len, 2.8 * sc_pop), wcol)
+			# Rear curved end wall + panoramic rear window
+			draw_rect(Rect2(left_x, wy, 2.8 * sc_pop, fh), wcol)
+			if wl >= 2 and wl <= 5:
+				draw_rect(Rect2(left_x, wy + fh * 0.22, 2.6 * sc_pop, fh * 0.56), Color(0.42, 0.58, 0.68, alpha))
+				# Side awning windows along upper wall
+				draw_rect(Rect2(left_x + fw * 0.18, wy, fw * 0.16, 2.4 * sc_pop), Color(0.42, 0.58, 0.68, alpha))
+				draw_rect(Rect2(left_x + fw * 0.42, wy, fw * 0.16, 2.4 * sc_pop), Color(0.42, 0.58, 0.68, alpha))
+				draw_rect(Rect2(left_x + fw * 0.64, wy, fw * 0.14, 2.4 * sc_pop), Color(0.42, 0.58, 0.68, alpha))
+			if wl == 6:
+				# Warm wooden Venetian blind valances above windows (matching reference photo!)
+				for bx in [0.18, 0.42, 0.64]:
+					draw_rect(Rect2(left_x + fw * bx, wy, fw * 0.15, 2.0 * sc_pop), Color(0.48, 0.30, 0.18, alpha))
+		else:
+			# Front lower wall with clean doorway gap at x=69%..80% (side camper door!)
+			draw_rect(Rect2(left_x, wy, fw * 0.68, 2.6 * sc_pop), wcol)
+			draw_rect(Rect2(left_x + fw * 0.80, wy, fw * 0.04, 2.6 * sc_pop), wcol)
+			if wl >= 2 and wl <= 5:
+				draw_rect(Rect2(left_x + fw * 0.20, wy, fw * 0.18, 2.2 * sc_pop), Color(0.42, 0.58, 0.68, 0.72 * alpha))
+				draw_rect(Rect2(left_x + fw * 0.44, wy, fw * 0.18, 2.2 * sc_pop), Color(0.42, 0.58, 0.68, 0.72 * alpha))
 
 
 func _draw_refined_player(wp: Vector2, sc_pop: float, alpha: float, up_dir: Vector2) -> void:
@@ -123,13 +191,11 @@ func _draw_refined_player(wp: Vector2, sc_pop: float, alpha: float, up_dir: Vect
 	var sw := float(ptex.get_width()) / 24.0
 	var sh := float(ptex.get_height()) / 15.0
 	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
-	var psc := Vector2(1.06, 1.06) * sc_pop
-	var sub_step := 0.42 * sc_pop
+	var psc := Vector2(1.04, 1.04) * sc_pop
+	var sub_step := 0.41 * sc_pop
 
-	# Soft elliptical floor contact shadow
-	draw_circle(wp + Vector2(0.8, 1.4), 5.2 * sc_pop, Color(0.01, 0.02, 0.03, 0.38 * alpha))
+	draw_circle(wp + Vector2(0.8, 1.4), 5.0 * sc_pop, Color(0.01, 0.02, 0.03, 0.36 * alpha))
 
-	# Render 48 dense sub-slices (2x per layer with warm cabin bounce lighting!) for ultra-refined interior look!
 	for sub in 48:
 		var s_i := sub / 2
 		var is_upper := s_i >= 12
@@ -137,11 +203,10 @@ func _draw_refined_player(wp: Vector2, sc_pop: float, alpha: float, up_dir: Vect
 		var rot_use := rv.inner_player_angle if is_upper else rv.inner_lower_angle
 		var src := Rect2(float(s_i) * sw, float(row_use) * sh, sw, sh)
 		var shade := 0.86 + 0.16 * (float(sub) / 47.0)
-		var mod := Color(shade * 1.03, shade * 1.0, shade * 0.94, alpha)
+		var mod := Color(shade * 1.04, shade * 1.0, shade * 0.94, alpha)
 		draw_set_transform(wp + up_dir * (float(sub) * sub_step), rot_use, psc)
 		draw_texture_rect_region(ptex, dst, src, mod)
 
-	# Snug worn backpack on the player's back inside the RV too!
 	var facing := Vector2.RIGHT.rotated(rv.inner_player_angle)
 	var btex: Texture2D = WorldData.TEX_WEAR_BACKPACK
 	var bsw := float(btex.get_width()) / 6.0
@@ -151,5 +216,5 @@ func _draw_refined_player(wp: Vector2, sc_pop: float, alpha: float, up_dir: Vect
 	for bs in 12:
 		var bi := bs / 2
 		var bsrc := Rect2(float(bi) * bsw, 0.0, bsw, bsh)
-		draw_set_transform(bpos + up_dir * ((10.5 + float(bs) * 0.42) * sc_pop), rv.inner_player_angle, psc)
+		draw_set_transform(bpos + up_dir * ((10.2 + float(bs) * 0.41) * sc_pop), rv.inner_player_angle, psc)
 		draw_texture_rect_region(btex, bdst, bsrc, Color(0.95, 0.94, 0.92, alpha))

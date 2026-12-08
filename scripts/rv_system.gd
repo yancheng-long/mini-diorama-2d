@@ -35,38 +35,43 @@ var inner_lower_angle := -PI * 0.5
 var inner_anim_t := 0.0
 var inner_row := 0
 
-# Interior props (local coords relative to RV interior center, 1/3 world scale = true 3x pixel density!)
+# Interior props (local coords relative to 148x54 elongated RV interior, 1/3 scale = true 3x pixel density!)
 var inner_props: Array[Dictionary] = []
 var inner_colliders: Array[Rect2] = []
 var inner_containers: Array[Dictionary] = []
+var inner_pickups: Array[Dictionary] = []
 var _blood_tread_t := 0.0
 
 
 func setup() -> void:
 	inner_props = [
-		{"name": "bed", "tex": WorldData.TEX_RV_BED, "slices": 14, "pos": Vector2(-36.0, -18.0), "rot": 0.0},
-		{"name": "crates", "tex": WorldData.TEX_RV_CRATES, "slices": 18, "pos": Vector2(-36.0, 18.0), "rot": 0.0},
-		{"name": "bench", "tex": WorldData.TEX_RV_BENCH, "slices": 16, "pos": Vector2(4.0, -21.0), "rot": 0.0},
-		{"name": "kitchen", "tex": WorldData.TEX_RV_KITCHEN, "slices": 16, "pos": Vector2(34.0, -21.0), "rot": 0.0},
+		{"name": "lounge", "tex": WorldData.TEX_RV_BED, "slices": 16, "pos": Vector2(-58.0, 0.0), "depth_y": -10.0},
+		{"name": "kitchen", "tex": WorldData.TEX_RV_KITCHEN, "slices": 16, "pos": Vector2(-4.0, -18.5), "depth_y": -18.5},
+		{"name": "crates", "tex": WorldData.TEX_RV_CRATES, "slices": 16, "pos": Vector2(-37.0, 19.5), "depth_y": 19.5},
+		{"name": "sofa", "tex": WorldData.TEX_RV_BENCH, "slices": 15, "pos": Vector2(4.0, 19.0), "depth_y": 19.0},
 	]
 	inner_colliders = [
-		Rect2(-45.0, -25.0, 18.0, 12.0),  # Bed
-		Rect2(-44.0, 12.0, 16.0, 12.0),   # Stacked Crates
-		Rect2(-6.0, -27.0, 20.0, 10.0),   # Survival Workbench
-		Rect2(24.0, -27.0, 19.0, 10.0),   # Kitchenette + Mini-Fridge
+		Rect2(-72.0, -24.0, 26.5, 48.0),  # Rear U-shaped orange lounge bed
+		Rect2(-44.0, -26.0, 80.0, 14.5),  # Long upper galley kitchen + mini-fridge
+		Rect2(-44.0, 13.5, 14.5, 12.5),   # Side storage cabinet
+		Rect2(-29.0, 12.5, 66.0, 13.5),   # Long lower tufted orange leather sofa
 	]
 	inner_containers = [
 		SearchableContainer.create_instance(
-			"rv_crates", "fridge", Vector2(-36.0, 18.0), Vector2(9.0, 7.0),
+			"rv_crates", "fridge", Vector2(-37.0, 19.5), Vector2(8.0, 6.5),
 			WorldData.TEX_RV_CRATES, WorldData.TEX_RV_CRATES, WorldData.TEX_UI_FRIDGE_HD
 		),
 		SearchableContainer.create_instance(
-			"rv_fridge", "fridge", Vector2(34.0, -21.0), Vector2(10.0, 7.0),
+			"rv_fridge", "fridge", Vector2(26.0, -18.5), Vector2(10.0, 7.5),
 			WorldData.TEX_RV_KITCHEN, WorldData.TEX_RV_KITCHEN, WorldData.TEX_UI_FRIDGE_HD
 		),
 	]
-	inner_containers[0].name = "军用补给箱"
+	inner_containers[0].name = "车内储物柜"
 	inner_containers[1].name = "车载小冰箱"
+	inner_pickups = [
+		{"kind": "bottle", "name": "矿泉水", "pos": Vector2(-18.0, -16.0), "z_offset": 7.0, "collected": false},
+		{"kind": "battery", "name": "干电池", "pos": Vector2(4.0, -16.0), "z_offset": 7.0, "collected": false},
+	]
 
 
 func driver_door_pos() -> Vector2:
@@ -78,11 +83,11 @@ func cabin_door_pos() -> Vector2:
 
 
 func inner_exit_pos() -> Vector2:
-	return Vector2(16.0, 28.0)
+	return Vector2(42.0, 22.0)
 
 
 func inner_cab_pos() -> Vector2:
-	return Vector2(45.0, 0.0)
+	return Vector2(58.0, 0.0)
 
 
 func collides_exterior(p: Vector2, rad: float) -> bool:
@@ -93,9 +98,9 @@ func collides_exterior(p: Vector2, rad: float) -> bool:
 
 
 func collides_interior(lp: Vector2, rad: float) -> bool:
-	if lp.x < -51.0 + rad or lp.x > 50.0 - rad or lp.y < -30.0 + rad or lp.y > 30.0 - rad:
+	if lp.x < -70.0 + rad or lp.x > 66.0 - rad or lp.y < -24.0 + rad or lp.y > 24.0 - rad:
 		return true
-	if lp.x > 36.0 and (lp.y < -23.0 + rad or lp.y > 23.0 - rad):
+	if lp.x > 50.0 and (lp.y < -19.0 + rad or lp.y > 19.0 - rad):
 		return true
 	for r in inner_colliders:
 		if r.grow(rad).has_point(lp):
@@ -122,10 +127,10 @@ func enter_interior() -> void:
 	driving = false
 	speed = 0.0
 	in_interior = true
-	inner_player_pos = Vector2(16.0, 16.0)
+	inner_player_pos = Vector2(36.0, 4.0)
 	inner_player_vel = Vector2.ZERO
-	inner_player_angle = -PI * 0.5
-	inner_lower_angle = -PI * 0.5
+	inner_player_angle = PI
+	inner_lower_angle = PI
 
 
 func exit_interior(world: WorldData) -> Vector2:
