@@ -358,11 +358,16 @@ func _draw() -> void:
 		draw_rect(Rect2(top_rect.position.x - 1.0, top_center.y - 4.0, 2.0, 8.0), dec_hi)
 		draw_rect(Rect2(top_rect.end.x - 1.0, top_center.y - 4.0, 2.0, 8.0), dec_hi)
 
-		# Draw stacked pixel item inside slot (noticeably larger when this slot is selected!)
+		# Draw 3x HD stacked pixel item inside slot (reuses the EXACT same HD asset as the Backpack!)
 		var slot := slots[i]
 		if slot.id != "" and slot.tex != null:
-			var item_px := lerpf(3.4, 4.35, sel_t) * minf(sp.sx, sp.sy)
-			_draw_stacked_icon(slot.tex, slot.slices, top_center + Vector2(0.0, 4.0), item_px, 0.35 if slot.id == "revolver" else 0.0, clampf(ga + 0.22, 0.0, 1.0))
+			var sid := String(slot.id)
+			var htex := _hd_tex_for(sid, slot.tex)
+			var hslices := _hd_slices_for(sid, int(slot.slices))
+			var base_sc := 1.15 if sid == "revolver" else 1.42
+			var sel_sc := 1.45 if sid == "revolver" else 1.78
+			var item_px := lerpf(base_sc, sel_sc, sel_t) * minf(sp.sx, sp.sy)
+			_draw_stacked_icon(htex, hslices, top_center + Vector2(0.0, 6.0), item_px, 0.0, clampf(ga + 0.22, 0.0, 1.0))
 
 		# Translucent pixel key badge in top-left of slot
 		var badge_r := Rect2(top_rect.position.x + 4.0, top_rect.position.y + 4.0, 14.0, 14.0)
@@ -387,15 +392,18 @@ func _draw() -> void:
 		draw_rect(Rect2(tray_cx - pill_w * 0.5, pill_y, pill_w, 2.0), Color(0.56, 0.62, 0.72, 0.72 * ga))
 		draw_string(_font, Vector2(tray_cx - sz.x * 0.5, pill_y + 14.0), cap_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.92, 0.94, 0.98, 0.92 * ga))
 
-	# 2. Draw flying picked-up items arcing smoothly from world -> target hotbar slot!
+	# 2. Draw flying picked-up items arcing smoothly from world -> target hotbar slot (in 3x HD!)
 	for fl in _flying:
 		var k := clampf(float(fl.t) / float(fl.dur), 0.0, 1.0)
 		var ease_k := k * k * (3.0 - 2.0 * k)
-		var dst_center := _get_slot_center(fl.slot_idx, 0.0) + Vector2(0.0, -float(STACK_LAYERS - 1) * STACK_STEP + 4.0)
+		var dst_center := _get_slot_center(fl.slot_idx, 0.0) + Vector2(0.0, -float(STACK_LAYERS - 1) * STACK_STEP + 6.0)
 		var pos: Vector2 = fl.start.lerp(dst_center, ease_k)
 		pos.y -= sin(k * PI) * 86.0
-		var icon_scale := lerpf(2.8, 3.6, sin(k * PI))
-		_draw_stacked_icon(fl.tex, fl.slices, pos, icon_scale, fl.rot, 1.0)
+		var fid := String(fl.id)
+		var htex := _hd_tex_for(fid, fl.tex)
+		var hslices := _hd_slices_for(fid, int(fl.slices))
+		var icon_scale := lerpf(1.05, 1.55, sin(k * PI)) if fid == "revolver" else lerpf(1.25, 1.85, sin(k * PI))
+		_draw_stacked_icon(htex, hslices, pos, icon_scale, fl.rot, 1.0)
 
 	# 3. Draw landing sparks
 	for sk in _sparks:
@@ -403,11 +411,27 @@ func _draw() -> void:
 		draw_rect(Rect2(sk.pos - Vector2(s * 0.5, s * 0.5), Vector2(s, s)), sk.col)
 
 
+func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
+	if item_id == "revolver":
+		return WorldData.TEX_UI_REVOLVER_HD
+	if item_id == "water":
+		return WorldData.TEX_UI_WATER_HD
+	return fallback
+
+
+func _hd_slices_for(item_id: String, fallback: int) -> int:
+	if item_id == "revolver":
+		return 12
+	if item_id == "water":
+		return 15
+	return fallback
+
+
 func _draw_stacked_icon(tex: Texture2D, slices: int, pos: Vector2, px_scale: float, rot: float, alpha: float = 1.0) -> void:
 	var sw := float(tex.get_width()) / float(slices)
 	var sh := float(tex.get_height())
 	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
-	var step := 1.45 * (px_scale / 3.4)
+	var step := 0.72 * px_scale if slices >= 10 else 1.45 * (px_scale / 3.4)
 	var mod := Color(1.0, 1.0, 1.0, alpha)
 	for s_i in slices:
 		var src := Rect2(s_i * sw, 0.0, sw, sh)

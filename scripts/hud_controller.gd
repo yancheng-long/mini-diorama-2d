@@ -36,7 +36,7 @@ func _ready() -> void:
 	add_child(backpack)
 	add_child(radio_menu)
 	backpack.bind_hotbar(hotbar)
-	quick_wheel.configure_icons(WorldData.TEX_BOTTLE, WorldData.TEX_REVOLVER)
+	quick_wheel.configure_icons(WorldData.TEX_UI_WATER_HD, WorldData.TEX_UI_REVOLVER_HD)
 
 	_status_label.position = Vector2(20, 16)
 	_status_label.add_theme_constant_override("outline_size", 6)

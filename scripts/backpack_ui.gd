@@ -359,13 +359,13 @@ func _tick_pouch_physics(dt: float) -> void:
 							a.vrot = float(a.vrot) + randf_range(-2.2, 2.2)
 							b.vrot = float(b.vrot) + randf_range(-2.2, 2.2)
 
-		# 4. Soft curved oval cloth wall bounce matching the organic open backpack cavity!
+		# 4. Strict curved oval inner cloth wall collision (ZERO clipping into zipper rim or walls!)
 		for it in pouch_items:
 			var p: Vector2 = it.pos
 			var v: Vector2 = it.vel
-			var r: float = float(it.radius) * 0.62
-			var rx := maxf(24.0, half_w - r)
-			var ry := maxf(24.0, half_h - r)
+			var r: float = float(it.radius) * 0.94
+			var rx := maxf(18.0, 94.0 - r)
+			var ry := maxf(18.0, 78.0 - r)
 			var nx := p.x / rx
 			var ny := p.y / ry
 			var el := nx * nx + ny * ny
@@ -547,20 +547,20 @@ func _draw() -> void:
 	# Subtle dark tactical vignette over the blurred slow-mo world
 	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.02, 0.03, 0.04, 0.42 * alpha))
 
-	# Overall centered composition: Left Borderless Full-Body Character + Right Organic 3D Open Backpack
-	var left_w := 214.0
+	# Overall centered composition: Left Large 3x HD Front Character + Right Organic 3D Open Backpack
+	var left_w := 248.0
 	var bag_w := 384.0
 	var bag_h := 384.0
-	var gap := 28.0
+	var gap := 36.0
 	var total_w := left_w + gap + bag_w
 	var swing_y := (1.0 - prog) * 280.0
 	var base_x := (vp.x - total_w) * 0.5
-	var base_y := (vp.y - bag_h) * 0.5 - 8.0 + swing_y
+	var base_y := (vp.y - bag_h) * 0.5 - 12.0 + swing_y
 
-	_left_rect = Rect2(base_x, base_y + 24.0, left_w, bag_h - 48.0)
+	_left_rect = Rect2(base_x, base_y - 16.0, left_w, bag_h + 32.0)
 	_bag_rect = Rect2(base_x + left_w + gap, base_y, bag_w, bag_h)
-	# Organic inner oval cavity centered inside the 64x64 sprite-stacked open backpack
-	_pouch_rect = Rect2(_bag_rect.position.x + 86.0, _bag_rect.position.y + 82.0, bag_w - 172.0, bag_h - 196.0)
+	# Tight inner oval cavity centered strictly inside the hollow dark cloth pouch (zero wall clipping!)
+	_pouch_rect = Rect2(_bag_rect.position.x + 100.0, _bag_rect.position.y + 92.0, 184.0, 156.0)
 
 	# === LEFT: BORDERLESS FULL-BODY REUSED PIXEL-STACKED PLAYER CROUCHING OVER BACKPACK ===
 	_draw_left_portrait_panel(alpha)
@@ -588,73 +588,82 @@ func _draw() -> void:
 
 
 func _draw_left_portrait_panel(alpha: float) -> void:
-	# ZERO background box! Clean borderless full-body reused player sprite crouching & rummaging in front of a mini backpack!
+	# ZERO background box! Large 3x HD Front-Facing Full-Body Crouching Character + Matching Front Open Backpack!
 	var r := _left_rect
 	var cx := r.get_center().x
 
 	# 1. Clean borderless status header + sleek thin HP bar
 	var hp_ratio := clampf(float(player_health) / 100.0, 0.0, 1.0)
 	var state_txt := "准备丢弃…" if _char_toss_t > 0.35 else ("翻找背包中…" if not _dragging.is_empty() else "整理物资")
-	draw_string(_font, Vector2(r.position.x + 8.0, r.position.y + 18.0), state_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.92, 0.90, 0.84, alpha))
-	draw_string(_font, Vector2(r.end.x - 56.0, r.position.y + 18.0), "%d / 100" % player_health, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.76, 0.82, 0.78, alpha))
+	draw_string(_font, Vector2(r.position.x + 16.0, r.position.y + 18.0), state_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.92, 0.90, 0.84, alpha))
+	draw_string(_font, Vector2(r.end.x - 68.0, r.position.y + 18.0), "%d / 100" % player_health, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.76, 0.82, 0.78, alpha))
 
-	var hp_bar := Rect2(r.position.x + 8.0, r.position.y + 26.0, r.size.x - 16.0, 6.0)
+	var hp_bar := Rect2(r.position.x + 16.0, r.position.y + 26.0, r.size.x - 32.0, 6.0)
 	draw_rect(hp_bar, Color(0.05, 0.06, 0.08, 0.72 * alpha))
 	var hp_col := Color(0.72, 0.14, 0.16, alpha) if hp_ratio < 0.35 else Color(0.42, 0.74, 0.48, alpha)
 	draw_rect(Rect2(hp_bar.position + Vector2(1.0, 1.0), Vector2((hp_bar.size.x - 2.0) * hp_ratio, hp_bar.size.y - 2.0)), hp_col)
 
-	# 2. FULL-BODY REUSED SPRITE-STACKED PLAYER CROUCHING & RUMMAGING IN MINI BACKPACK!
-	# Subtle ground contact shadow under shoes & mini backpack (NO panel background!)
-	var foot_pos := Vector2(cx - 22.0, r.position.y + 226.0)
-	var bag_pos := Vector2(cx + 24.0, r.position.y + 230.0)
-	draw_circle(foot_pos + Vector2(0.0, 5.0), 30.0, Color(0.02, 0.03, 0.04, 0.36 * alpha))
-	draw_circle(bag_pos + Vector2(0.0, 6.0), 24.0, Color(0.02, 0.03, 0.04, 0.34 * alpha))
+	# 2. LARGE 3x HD FRONT-FACING FULL-BODY CROUCHING CHARACTER (fixed front view, arms reach into backpack!)
+	var char_tex: Texture2D = WorldData.TEX_UI_CHARS_HD[player_outfit_idx % WorldData.TEX_UI_CHARS_HD.size()]
+	var front_bag_tex: Texture2D = WorldData.TEX_UI_FRONT_BACKPACK
+	var pal: Dictionary = OUTFIT_COLORS[player_outfit_idx % OUTFIT_COLORS.size()]
+	var shirt: Color = pal.shirt
+	var dark: Color = pal.dark
+	shirt.a = alpha
+	dark.a = alpha
 
-	# Pass A: Mini open backpack back/interior floor layers (behind the player's reaching arms!)
-	var bag_tex: Texture2D = WorldData.TEX_UI_OPEN_BACKPACK
-	_draw_stack_slice_range(bag_tex, 18, 1, 0, 0, 5, bag_pos, Vector2(0.92, 0.92), 0.12, Vector2(0.0, -1.6), Color(1, 1, 1, alpha))
+	var breath := sin(_anim_clock * 3.0) * 2.0
+	var bounce_y := _char_bounce * 3.5
+	var char_sc := 3.45  # 48x80 * 3.45 = 165 x 276 px! Big, crisp, full-body 3x HD showcase!
+	var cw := float(char_tex.get_width()) * char_sc
+	var ch := float(char_tex.get_height()) * char_sc
+	var char_pos := Vector2(cx - cw * 0.5 + _char_hand_cur.x * 5.0, r.position.y + 44.0 + breath + bounce_y)
 
-	# Pass B: FULL-BODY REUSED 24-LAYER PLAYER SPRITE (WorldData.TEX_OUTFITS[player_outfit_idx])!
-	# Lower body (layers 0..10): crouched legs; Upper body (layers 11..23): row 14 reach pose
-	# dynamically rotating & leaning into the backpack as the player drags items!
-	var outfit_tex: Texture2D = WorldData.TEX_OUTFITS[player_outfit_idx % WorldData.TEX_OUTFITS.size()]
-	var breath := sin(_anim_clock * 3.0) * 1.4
-	var bounce_y := _char_bounce * 3.0
-	var p_scale := Vector2(7.0, 7.0)
-	var base_rot := 0.35  # Facing down-right toward the open backpack resting at their knees!
-	# Arms & upper torso dynamically track dragged item left/right & lean deeper into bag!
-	var upper_rot := base_rot + _char_hand_cur.x * 0.42 - _char_toss_t * 0.55
-	var arm_lean := Vector2(18.0 + _char_hand_cur.x * 14.0 - _char_toss_t * 16.0, 12.0 + _char_hand_cur.y * 8.0 + bounce_y)
-	var sw := float(outfit_tex.get_width()) / 24.0
-	var sh := float(outfit_tex.get_height()) / 15.0
-	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
-	var mod := Color(1.0, 1.0, 1.0, alpha)
+	# Subtle ground contact shadow beneath boots & backpack
+	draw_circle(Vector2(cx, char_pos.y + ch - 4.0), 56.0, Color(0.02, 0.03, 0.04, 0.36 * alpha))
 
-	var cur_z := 0.0
-	for s_i in 24:
-		var is_up := (s_i >= 11)
-		var r_use := 14 if is_up else 0  # Row 14 = reaching arms forward/down into the backpack!
-		var ang_use := upper_rot if is_up else base_rot
-		# Crouch compression on lower legs (0..10) so character visibly squats/crouches!
-		var step_px := 5.4 if is_up else 3.6
-		cur_z += step_px
-		var lean_f := clampf(float(s_i - 9) / 14.0, 0.0, 1.0)
-		var lp := foot_pos + Vector2(0.0, -cur_z + breath * lean_f) + arm_lean * lean_f
-		var src := Rect2(float(s_i) * sw, float(r_use) * sh, sw, sh)
-		draw_set_transform(lp, ang_use, p_scale)
-		draw_texture_rect_region(outfit_tex, dst, src, mod)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# Pass A: 3x HD Front-Facing Full-Body Character
+	draw_texture_rect(char_tex, Rect2(char_pos, Vector2(cw, ch)), false, Color(1.0, 1.0, 1.0, alpha))
 
-	# Pass C: Mini open backpack front rim layers (6..12 only, so head & chest stay 100% clear while hands tuck inside!)
-	_draw_stack_slice_range(bag_tex, 18, 1, 0, 6, 12, bag_pos, Vector2(0.92, 0.92), 0.12, Vector2(0.0, -1.6), Color(1, 1, 1, alpha))
+	# Front-view open backpack position right in front of the crouching character's knees/waist
+	var fb_sc := 3.15  # 44x38 * 3.15 = 138 x 120 px matching character proportion!
+	var fbw := float(front_bag_tex.get_width()) * fb_sc
+	var fbh := float(front_bag_tex.get_height()) * fb_sc
+	var fb_pos := Vector2(cx - fbw * 0.5, char_pos.y + ch - fbh + 6.0)
+	var bag_mouth := Vector2(cx, fb_pos.y + 24.0)
 
-	# 3. Clean translucent 4-slot Quick Belt strip tucked neatly beneath the character's feet
+	# Pass B: Articulated pixel-art arms reaching from shoulders DOWN INTO the open backpack!
+	# Hands disappear cleanly behind the front backpack rim while arms & elbows visibly rummage in real time!
+	var l_sh := char_pos + Vector2(cw * 0.27, ch * 0.34)
+	var r_sh := char_pos + Vector2(cw * 0.73, ch * 0.34)
+	# Right arm actively follows your dragged item inside the bag (or swings out when tossing!)
+	var r_target := bag_mouth + Vector2(18.0 + _char_hand_cur.x * 34.0 + _char_toss_t * 48.0, 16.0 + _char_hand_cur.y * 14.0 - _char_toss_t * 30.0)
+	var r_elbow := (r_sh + r_target) * 0.5 + Vector2(18.0 + _char_hand_cur.x * 6.0, 4.0)
+	# Left arm also reaches into the bag and subtly shifts counter-phase while rummaging!
+	var l_target := bag_mouth + Vector2(-20.0 + _char_hand_cur.x * 16.0, 14.0 - absf(_char_bounce) * 4.0)
+	var l_elbow := (l_sh + l_target) * 0.5 + Vector2(-18.0, 4.0)
+
+	# Draw chunky crisp sleeves (upper arm + forearm tucked into bag mouth — no hand drawn outside!)
+	draw_line(l_sh, l_elbow, dark, 22.0)
+	draw_line(l_sh, l_elbow, shirt, 15.0)
+	draw_line(l_elbow, l_target, dark, 19.0)
+	draw_line(l_elbow, l_target, shirt, 13.0)
+
+	draw_line(r_sh, r_elbow, dark, 22.0)
+	draw_line(r_sh, r_elbow, shirt, 15.0)
+	draw_line(r_elbow, r_target, dark, 19.0)
+	draw_line(r_elbow, r_target, shirt, 13.0)
+
+	# Pass C: Matching Front-View Open Backpack drawn OVER the hands/wrists so hands stay naturally inside the bag!
+	draw_texture_rect(front_bag_tex, Rect2(fb_pos, Vector2(fbw, fbh)), false, Color(1.0, 1.0, 1.0, alpha))
+
+	# 3. Clean translucent 4-slot Quick Belt strip tucked neatly beneath the character's feet (using 3x HD item icons!)
 	var belt_y := r.end.y - 46.0
-	draw_string(_font, Vector2(r.position.x + 8.0, belt_y - 6.0), "贴身快拔带", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.78, 0.76, 0.70, alpha))
+	draw_string(_font, Vector2(r.position.x + 24.0, belt_y - 6.0), "贴身快拔带", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.78, 0.76, 0.70, alpha))
 	_belt_rects.clear()
 	var belt_n := mini(4, _hotbar.max_slots) if _hotbar != null else 4
 	for bi in belt_n:
-		var br := Rect2(r.position.x + 8.0 + float(bi) * (BELT_SLOT + BELT_GAP), belt_y, BELT_SLOT, BELT_SLOT)
+		var br := Rect2(r.position.x + 24.0 + float(bi) * (BELT_SLOT + BELT_GAP), belt_y, BELT_SLOT, BELT_SLOT)
 		_belt_rects.append(br)
 		draw_rect(br, Color(0.16, 0.19, 0.23, 0.58 * alpha))
 		draw_rect(br.grow(-2.0), Color(0.08, 0.10, 0.13, 0.62 * alpha))
@@ -664,7 +673,11 @@ func _draw_left_portrait_panel(alpha: float) -> void:
 		if _hotbar != null and bi < _hotbar.slots.size():
 			var sl: Dictionary = _hotbar.slots[bi]
 			if String(sl.id) != "" and sl.tex != null:
-				_draw_hd_stacked_item(sl.tex, int(sl.slices), br.get_center() + Vector2(0.0, 3.0), 2.7, 0.35 if String(sl.id) == "revolver" else 0.0, Color(1, 1, 1, alpha))
+				var sid := String(sl.id)
+				var htex := _hd_tex_for(sid, sl.tex)
+				var spec: Dictionary = ITEM_SPECS.get(sid, {"hd_slices": int(sl.slices)})
+				var hsc := 1.05 if sid == "revolver" else 1.25
+				_draw_hd_stacked_item(htex, int(spec.hd_slices), br.get_center() + Vector2(0.0, 4.0), hsc, 0.0, Color(1, 1, 1, alpha))
 				if int(sl.count) > 1:
 					draw_string(_font, br.end - Vector2(18.0, 4.0), "×%d" % int(sl.count), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.95, 0.94, 0.90, alpha))
 

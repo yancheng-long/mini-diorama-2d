@@ -36,6 +36,15 @@ const TEX_SHOP_WALL_RIGHT_BROKEN := preload("res://assets/sprites/shop_wall_righ
 const TEX_UI_REVOLVER_HD := preload("res://assets/sprites/ui_item_revolver_hd.png")
 const TEX_UI_WATER_HD := preload("res://assets/sprites/ui_item_water_hd.png")
 const TEX_UI_OPEN_BACKPACK := preload("res://assets/sprites/ui_open_backpack_stack.png")
+const TEX_UI_FRONT_BACKPACK := preload("res://assets/sprites/ui_front_backpack.png")
+const TEX_UI_CHARS_HD := [
+	preload("res://assets/sprites/ui_char_hd_0.png"),
+	preload("res://assets/sprites/ui_char_hd_1.png"),
+	preload("res://assets/sprites/ui_char_hd_2.png"),
+	preload("res://assets/sprites/ui_char_hd_3.png"),
+	preload("res://assets/sprites/ui_char_hd_4.png"),
+	preload("res://assets/sprites/ui_char_hd_5.png"),
+]
 const TEX_SHOP_ROOF := preload("res://assets/sprites/shop_2020_roof.png")
 const TEX_DOOR := preload("res://assets/sprites/shop_2020_door.png")
 const TEX_DOOR_BROKEN := preload("res://assets/sprites/shop_2020_door_broken.png")

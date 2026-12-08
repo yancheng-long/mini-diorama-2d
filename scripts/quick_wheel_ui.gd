@@ -35,11 +35,11 @@ func _ready() -> void:
 
 func configure_icons(water_tex: Texture2D, revolver_tex: Texture2D) -> void:
 	entries[0].tex = water_tex
-	entries[0].slices = 5
+	entries[0].slices = 15
 	entries[1].tex = revolver_tex
-	entries[1].slices = 4
+	entries[1].slices = 12
 	entries[3].tex = revolver_tex
-	entries[3].slices = 4
+	entries[3].slices = 12
 
 
 func open_wheel(center_screen: Vector2, water_count: int, ammo_cur: int, has_gun: bool) -> void:
@@ -169,8 +169,9 @@ func _draw() -> void:
 
 		var top_c := Vector2(card_center.x, card_center.y - 6.0)
 		if e.tex != null:
-			var sc := lerpf(3.1, 4.1, push)
-			_draw_stacked_icon(e.tex, int(e.slices), top_c + Vector2(0.0, 2.0), sc, 0.35 if String(e.id) != "drink_water" else 0.0, alpha)
+			var is_gun := (String(e.id) != "drink_water")
+			var sc := lerpf(1.05, 1.38, push) if is_gun else lerpf(1.30, 1.65, push)
+			_draw_stacked_icon(e.tex, int(e.slices), top_c + Vector2(0.0, 2.0), sc, 0.0, alpha)
 		else:
 			# Crisp pixel backpack silhouette icon for "打开背囊"
 			var br := Rect2(top_c.x - 10.0, top_c.y - 9.0, 20.0, 18.0)
@@ -188,7 +189,7 @@ func _draw_stacked_icon(tex: Texture2D, slices: int, pos: Vector2, px_scale: flo
 	var sw := float(tex.get_width()) / float(slices)
 	var sh := float(tex.get_height())
 	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
-	var step := 1.45 * (px_scale / 3.4)
+	var step := 0.65 * px_scale if slices >= 10 else 1.45 * (px_scale / 3.4)
 	var mod := Color(1.0, 1.0, 1.0, alpha)
 	for s_i in slices:
 		var src := Rect2(s_i * sw, 0.0, sw, sh)
