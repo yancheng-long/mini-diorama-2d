@@ -661,14 +661,25 @@ func _process(delta: float) -> void:
 		bag, false, health, prompt_txt, xform * top_p,
 		crowd.count_alive_zombies(), crowd.pending_spawn
 	)
+	# Anchor AmmoCylinderUI dynamically directly ABOVE whichever hotbar slot holds the revolver!
+	var weapon_slot := -1
+	for si in hud.hotbar.slots.size():
+		if String(hud.hotbar.slots[si].id) == "revolver":
+			weapon_slot = si
+			break
+	var cyl_anchor := Vector2.ZERO
+	if weapon_slot >= 0:
+		var sr := hud.hotbar.get_slot_rect(weapon_slot)
+		cyl_anchor = Vector2(sr.get_center().x, sr.position.y - 34.0)
 	hud.ammo_cylinder.set_state(
-		has_revolver and eq == "revolver",
+		weapon_slot >= 0 and not hud.backpack.is_open and not hud.quick_wheel.is_open,
 		combat.ammo[combat.selected],
 		CombatSystem.AMMO_LIMITS[combat.selected],
 		hud.hotbar.count_item_in_hotbar("ammo"),
 		combat.reloading_one,
 		combat.get_reload_progress(),
-		xform * top_p
+		xform * top_p,
+		cyl_anchor
 	)
 	if not _hovered_interact.is_empty():
 		var tip_world: Vector2 = _hovered_interact.pos + up_dir * float(_hovered_interact.top_z)

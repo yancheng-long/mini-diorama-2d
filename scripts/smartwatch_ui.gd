@@ -18,9 +18,11 @@ var infection: float = 0.0
 var hour: float = 16.6
 var clock_paused: bool = false
 
-# External dock state (when BackpackUI is open, watch glides smoothly right beside the character/bag!)
+# External dock state: fixed at top-left of Tab Ring (or beside Backpack when open; hidden in normal play unless expanded!)
+var dock_visible: bool = false
 var in_backpack_mode: bool = false
-var backpack_dock_pos: Vector2 = Vector2.ZERO
+var dock_target_pos: Vector2 = Vector2.ZERO
+var _dock_alpha: float = 0.0
 
 # Smooth 2nd-order spring physics for zoom, hover lift & dock glide
 var _expand_t: float = 0.0
@@ -51,9 +53,11 @@ func set_metrics(hp: float, st: float, inf: float, hr: float, paused: bool) -> v
 	clock_paused = paused
 
 
-func set_backpack_dock(active: bool, dock_pos: Vector2) -> void:
-	in_backpack_mode = active
-	backpack_dock_pos = dock_pos
+func set_dock_state(is_shown: bool, is_backpack: bool, dock_pos: Vector2) -> void:
+	dock_visible = is_shown
+	in_backpack_mode = is_backpack
+	if dock_pos != Vector2.ZERO:
+		dock_target_pos = dock_pos
 
 
 func open_closeup() -> void:
@@ -74,10 +78,10 @@ func close_closeup() -> void:
 
 
 func _target_dock() -> Vector2:
+	if dock_target_pos != Vector2.ZERO:
+		return dock_target_pos
 	var vp := get_viewport_rect().size
-	if in_backpack_mode and backpack_dock_pos != Vector2.ZERO:
-		return backpack_dock_pos
-	return Vector2(vp.x - 54.0, 62.0)
+	return vp * 0.5 + Vector2(-186.0, -126.0)
 
 
 func _process(delta: float) -> void:
@@ -87,30 +91,33 @@ func _process(delta: float) -> void:
 	_expand_vel += f * dt
 	_expand_t = clampf(_expand_t + _expand_vel * dt, 0.0, 1.25)
 
+	var da_goal := 1.0 if (dock_visible or expanded or _expand_t > 0.02) else 0.0
+	_dock_alpha = lerpf(_dock_alpha, da_goal, minf(1.0, dt * 14.0))
+
 	var td := _target_dock()
-	if not _dock_ready:
+	if not _dock_ready and td != Vector2.ZERO:
 		_cur_dock = td
 		_dock_ready = true
 	else:
-		_cur_dock = _cur_dock.lerp(td, minf(1.0, dt * 12.0))
+		_cur_dock = _cur_dock.lerp(td, minf(1.0, dt * 14.0))
 
 	var mp := get_viewport().get_mouse_position()
-	var hov := (not expanded) and _watch_rect.has_point(mp)
+	var hov := (not expanded) and _dock_alpha > 0.4 and _watch_rect.has_point(mp)
 	_hover_t = lerpf(_hover_t, 1.0 if hov else 0.0, minf(1.0, dt * 14.0))
 	_crown_kick = lerpf(_crown_kick, 0.0, minf(1.0, dt * 16.0))
 	_btn_kick = lerpf(_btn_kick, 0.0, minf(1.0, dt * 16.0))
 
-	# Heartbeat frequency scales dynamically with stress & low health (68 -> 150 BPM)!
 	var bpm := 68.0 + stress * 0.65 + (100.0 - health) * 0.22 + infection * 0.25
 	_ekg_phase = fposmod(_ekg_phase + dt * (bpm / 60.0), 1.0)
 
-	queue_redraw()
+	if _dock_alpha > 0.01 or _expand_t > 0.01:
+		queue_redraw()
 
 
 func _has_point(point: Vector2) -> bool:
 	if expanded:
 		return true
-	return _watch_rect.has_point(point)
+	return _dock_alpha > 0.4 and _watch_rect.has_point(point)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -145,19 +152,21 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
+	if _dock_alpha <= 0.01 and _expand_t <= 0.01:
+		return
 	var vp := get_viewport_rect().size
 	var tex: Texture2D = WorldData.TEX_UI_SMARTWATCH
 	var et := clampf(_expand_t, 0.0, 1.15)
 	var ease_t := clampf(_expand_t, 0.0, 1.0)
+	var master_a := maxf(_dock_alpha, ease_t)
 
-	# Dark subtle vignette when zoomed into the watch close-up
 	if ease_t > 0.02:
 		draw_rect(Rect2(Vector2.ZERO, vp), Color(0.02, 0.03, 0.04, 0.56 * ease_t))
 
-	var compact_sc := 1.65 if in_backpack_mode else 1.38
+	var compact_sc := 1.65 * (0.78 + 0.22 * _dock_alpha)
 	var sc := lerpf(compact_sc, 5.8, et) + _hover_t * 0.14
 	var center := _cur_dock.lerp(vp * 0.5, ease_t) + Vector2(0.0, -4.5 * _hover_t)
-	var rot := lerpf(-0.08 if in_backpack_mode else 0.0, 0.0, ease_t) + _hover_t * 0.04
+	var rot := lerpf(-0.08, 0.0, ease_t) + _hover_t * 0.04
 
 	var w := 48.0 * sc
 	var h := 64.0 * sc
@@ -165,25 +174,22 @@ func _draw() -> void:
 
 	# 1. Soft drop shadow beneath the pixel-stacked smartwatch
 	var sh_off := Vector2(3.0, 6.0) * (1.0 + 1.8 * ease_t)
-	_draw_watch_stack(tex, center + sh_off, sc, rot, Color(0.01, 0.02, 0.03, 0.42))
+	_draw_watch_stack(tex, center + sh_off, sc, rot, Color(0.01, 0.02, 0.03, 0.42 * master_a))
 
 	# 2. 8-Layer Pixel-Stacked Rugged Smartwatch Body!
-	_draw_watch_stack(tex, center, sc, rot, Color(1.0, 1.0, 1.0, 1.0))
+	_draw_watch_stack(tex, center, sc, rot, Color(1.0, 1.0, 1.0, master_a))
 
-	# Compute live OLED screen rect aligned with the top slice (layer 7) of the watch!
 	var step_y := 0.85 * sc
 	var top_c := center + Vector2(0.0, -7.0 * step_y)
-	# Screen cavity in 48x64 texture is x: 11..36 (26px), y: 16..47 (32px), centered at (24, 32)
 	var scr_w := 26.0 * sc
 	var scr_h := 32.0 * sc
 	var scr_r := Rect2(top_c.x - scr_w * 0.5, top_c.y - scr_h * 0.5, scr_w, scr_h)
 
-	# Side physical button hitboxes (only active when expanded!)
 	_crown_rect = Rect2(top_c.x + 16.0 * sc, top_c.y - 13.0 * sc, 9.0 * sc, 11.0 * sc)
 	_action_rect = Rect2(top_c.x + 16.0 * sc, top_c.y + 1.0 * sc, 9.0 * sc, 12.0 * sc)
 
 	if ease_t < 0.48:
-		_draw_compact_oled(scr_r, sc, rot, 1.0 - ease_t * 2.0)
+		_draw_compact_oled(scr_r, sc, rot, (1.0 - ease_t * 2.0) * master_a)
 	else:
 		var da := clampf((ease_t - 0.48) / 0.42, 0.0, 1.0)
 		_draw_detailed_oled(scr_r, top_c, sc, da)

@@ -29,9 +29,9 @@ func _ready() -> void:
 	layer = 3
 
 	add_child(hotbar)
-	add_child(day_night_dial)
 	add_child(ammo_cylinder)
 	add_child(quick_wheel)
+	add_child(day_night_dial)
 	add_child(backpack)
 	add_child(smartwatch)
 	add_child(radio_menu)
@@ -149,7 +149,17 @@ func update_hud(_status_txt: String, _bag: int, _inv_open: bool, _health: int, p
 	_prompt_label.text = prompt_txt
 	_marker_label.visible = not (backpack.is_open or quick_wheel.is_open or radio_menu.is_open or smartwatch.expanded)
 	_marker_label.position = marker_screen_pos - Vector2(7, 20)
-	smartwatch.set_backpack_dock(backpack.is_open, backpack.get_watch_dock_pos())
+
+	# Time dial is locked permanently in the exact center of the Tab Circular Wheel!
+	day_night_dial.set_reveal(quick_wheel.get_open_progress())
+
+	# Smartwatch docks cleanly at top-left of Tab Ring (or beside Backpack when open)!
+	if quick_wheel.is_open:
+		smartwatch.set_dock_state(true, false, quick_wheel.get_watch_dock_pos())
+	elif backpack.is_open:
+		smartwatch.set_dock_state(true, true, backpack.get_watch_dock_pos())
+	else:
+		smartwatch.set_dock_state(false, false, quick_wheel.get_watch_dock_pos())
 
 	if _perf_label.visible:
 		_perf_label.text = "丧尸 %d    待加入 %d    绘制调用 %d" % [

@@ -12,6 +12,7 @@ signal clock_step_requested(hours: float)
 
 var hour: float = 16.6
 var clock_paused: bool = false
+var reveal_t: float = 0.0  # Permanently locked to the exact center of the Tab Circular Wheel!
 
 var _display_hour: float = 16.6
 var _hover_t: float = 0.0
@@ -33,13 +34,20 @@ func set_time(hr: float, paused: bool) -> void:
 	clock_paused = paused
 
 
+func set_reveal(t: float) -> void:
+	reveal_t = clampf(t, 0.0, 1.2)
+	visible = reveal_t > 0.01
+
+
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_anim_t += dt
 
-	# Smooth angular wrap interpolation so stepping +2.5h visibly sweeps the Sun/Moon across the sky!
 	var diff := fposmod(hour - _display_hour + 12.0, 24.0) - 12.0
 	_display_hour = fposmod(_display_hour + diff * minf(1.0, dt * 10.0), 24.0)
+
+	if reveal_t <= 0.01:
+		return
 
 	var mp := get_viewport().get_mouse_position()
 	var hov := _dial_rect.has_point(mp)
@@ -53,7 +61,7 @@ func _process(delta: float) -> void:
 
 
 func _has_point(point: Vector2) -> bool:
-	return _dial_rect.has_point(point)
+	return reveal_t > 0.35 and _dial_rect.has_point(point)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -93,10 +101,13 @@ func _sample_sky_color(h: float) -> Color:
 
 
 func _draw() -> void:
+	if reveal_t <= 0.01:
+		return
 	var vp := get_viewport_rect().size
 	var tex: Texture2D = WorldData.TEX_UI_DAY_NIGHT_DIAL
-	var sc := 1.48 + _hover_t * 0.10 + _kick * 0.04
-	var center := Vector2(vp.x * 0.5, 48.0 - _hover_t * 2.5 + _kick * 2.0)
+	# Permanently locked to the exact center of the Tab Circular Ring!
+	var sc := (1.68 + _hover_t * 0.08 + _kick * 0.04) * clampf(reveal_t, 0.25, 1.15)
+	var center := vp * 0.5 + Vector2(0.0, _kick * 2.0)
 	var w := 56.0 * sc
 	var h := 56.0 * sc
 	_dial_rect = Rect2(center.x - w * 0.5, center.y - h * 0.5, w, h)
