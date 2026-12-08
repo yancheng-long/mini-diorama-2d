@@ -40,6 +40,7 @@ const TEX_UI_FRONT_BACKPACK := preload("res://assets/sprites/ui_front_backpack.p
 const TEX_UI_SMARTWATCH := preload("res://assets/sprites/ui_smartwatch_stack.png")
 const TEX_UI_DAY_NIGHT_DIAL := preload("res://assets/sprites/ui_day_night_dial.png")
 const TEX_AMMO_BOX := preload("res://assets/sprites/prop_ammo_box.png")
+const TEX_UI_AMMO_BOX_HD := preload("res://assets/sprites/ui_item_ammo_box_hd.png")
 const TEX_UI_AMMO_HD := preload("res://assets/sprites/ui_item_ammo_hd.png")
 const TEX_UI_REVOLVER_CYLINDER := preload("res://assets/sprites/ui_revolver_cylinder.png")
 const TEX_UI_CHARS_HD := [

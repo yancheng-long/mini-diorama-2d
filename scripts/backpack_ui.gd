@@ -10,6 +10,7 @@ extends Control
 signal closed
 signal item_used(item_id: String)
 signal item_dropped_to_world(item_id: String, item_name: String, count: int)
+signal box_tapped(opened: bool)
 signal hotbar_modified
 
 var try_load_revolver_cb: Callable = Callable()
@@ -22,6 +23,7 @@ const BELT_GAP := 6.0
 const ITEM_SPECS := {
 	"revolver": {"vol": 2, "radius": 34.0, "hd_slices": 12, "hd_scale": 2.35, "usable": false, "name": "左轮手枪"},
 	"water":    {"vol": 1, "radius": 24.0, "hd_slices": 15, "hd_scale": 2.45, "usable": true,  "name": "矿泉水"},
+	"ammo_box": {"vol": 1, "radius": 25.0, "hd_slices": 10, "hd_scale": 2.35, "usable": false, "name": ".38 弹药盒"},
 	"ammo":     {"vol": 0, "radius": 15.0, "hd_slices": 10, "hd_scale": 2.10, "usable": false, "name": ".38 子弹"},
 }
 
@@ -40,9 +42,12 @@ var pouch_items: Array[Dictionary] = []  # {uid, id, name, tex, slices, hd_tex, 
 var _next_uid: int = 1
 var _hotbar: StackedHotbar
 
-# Live player status fed from game_main
+# Live player & revolver status fed from game_main
 var player_health: int = 100
 var player_outfit_idx: int = 0
+var player_has_revolver: bool = false
+var revolver_ammo: int = 6
+var revolver_max: int = 6
 
 # Seamless open/close animation state
 var _open_t: float = 0.0
@@ -51,12 +56,27 @@ var _cap_alpha: float = 0.0
 var _font: Font
 
 # Physics & drag state
-var _dragging: Dictionary = {}   # {source:"pouch"|"belt", orig_slot:int, item:Dict, grab_off:Vector2, prev_mouse:Vector2}
+var _dragging: Dictionary = {}   # {source:"pouch"|"belt", orig_slot:int, item:Dict, prev_mouse:Vector2, start_mouse:Vector2}
 var _mouse_pos: Vector2 = Vector2.ZERO
 var _bag_rect: Rect2 = Rect2()
 var _pouch_rect: Rect2 = Rect2()
 var _left_rect: Rect2 = Rect2()
 var _belt_rects: Array[Rect2] = []
+var _bag_sparks: Array[Dictionary] = []
+
+# Silky Side-View Magnified Revolver + Left Swing-Out Cylinder loading showcase state!
+var _rev_inspect_t: float = 0.0
+var _rev_inspect_vel: float = 0.0
+var _cyl_swing_t: float = 0.0
+var _cyl_swing_vel: float = 0.0
+var _cyl_rot_cur: float = 0.0
+var _cyl_rot_goal: float = 0.0
+var _cyl_rot_vel: float = 0.0
+var _rev_hold_t: float = 0.0
+var _rev_kick: float = 0.0
+var _rev_vkick: float = 0.0
+var _insert_bullet_t: float = 0.0
+var _rev_showcase_rect: Rect2 = Rect2()
 
 # Bongo-Cat full-body rummaging + mouse-follow 3D backpack tilt state
 var _char_hand_norm: Vector2 = Vector2(0.0, 0.0)   # (-1..1, -1..1) tracks dragged item inside bag!
@@ -79,9 +99,12 @@ func bind_hotbar(hb: StackedHotbar) -> void:
 	_hotbar = hb
 
 
-func set_player_state(hp: int, outfit_idx: int) -> void:
+func set_player_state(hp: int, outfit_idx: int, has_rev: bool = false, rev_ammo: int = 6, rev_max: int = 6) -> void:
 	player_health = hp
 	player_outfit_idx = outfit_idx
+	player_has_revolver = has_rev
+	revolver_ammo = rev_ammo
+	revolver_max = maxi(1, rev_max)
 
 
 func open_bag() -> void:
@@ -148,6 +171,8 @@ func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
 		return WorldData.TEX_UI_REVOLVER_HD
 	if item_id == "water":
 		return WorldData.TEX_UI_WATER_HD
+	if item_id == "ammo_box":
+		return WorldData.TEX_UI_AMMO_BOX_HD
 	if item_id == "ammo":
 		return WorldData.TEX_UI_AMMO_HD
 	return fallback
@@ -160,7 +185,7 @@ func add_pouch_item(item_id: String, item_name: String, tex: Texture2D, slices: 
 	_next_uid += 1
 	var spawn_p := drop_local
 	if spawn_p == Vector2.INF:
-		spawn_p = Vector2(randf_range(-85.0, 85.0), randf_range(-55.0, 65.0))
+		spawn_p = Vector2(randf_range(-52.0, 52.0), randf_range(-40.0, 44.0))
 	pouch_items.append({
 		"uid": _next_uid, "id": item_id, "name": item_name,
 		"tex": tex, "slices": slices,
@@ -169,6 +194,7 @@ func add_pouch_item(item_id: String, item_name: String, tex: Texture2D, slices: 
 		"rot": randf_range(-0.45, 0.45), "vrot": randf_range(-2.2, 2.2),
 		"radius": float(spec.radius),
 		"sx": 1.24, "sy": 0.78, "vsx": 0.0, "vsy": 0.0, "lift_z": 0.0,
+		"clicks_left": 3 if item_id == "ammo_box" else 0,
 	})
 	return true
 
@@ -269,6 +295,40 @@ func _process(delta: float) -> void:
 	if _bag_rect.size.x > 10.0:
 		raw_tilt = ((_mouse_pos - bag_c) / Vector2(360.0, 280.0)).clamp(Vector2(-1.0, -1.0), Vector2(1.0, 1.0))
 	_bag_tilt = _bag_tilt.lerp(raw_tilt, minf(1.0, dt * 10.0))
+
+	# Silky Side-View Magnified Revolver + Left Swing-Out Cylinder springs!
+	_rev_hold_t = maxf(0.0, _rev_hold_t - dt)
+	_insert_bullet_t = maxf(0.0, _insert_bullet_t - dt * 5.2)
+	var dragging_ammo := (not _dragging.is_empty()) and (String(_dragging.item.id) == "ammo")
+	var show_rev := is_open and player_has_revolver and (dragging_ammo or _rev_hold_t > 0.0)
+	var rev_goal := 1.0 if show_rev else 0.0
+	var rf := (rev_goal - _rev_inspect_t) * 195.0 - _rev_inspect_vel * 18.0
+	_rev_inspect_vel += rf * dt
+	_rev_inspect_t = clampf(_rev_inspect_t + _rev_inspect_vel * dt, 0.0, 1.25)
+
+	var cyl_goal := 1.0 if (show_rev and _rev_inspect_t > 0.28) else 0.0
+	var cf := (cyl_goal - _cyl_swing_t) * 210.0 - _cyl_swing_vel * 16.5
+	_cyl_swing_vel += cf * dt
+	_cyl_swing_t = clampf(_cyl_swing_t + _cyl_swing_vel * dt, 0.0, 1.28)
+
+	var crf := (_cyl_rot_goal - _cyl_rot_cur) * 260.0 - _cyl_rot_vel * 17.5
+	_cyl_rot_vel += crf * dt
+	_cyl_rot_cur += _cyl_rot_vel * dt
+
+	var kf := -_rev_kick * 260.0 - _rev_vkick * 15.0
+	_rev_vkick += kf * dt
+	_rev_kick += _rev_vkick * dt
+
+	# Tick backpack confetti / brass sparks!
+	for i in range(_bag_sparks.size() - 1, -1, -1):
+		var sk := _bag_sparks[i]
+		sk.life = float(sk.life) - dt
+		if float(sk.life) <= 0.0:
+			_bag_sparks.remove_at(i)
+		else:
+			sk.pos = Vector2(sk.pos) + Vector2(sk.vel) * dt
+			sk.vel = Vector2(sk.vel) * exp(-dt * 6.0)
+			sk.col.a = clampf(float(sk.life) / float(sk.max_life), 0.0, 1.0)
 
 	if is_open:
 		_tick_pouch_physics(dt)
@@ -472,7 +532,7 @@ func _try_grab() -> void:
 		it.vsx = 4.2
 		it.vsy = -4.2
 		_char_vbounce += 4.0
-		_dragging = {"source": "pouch", "orig_slot": -1, "orig_count": 1, "item": it, "prev_mouse": _mouse_pos}
+		_dragging = {"source": "pouch", "orig_slot": -1, "orig_count": 1, "item": it, "prev_mouse": _mouse_pos, "start_mouse": _mouse_pos}
 		return
 
 	# 2. Grab from Quick Belt slot
@@ -496,19 +556,75 @@ func _try_grab() -> void:
 			"pos": _mouse_pos - _pouch_rect.get_center(), "vel": Vector2.ZERO,
 			"rot": 0.0, "vrot": 0.0, "radius": float(spec.radius),
 			"sx": 1.15, "sy": 0.88, "vsx": 3.0, "vsy": -3.0, "lift_z": 12.0,
+			"clicks_left": 3 if iid == "ammo_box" else 0,
 		}
 		_char_vbounce += 4.0
-		_dragging = {"source": "belt", "orig_slot": bi, "orig_count": orig_cnt, "item": it, "prev_mouse": _mouse_pos}
+		_dragging = {"source": "belt", "orig_slot": bi, "orig_count": orig_cnt, "item": it, "prev_mouse": _mouse_pos, "start_mouse": _mouse_pos}
+
+
+func _spawn_bag_sparks(screen_pos: Vector2, count: int, col: Color, spd_max: float = 160.0) -> void:
+	for _i in count:
+		var ang := randf_range(-PI, PI)
+		var spd := randf_range(35.0, spd_max)
+		_bag_sparks.append({
+			"pos": screen_pos + Vector2(randf_range(-6, 6), randf_range(-6, 6)),
+			"vel": Vector2(cos(ang), sin(ang)) * spd,
+			"size": randf_range(2.5, 5.0),
+			"life": randf_range(0.22, 0.45), "max_life": 0.45,
+			"col": col,
+		})
+
+
+func _tap_ammo_box(it: Dictionary) -> void:
+	var pouch_c := _pouch_rect.get_center()
+	var screen_p := pouch_c + Vector2(it.pos)
+	var rem: int = int(it.get("clicks_left", 3)) - 1
+	it.clicks_left = rem
+	if rem > 0:
+		# Juicy Q-elastic squash-stretch + tear rattle + cardboard confetti!
+		it.vsx = 9.5
+		it.vsy = -9.5
+		it.vrot = randf_range(-9.5, 9.5)
+		it.lift_z = 9.0
+		pouch_items.append(it)
+		_spawn_bag_sparks(screen_p, 7, Color("c8a668"), 130.0)
+		_char_vbounce += 5.0
+		box_tapped.emit(false)
+	else:
+		# 3rd click -> Box bursts open & vanishes, 6 Q-elastic loose .38 bullets explode radially into the bag!
+		_spawn_bag_sparks(screen_p, 16, Color("d4aa62"), 200.0)
+		_spawn_bag_sparks(screen_p, 8, Color("a62c26"), 165.0)
+		var base_p: Vector2 = it.pos
+		for k in 6:
+			var ang := float(k) * (TAU / 6.0) + randf_range(-0.28, 0.28)
+			var dir := Vector2(cos(ang), sin(ang))
+			_next_uid += 1
+			pouch_items.append({
+				"uid": _next_uid, "id": "ammo", "name": ".38 子弹",
+				"tex": WorldData.TEX_UI_AMMO_HD, "slices": 10,
+				"hd_tex": WorldData.TEX_UI_AMMO_HD, "hd_slices": 10,
+				"pos": base_p + dir * 10.0,
+				"vel": dir * randf_range(110.0, 175.0),
+				"rot": randf_range(-PI, PI), "vrot": randf_range(-12.0, 12.0),
+				"radius": 15.0,
+				"sx": 1.48, "sy": 0.58, "vsx": -5.0, "vsy": 5.0, "lift_z": 12.0,
+				"clicks_left": 0,
+			})
+		_char_vbounce += 7.5
+		box_tapped.emit(true)
 
 
 func _find_revolver_under(screen_pos: Vector2) -> Dictionary:
-	# Check pouch items first
+	# 0. Magnified Side-View Revolver + Swung-Out Left Cylinder showcase!
+	if _rev_inspect_t > 0.35 and _rev_showcase_rect.grow(16.0).has_point(screen_pos):
+		return {"where": "showcase", "idx": 0}
+	# 1. Check pouch items
 	var pouch_c := _pouch_rect.get_center()
 	for i in range(pouch_items.size() - 1, -1, -1):
 		var it := pouch_items[i]
 		if String(it.id) == "revolver" and (pouch_c + Vector2(it.pos)).distance_to(screen_pos) <= float(it.radius) * 1.25:
 			return {"where": "pouch", "idx": i}
-	# Check bottom hotbar slots!
+	# 2. Check bottom hotbar slots!
 	var bi := _find_belt_slot_at(screen_pos)
 	if bi >= 0 and _hotbar != null and String(_hotbar.slots[bi].id) == "revolver":
 		return {"where": "belt", "idx": bi}
@@ -517,9 +633,16 @@ func _find_revolver_under(screen_pos: Vector2) -> Dictionary:
 
 func _try_release() -> void:
 	var it: Dictionary = _dragging.item
+	var moved_dist := _mouse_pos.distance_to(Vector2(_dragging.get("start_mouse", _mouse_pos)))
 	var release_vel := ((_mouse_pos - Vector2(_dragging.prev_mouse)) * 42.0).limit_length(360.0)
 
-	# 0. Manual tactical bullet loading: drop a loose ".38 ammo" directly onto a Revolver (in pouch OR hotbar)!
+	# Click (not drag) on a sealed ammo_box -> tear it open progressively (3 clicks -> 6 Q-elastic loose bullets!)
+	if String(it.id) == "ammo_box" and String(_dragging.source) == "pouch" and moved_dist < 10.0:
+		_dragging = {}
+		_tap_ammo_box(it)
+		return
+
+	# 0. Manual tactical bullet loading: drop a loose ".38 ammo" onto magnified Side-View Revolver / Cylinder / Hotbar!
 	if String(it.id) == "ammo":
 		var rev_hit := _find_revolver_under(_mouse_pos)
 		if not rev_hit.is_empty() and try_load_revolver_cb.is_valid():
@@ -528,11 +651,17 @@ func _try_release() -> void:
 					var rev_it := pouch_items[int(rev_hit.idx)]
 					rev_it.vsx = 6.5
 					rev_it.vsy = -6.5
-				elif _hotbar != null:
+				elif String(rev_hit.where) == "belt" and _hotbar != null:
 					var sp: Dictionary = _hotbar._slot_springs[int(rev_hit.idx)]
 					sp.vsx += 4.5
 					sp.vsy -= 4.5
 					sp.vdy += 42.0
+				# Silky insertion & cylinder-spin feedback animation!
+				_rev_hold_t = 0.72
+				_insert_bullet_t = 1.0
+				_cyl_rot_goal += PI / 3.0
+				_rev_vkick += 9.5
+				_spawn_bag_sparks(_mouse_pos, 10, Color("f6d468"), 140.0)
 				_dragging = {}
 				_char_vbounce += 5.5
 				return
@@ -609,11 +738,22 @@ func _draw() -> void:
 	# Tight inner oval cavity centered strictly inside the hollow dark cloth pouch (zero wall clipping!)
 	_pouch_rect = Rect2(_bag_rect.position.x + 100.0, _bag_rect.position.y + 92.0, 184.0, 156.0)
 
-	# === LEFT: BORDERLESS FULL-BODY REUSED PIXEL-STACKED PLAYER CROUCHING OVER BACKPACK ===
-	_draw_left_portrait_panel(alpha)
+	# === LEFT: BORDERLESS 3x HD FULL-BODY CHARACTER (fades smoothly aside when Side-View Revolver pops up!) ===
+	var char_a := alpha * clampf(1.0 - _rev_inspect_t * 1.15, 0.0, 1.0)
+	if char_a > 0.02:
+		_draw_left_portrait_panel(char_a)
 
 	# === RIGHT: 18-LAYER ORGANIC OPEN BACKPACK SPRITE-STACK MODEL WITH MOUSE-FOLLOW 3D TILT ===
 	_draw_shaped_rucksack(prog, alpha)
+
+	# === SILKY SIDE-VIEW MAGNIFIED REVOLVER + LEFT SWING-OUT CYLINDER LOADING SHOWCASE ===
+	if _rev_inspect_t > 0.02:
+		_draw_revolver_loading_showcase(alpha)
+
+	# === BAG CONFETTI / BRASS SPARKS ===
+	for sk in _bag_sparks:
+		var s: float = sk.size
+		draw_rect(Rect2(Vector2(sk.pos) - Vector2(s * 0.5, s * 0.5), Vector2(s, s)), sk.col)
 
 	# === FLOATING DRAGGED ITEM + DISCARD TO MAP PROMPT ===
 	if not _dragging.is_empty():
@@ -776,6 +916,65 @@ func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
 		draw_rect(bar_r, Color(0.05, 0.06, 0.07, 0.84 * _cap_alpha * alpha))
 		var fill_c := Color(0.74, 0.14, 0.16, _cap_alpha * alpha) if is_full else Color(0.76, 0.64, 0.34, _cap_alpha * alpha)
 		draw_rect(Rect2(bar_r.position + Vector2(1.0, 1.0), Vector2((bar_r.size.x - 2.0) * ratio, bar_r.size.y - 2.0)), fill_c)
+
+
+func _draw_revolver_loading_showcase(alpha: float) -> void:
+	# Magnified side-profile 3x HD Revolver + Left Swing-Out 6-Chamber Cylinder!
+	var it := clampf(_rev_inspect_t, 0.0, 1.18)
+	var ct := clampf(_cyl_swing_t, 0.0, 1.22)
+	var show_a := clampf(it * 1.35, 0.0, 1.0) * alpha
+	var r := _left_rect
+	var rev_c := Vector2(r.get_center().x + 28.0, r.get_center().y + 10.0 - (1.0 - minf(1.0, it)) * 42.0)
+	var kick_off := Vector2(_rev_kick * 5.0, -absf(_rev_kick) * 2.5)
+	var rev_pos := rev_c + kick_off
+
+	# Swung-out 6-chamber cylinder pops out cleanly to the LEFT on a steel crane arm!
+	var cyl_pos := rev_pos + Vector2(-94.0 * ct, 8.0 * ct)
+	var cyl_sc := (2.35 + _rev_kick * 0.08) * clampf(0.45 + 0.55 * ct, 0.0, 1.25)
+	var rev_sc := (4.55 + _rev_kick * 0.10) * clampf(0.55 + 0.45 * it, 0.0, 1.2)
+	_rev_showcase_rect = Rect2(cyl_pos.x - 62.0, rev_pos.y - 84.0, 265.0, 176.0)
+
+	# 1. Hinged steel crane arm connecting the side-view revolver frame to the swung-out left cylinder!
+	if ct > 0.06:
+		draw_line(rev_pos + Vector2(-8.0, 10.0), cyl_pos, Color(0.18, 0.21, 0.26, show_a), 10.0)
+		draw_line(rev_pos + Vector2(-8.0, 10.0), cyl_pos, Color(0.42, 0.47, 0.54, show_a), 5.0)
+
+	# 2. Magnified 3x HD Side-View Revolver (12-layer pixel-stacked side profile!)
+	_draw_hd_stacked_item(WorldData.TEX_UI_REVOLVER_HD, 12, rev_pos + Vector2(8.0, 14.0), rev_sc, -0.06, Color(0.01, 0.02, 0.03, 0.44 * show_a))
+	_draw_hd_stacked_item(WorldData.TEX_UI_REVOLVER_HD, 12, rev_pos, rev_sc, -0.06 + _rev_kick * 0.03, Color(1.0, 1.0, 1.0, show_a))
+
+	# 3. Left Swung-Out 6-Chamber Fluted Steel Cylinder showing LIVE loaded vs empty chambers!
+	if ct > 0.04:
+		var c_tex: Texture2D = WorldData.TEX_UI_REVOLVER_CYLINDER
+		_draw_stack_slice_range(c_tex, 6, 1, 0, 0, 5, cyl_pos + Vector2(6.0, 10.0), Vector2(cyl_sc, cyl_sc), _cyl_rot_cur, Vector2(0.0, -0.9 * cyl_sc), Color(0.01, 0.02, 0.03, 0.45 * show_a))
+		_draw_stack_slice_range(c_tex, 6, 1, 0, 0, 5, cyl_pos, Vector2(cyl_sc, cyl_sc), _cyl_rot_cur, Vector2(0.0, -0.9 * cyl_sc), Color(1.0, 1.0, 1.0, show_a))
+
+		var top_c := cyl_pos + Vector2(0.0, -5.0 * 0.9 * cyl_sc)
+		var ch_orbit := 10.6 * cyl_sc
+		var ch_r := 3.9 * cyl_sc
+		var hovering_drop := (not _dragging.is_empty()) and (String(_dragging.item.id) == "ammo") and _rev_showcase_rect.grow(16.0).has_point(_mouse_pos)
+		for i in 6:
+			var ang := _cyl_rot_cur - PI * 0.5 + float(i) * (TAU / 6.0)
+			var cp := top_c + Vector2(cos(ang), sin(ang)) * ch_orbit
+			draw_circle(cp, ch_r, Color(0.08, 0.10, 0.12, show_a))
+			if i < revolver_ammo:
+				draw_circle(cp, ch_r * 0.84, Color(0.86, 0.70, 0.28, show_a))
+				draw_circle(cp, ch_r * 0.42, Color(0.84, 0.88, 0.92, show_a))
+			else:
+				var is_next := (i == revolver_ammo and hovering_drop)
+				var ring_c := Color(0.96, 0.80, 0.36, show_a) if is_next else Color(0.24, 0.28, 0.34, show_a)
+				draw_arc(cp, ch_r * 0.76, 0.0, TAU, 14, ring_c, 2.2 if is_next else 1.3)
+
+		# Silky bullet insertion animation pressing into the top chamber!
+		if _insert_bullet_t > 0.01:
+			var ins_p := top_c + Vector2(0.0, -ch_orbit - _insert_bullet_t * 22.0)
+			_draw_hd_stacked_item(WorldData.TEX_UI_AMMO_HD, 10, ins_p, 1.9 * (0.7 + 0.3 * _insert_bullet_t), 0.0, Color(1.0, 1.0, 1.0, show_a))
+
+		# Live chamber count readout beneath the swung-out cylinder
+		var cnt_txt := "%d / %d" % [revolver_ammo, revolver_max] if revolver_ammo < revolver_max else "已满 6 / 6"
+		var csz := _font.get_string_size(cnt_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
+		var cnt_col := Color(0.94, 0.82, 0.46, show_a) if revolver_ammo < revolver_max else Color(0.46, 0.84, 0.56, show_a)
+		draw_string(_font, Vector2(cyl_pos.x - csz.x * 0.5, cyl_pos.y + 62.0), cnt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, cnt_col)
 
 
 func _draw_stack_slice_range(tex: Texture2D, total_slices: int, rows: int, row: int, s_from: int, s_to: int, pos: Vector2, sc: Vector2, rot: float, step_vec: Vector2, mod: Color) -> void:

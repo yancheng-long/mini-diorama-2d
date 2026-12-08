@@ -139,6 +139,7 @@ func _ready() -> void:
 	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
 	hud.backpack.item_used.connect(_on_backpack_item_used)
 	hud.backpack.item_dropped_to_world.connect(_on_backpack_item_dropped)
+	hud.backpack.box_tapped.connect(func(opened: bool): combat.play_sfx(SFX_PICKUP, -2.5 if opened else -6.5, 0.12))
 	hud.backpack.try_load_revolver_cb = _try_manual_load_revolver
 	hud.quick_wheel.action_triggered.connect(_on_quick_wheel_action)
 	hud.radio_menu.action_selected.connect(_on_radio_menu_action)
@@ -429,6 +430,8 @@ func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -
 		world.bottles.append({"pos": drop_pos, "z_offset": 0.0, "collected": false})
 	elif item_id == "ammo":
 		world.ammo_pickups.append({"pos": drop_pos, "z_offset": 0.0, "count": count, "collected": false})
+	elif item_id == "ammo_box":
+		world.ammo_pickups.append({"pos": drop_pos, "z_offset": 0.0, "count": 6, "collected": false})
 	elif item_id == "revolver":
 		world.revolver_pickup = {"pos": drop_pos, "z_offset": 0.0, "collected": false}
 		if hud.backpack.count_item_total("revolver") <= 0:
@@ -539,13 +542,12 @@ func do_interact(target: Dictionary) -> void:
 		if not ab.collected:
 			target_pos = ab.pos
 			ab.collected = true
-			var cnt: int = int(ab.get("count", 6))
 			var start_z := float(ab.get("z_offset", 0.0))
-			for _k in cnt:
-				hud.backpack.add_pouch_item("ammo", ".38 子弹", WorldData.TEX_UI_AMMO_HD, 10)
+			# Sealed ammo box goes into backpack WITHOUT showing bullet count (click 3x inside bag to open!)
+			hud.backpack.add_pouch_item("ammo_box", ".38 弹药盒", WorldData.TEX_UI_AMMO_BOX_HD, 10)
 			combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
 			_spawn_grab_ripple(target_pos, start_z)
-			hud.spawn_float_toast(screen_p, "+%d 发 .38 子弹（散落入背囊）" % cnt, Color("f0ce68"))
+			hud.spawn_float_toast(screen_p, "获得 .38 弹药盒", Color("f0ce68"))
 
 	# Trigger expressive universal upper-body reach-and-grab animation
 	var to_t := target_pos - player_pos
@@ -606,7 +608,7 @@ func _process(delta: float) -> void:
 			hud.backpack.set_player_state(health, model_index)
 			hud.backpack.open_bag()
 
-	hud.backpack.set_player_state(health, model_index)
+	hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0])
 	hud.smartwatch.set_metrics(float(health), stress, infection, _hour, _clock_paused)
 
 	# Diegetic UI time scaling:
@@ -931,9 +933,8 @@ func _tick_interaction() -> void:
 		var ad := mouse_world.distance_to(ab.pos)
 		if ad < best_d:
 			best_d = ad
-			var cnt: int = int(ab.get("count", 6))
 			_hovered_interact = {
-				"kind": "ammo_box", "ref": ab, "name": ".38 子弹 ×%d" % cnt, "action": "拾取",
+				"kind": "ammo_box", "ref": ab, "name": ".38 弹药盒", "action": "拾取",
 				"in_range": player_pos.distance_to(ab.pos) <= 38.0,
 				"pos": ab.pos, "top_z": float(ab.get("z_offset", 0.0)) + 5.0,
 			}
