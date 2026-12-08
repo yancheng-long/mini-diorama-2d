@@ -45,12 +45,15 @@ var pouch_items: Array[Dictionary] = []  # {uid, id, name, tex, slices, hd_tex, 
 var _next_uid: int = 1
 var _hotbar: StackedHotbar
 
-# Live player & revolver status fed from game_main
+# Live player, revolver & flashlight status fed from game_main
 var player_health: int = 100
 var player_outfit_idx: int = 0
 var player_has_revolver: bool = false
 var revolver_ammo: int = 6
 var revolver_max: int = 6
+var player_has_flashlight: bool = false
+var fl_has_battery: bool = false
+var fl_battery_pct: float = 0.0
 
 # Seamless open/close animation state
 var _open_t: float = 0.0
@@ -81,6 +84,17 @@ var _rev_vkick: float = 0.0
 var _insert_bullet_t: float = 0.0
 var _rev_showcase_rect: Rect2 = Rect2()
 
+# Unified Side-View Magnified Flashlight + Unscrewing Left Tail-Cap Battery Bay showcase!
+var _fl_inspect_t: float = 0.0
+var _fl_inspect_vel: float = 0.0
+var _fl_cap_t: float = 0.0
+var _fl_cap_vel: float = 0.0
+var _fl_hold_t: float = 0.0
+var _fl_kick: float = 0.0
+var _fl_vkick: float = 0.0
+var _insert_bat_t: float = 0.0
+var _fl_showcase_rect: Rect2 = Rect2()
+
 # Bongo-Cat full-body rummaging + mouse-follow 3D backpack tilt state
 var _char_hand_norm: Vector2 = Vector2(0.0, 0.0)   # (-1..1, -1..1) tracks dragged item inside bag!
 var _char_hand_cur: Vector2 = Vector2(0.0, 0.0)
@@ -102,12 +116,15 @@ func bind_hotbar(hb: StackedHotbar) -> void:
 	_hotbar = hb
 
 
-func set_player_state(hp: int, outfit_idx: int, has_rev: bool = false, rev_ammo: int = 6, rev_max: int = 6) -> void:
+func set_player_state(hp: int, outfit_idx: int, has_rev: bool = false, rev_ammo: int = 6, rev_max: int = 6, has_fl: bool = false, has_bat: bool = false, bat_pct: float = 0.0) -> void:
 	player_health = hp
 	player_outfit_idx = outfit_idx
 	player_has_revolver = has_rev
 	revolver_ammo = rev_ammo
 	revolver_max = maxi(1, rev_max)
+	player_has_flashlight = has_fl
+	fl_has_battery = has_bat
+	fl_battery_pct = clampf(bat_pct, 0.0, 100.0)
 
 
 func open_bag() -> void:
@@ -325,6 +342,25 @@ func _process(delta: float) -> void:
 	var kf := -_rev_kick * 260.0 - _rev_vkick * 15.0
 	_rev_vkick += kf * dt
 	_rev_kick += _rev_vkick * dt
+
+	# Unified Side-View Magnified Flashlight + Unscrewing Tail-Cap springs (identical feel to Revolver!)
+	_fl_hold_t = maxf(0.0, _fl_hold_t - dt)
+	_insert_bat_t = maxf(0.0, _insert_bat_t - dt * 4.8)
+	var dragging_bat := (not _dragging.is_empty()) and (String(_dragging.item.id) == "battery")
+	var show_fl := is_open and player_has_flashlight and (dragging_bat or _fl_hold_t > 0.0)
+	var fl_goal := 1.0 if show_fl else 0.0
+	var flf := (fl_goal - _fl_inspect_t) * 195.0 - _fl_inspect_vel * 18.0
+	_fl_inspect_vel += flf * dt
+	_fl_inspect_t = clampf(_fl_inspect_t + _fl_inspect_vel * dt, 0.0, 1.25)
+
+	var cap_goal := 1.0 if (show_fl and _fl_inspect_t > 0.28 and _insert_bat_t <= 0.15) else 0.0
+	var capf := (cap_goal - _fl_cap_t) * 210.0 - _fl_cap_vel * 16.5
+	_fl_cap_vel += capf * dt
+	_fl_cap_t = clampf(_fl_cap_t + _fl_cap_vel * dt, 0.0, 1.28)
+
+	var fkf := -_fl_kick * 260.0 - _fl_vkick * 15.0
+	_fl_vkick += fkf * dt
+	_fl_kick += _fl_vkick * dt
 
 	# Tick backpack confetti / brass sparks!
 	for i in range(_bag_sparks.size() - 1, -1, -1):
@@ -622,6 +658,9 @@ func _tap_ammo_box(it: Dictionary) -> void:
 
 
 func _find_flashlight_under(screen_pos: Vector2) -> Dictionary:
+	# 0. Magnified Side-View Flashlight + Open Tail-Cap Battery Bay showcase!
+	if _fl_inspect_t > 0.35 and _fl_showcase_rect.grow(16.0).has_point(screen_pos):
+		return {"where": "showcase", "idx": 0}
 	var pouch_c := _pouch_rect.get_center()
 	for i in range(pouch_items.size() - 1, -1, -1):
 		var it := pouch_items[i]
@@ -679,6 +718,9 @@ func _try_release() -> void:
 					sp.vsx += 4.5
 					sp.vsy -= 4.5
 					sp.vdy += 42.0
+				_fl_hold_t = 0.72
+				_insert_bat_t = 1.0
+				_fl_vkick += 9.5
 				_spawn_bag_sparks(_mouse_pos, 10, Color("68e692"), 140.0)
 				_dragging = {}
 				_char_vbounce += 5.0
@@ -781,17 +823,20 @@ func _draw() -> void:
 	# Tight inner oval cavity centered strictly inside the hollow dark cloth pouch (zero wall clipping!)
 	_pouch_rect = Rect2(_bag_rect.position.x + 100.0, _bag_rect.position.y + 92.0, 184.0, 156.0)
 
-	# === LEFT: BORDERLESS 3x HD FULL-BODY CHARACTER (fades smoothly aside when Side-View Revolver pops up!) ===
-	var char_a := alpha * clampf(1.0 - _rev_inspect_t * 1.15, 0.0, 1.0)
+	# === LEFT: BORDERLESS 3x HD FULL-BODY CHARACTER (fades smoothly aside when Revolver or Flashlight showcase pops up!) ===
+	var inspect_max := maxf(_rev_inspect_t, _fl_inspect_t)
+	var char_a := alpha * clampf(1.0 - inspect_max * 1.15, 0.0, 1.0)
 	if char_a > 0.02:
 		_draw_left_portrait_panel(char_a)
 
 	# === RIGHT: 18-LAYER ORGANIC OPEN BACKPACK SPRITE-STACK MODEL WITH MOUSE-FOLLOW 3D TILT ===
 	_draw_shaped_rucksack(prog, alpha)
 
-	# === SILKY SIDE-VIEW MAGNIFIED REVOLVER + LEFT SWING-OUT CYLINDER LOADING SHOWCASE ===
+	# === UNIFIED SILKY LOADING SHOWCASES (Side-View Revolver OR Side-View Flashlight!) ===
 	if _rev_inspect_t > 0.02:
 		_draw_revolver_loading_showcase(alpha)
+	if _fl_inspect_t > 0.02:
+		_draw_flashlight_loading_showcase(alpha)
 
 	# === BAG CONFETTI / BRASS SPARKS ===
 	for sk in _bag_sparks:
@@ -1041,6 +1086,60 @@ func _draw_revolver_loading_showcase(alpha: float) -> void:
 		var csz := _font.get_string_size(cnt_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
 		var cnt_col := Color(0.94, 0.82, 0.46, show_a) if revolver_ammo < revolver_max else Color(0.46, 0.84, 0.56, show_a)
 		draw_string(_font, Vector2(cyl_pos.x - csz.x * 0.5, cyl_pos.y + 62.0), cnt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, cnt_col)
+
+
+func _draw_flashlight_loading_showcase(alpha: float) -> void:
+	# Unified Side-View Magnified 3x HD Flashlight + Unscrewing Left Tail-Cap Battery Bay!
+	var it := clampf(_fl_inspect_t, 0.0, 1.18)
+	var ct := clampf(_fl_cap_t, 0.0, 1.22)
+	var show_a := clampf(it * 1.35, 0.0, 1.0) * alpha
+	var r := _left_rect
+	var fl_c := Vector2(r.get_center().x + 26.0, r.get_center().y + 10.0 - (1.0 - minf(1.0, it)) * 42.0)
+	var kick_off := Vector2(_fl_kick * 5.0, -absf(_fl_kick) * 2.5)
+	var fl_pos := fl_c + kick_off
+	var fl_sc := (4.85 + _fl_kick * 0.10) * clampf(0.55 + 0.45 * it, 0.0, 1.2)
+	var cap_pos := fl_pos + Vector2(-92.0 * ct, 4.0 * ct)
+	_fl_showcase_rect = Rect2(cap_pos.x - 42.0, fl_pos.y - 74.0, 260.0, 152.0)
+
+	# 1. Dark recessed cylindrical battery bay exposed at the left tail of the flashlight!
+	var hovering_drop := (not _dragging.is_empty()) and (String(_dragging.item.id) == "battery") and _fl_showcase_rect.grow(16.0).has_point(_mouse_pos)
+	if ct > 0.05:
+		var bay_r := Rect2(fl_pos.x - 86.0, fl_pos.y - 26.0, 56.0, 34.0)
+		draw_rect(bay_r, Color(0.08, 0.10, 0.12, 0.94 * show_a))
+		draw_rect(bay_r, Color(0.42, 0.86, 0.56, show_a) if hovering_drop else Color(0.32, 0.36, 0.44, show_a), false, 2.0)
+		# Brass contact spring inside the battery tube
+		draw_line(Vector2(bay_r.end.x - 6.0, bay_r.get_center().y - 6.0), Vector2(bay_r.end.x - 16.0, bay_r.get_center().y + 6.0), Color(0.84, 0.68, 0.30, show_a), 2.0)
+
+	# 2. Silky battery slide-in animation!
+	if _insert_bat_t > 0.01:
+		var bat_p := fl_pos + Vector2(-74.0 - _insert_bat_t * 36.0, -6.0)
+		_draw_hd_stacked_item(WorldData.TEX_UI_BATTERY_HD, 10, bat_p, 2.2, PI * 0.5, Color(1.0, 1.0, 1.0, show_a))
+
+	# 3. Magnified 3x HD Side-View Tactical Flashlight (10-layer pixel-stacked!)
+	_draw_hd_stacked_item(WorldData.TEX_UI_FLASHLIGHT_HD, 10, fl_pos + Vector2(8.0, 14.0), fl_sc, 0.0, Color(0.01, 0.02, 0.03, 0.44 * show_a))
+	_draw_hd_stacked_item(WorldData.TEX_UI_FLASHLIGHT_HD, 10, fl_pos, fl_sc, _fl_kick * 0.025, Color(1.0, 1.0, 1.0, show_a))
+
+	# 4. Unscrewed knurled aluminum tail-cap floating cleanly to the LEFT!
+	if ct > 0.05:
+		var cap_r := Rect2(cap_pos.x - 14.0, cap_pos.y - 28.0, 22.0, 38.0)
+		draw_rect(Rect2(cap_r.position + Vector2(4, 6), cap_r.size), Color(0.01, 0.02, 0.03, 0.42 * show_a))
+		draw_rect(cap_r, Color(0.24, 0.28, 0.34, show_a))
+		draw_rect(Rect2(cap_r.end.x - 6.0, cap_r.position.y + 4.0, 6.0, cap_r.size.y - 8.0), Color(0.56, 0.62, 0.70, show_a))
+
+	# 5. Phone-style battery charge readout beneath the flashlight showcase!
+	var bw := 68.0
+	var bh := 22.0
+	var bx := fl_pos.x - bw * 0.5
+	var by := fl_pos.y + 42.0
+	draw_rect(Rect2(bx, by, bw, bh), Color(0.18, 0.21, 0.26, 0.94 * show_a))
+	draw_rect(Rect2(bx + bw, by + 6.0, 5.0, bh - 12.0), Color(0.36, 0.40, 0.48, show_a))
+	draw_rect(Rect2(bx + 3.0, by + 3.0, bw - 6.0, bh - 6.0), Color(0.06, 0.08, 0.10, 0.96 * show_a))
+	if fl_has_battery and fl_battery_pct > 0.0:
+		var fc := Color(0.30, 0.84, 0.46, show_a) if fl_battery_pct > 40.0 else (Color(0.94, 0.70, 0.24, show_a) if fl_battery_pct > 15.0 else Color(0.88, 0.18, 0.20, show_a))
+		draw_rect(Rect2(bx + 4.0, by + 4.0, (bw - 8.0) * (fl_battery_pct / 100.0), bh - 8.0), fc)
+	var btxt := "%d%%" % int(ceil(fl_battery_pct)) if fl_has_battery else "未装电池"
+	var bsz := _font.get_string_size(btxt, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+	draw_string(_font, Vector2(fl_pos.x - bsz.x * 0.5, by + bh + 16.0), btxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.90, 0.92, 0.94, show_a))
 
 
 func _draw_stack_slice_range(tex: Texture2D, total_slices: int, rows: int, row: int, s_from: int, s_to: int, pos: Vector2, sc: Vector2, rot: float, step_vec: Vector2, mod: Color) -> void:

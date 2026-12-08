@@ -56,6 +56,7 @@ var _interact_angle := 0.0     # Target angle during interact reach
 var _bag_open_delay := 0.0     # Pre-open character rummaging animation timer
 var _player_lean := Vector2.ZERO
 var _player_squash := Vector2.ONE
+var _wear_bag_squash := Vector2.ONE
 var _player_flash := 0.0
 var _player_spacing := 1.0
 var _speed_mode := 2
@@ -447,7 +448,61 @@ func _flashlight_active() -> bool:
 	return (not _dead) and _equipped_id() == "flashlight" and flashlight_on and flashlight_has_battery and flashlight_battery > 0.0
 
 
+func _segment_hits_rect(a: Vector2, b: Vector2, r: Rect2) -> bool:
+	var d := b - a
+	var t0 := 0.0
+	var t1 := 1.0
+	if absf(d.x) < 0.0001:
+		if a.x < r.position.x or a.x > r.end.x:
+			return false
+	else:
+		var inv_x := 1.0 / d.x
+		var tx0 := (r.position.x - a.x) * inv_x
+		var tx1 := (r.end.x - a.x) * inv_x
+		if tx0 > tx1:
+			var tmp := tx0
+			tx0 = tx1
+			tx1 = tmp
+		t0 = maxf(t0, tx0)
+		t1 = minf(t1, tx1)
+		if t0 > t1:
+			return false
+	if absf(d.y) < 0.0001:
+		if a.y < r.position.y or a.y > r.end.y:
+			return false
+	else:
+		var inv_y := 1.0 / d.y
+		var ty0 := (r.position.y - a.y) * inv_y
+		var ty1 := (r.end.y - a.y) * inv_y
+		if ty0 > ty1:
+			var tmp2 := ty0
+			ty0 = ty1
+			ty1 = tmp2
+		t0 = maxf(t0, ty0)
+		t1 = minf(t1, ty1)
+		if t0 > t1:
+			return false
+	return t1 >= 0.0 and t0 <= 1.0
+
+
+func _has_line_of_sight(from_pos: Vector2, to_pos: Vector2, ignore_door: bool = false) -> bool:
+	# Check structural store walls (0..4) and city buildings (>= 10), skipping interior furniture (5..9)
+	for i in world.colliders.size():
+		if i >= 5 and i <= 9:
+			continue
+		if _segment_hits_rect(from_pos, to_pos, world.colliders[i]):
+			return false
+	if not ignore_door and not world.door_open and not world.door_broken:
+		var door_rect := Rect2(WorldData.DOOR_POS - Vector2(10.0, 3.0), Vector2(20.0, 6.0))
+		if _segment_hits_rect(from_pos, to_pos, door_rect):
+			return false
+	return true
+
+
 func _item_detect_range(item_pos: Vector2) -> float:
+	# Strict wall occlusion: cannot see outline or interact with items through walls or closed door!
+	if not _has_line_of_sight(player_pos, item_pos):
+		return 0.0
 	# Without active flashlight beam: only close items reveal outline & hover interact!
 	# Inside active flashlight beam cone: items reveal from much farther away!
 	if _flashlight_active():
@@ -562,6 +617,8 @@ func _use_equipped_water() -> void:
 
 func do_interact(target: Dictionary) -> void:
 	var target_pos: Vector2 = target.get("pos", WorldData.DOOR_POS)
+	if target.kind != "door" and not _has_line_of_sight(player_pos, target_pos):
+		return
 	var xform := get_viewport().get_canvas_transform()
 	var up_dir := Vector2.UP.rotated(_cam_angle)
 	var screen_p := xform * (player_pos + up_dir * 26.0)
@@ -598,11 +655,16 @@ func do_interact(target: Dictionary) -> void:
 			target_pos = ab.pos
 			ab.collected = true
 			var start_z := float(ab.get("z_offset", 0.0))
-			# Sealed ammo box goes into backpack WITHOUT showing bullet count (click 3x inside bag to open!)
+			# Sealed ammo box flies in a 3D arc straight into the player's worn backpack!
+			_flying_pickups.append({
+				"tex": WorldData.TEX_AMMO_BOX, "slices": 4,
+				"start_pos": target_pos, "start_z": start_z,
+				"t": 0.0, "dur": 0.34, "rot": 0.15, "to_bag": true,
+			})
 			hud.backpack.add_pouch_item("ammo_box", ".38 弹药盒", WorldData.TEX_UI_AMMO_BOX_HD, 10)
 			combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
 			_spawn_grab_ripple(target_pos, start_z)
-			hud.spawn_float_toast(screen_p, "获得 .38 弹药盒", Color("f0ce68"))
+			hud.spawn_float_toast(screen_p, "获得 .38 弹药盒 → 背包", Color("f0ce68"))
 	elif target.kind == "flashlight":
 		if not world.flashlight_pickup.collected:
 			target_pos = world.flashlight_pickup.pos
@@ -619,10 +681,16 @@ func do_interact(target: Dictionary) -> void:
 			target_pos = bt.pos
 			bt.collected = true
 			var start_z := float(bt.get("z_offset", 0.0))
+			# Battery flies in a 3D arc straight into the player's worn backpack!
+			_flying_pickups.append({
+				"tex": WorldData.TEX_BATTERY, "slices": 4,
+				"start_pos": target_pos, "start_z": start_z,
+				"t": 0.0, "dur": 0.34, "rot": 0.4, "to_bag": true,
+			})
 			hud.backpack.add_pouch_item("battery", "干电池", WorldData.TEX_UI_BATTERY_HD, 10)
 			combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
 			_spawn_grab_ripple(target_pos, start_z)
-			hud.spawn_float_toast(screen_p, "获得 干电池", Color("e8a864"))
+			hud.spawn_float_toast(screen_p, "获得 干电池 → 背包", Color("e8a864"))
 
 	# Trigger expressive universal upper-body reach-and-grab animation
 	var to_t := target_pos - player_pos
@@ -680,10 +748,10 @@ func _process(delta: float) -> void:
 		_bag_open_delay -= delta
 		if _bag_open_delay <= 0.0:
 			_bag_open_delay = 0.0
-			hud.backpack.set_player_state(health, model_index)
+			hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
 			hud.backpack.open_bag()
 
-	hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0])
+	hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
 	hud.smartwatch.set_metrics(float(health), stress, infection, _hour, _clock_paused)
 
 	# Diegetic UI time scaling:
@@ -791,6 +859,7 @@ func _tick_player(delta: float) -> void:
 	_interact_t = maxf(0.0, _interact_t - delta)
 	_player_flash = maxf(0.0, _player_flash - delta * 4.5)
 	_player_squash = _player_squash.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
+	_wear_bag_squash = _wear_bag_squash.lerp(Vector2.ONE, minf(1.0, delta * 12.0))
 	_player_lean = _player_lean.lerp(Vector2.ZERO, minf(1.0, delta * 11.0))
 	_door_angle = lerpf(_door_angle, -1.45 if world.door_open else 0.0, minf(1.0, delta * 8.0))
 	var inside_shop := WorldData.SHOP_INTERIOR_RECT.grow(6.0).has_point(player_pos)
@@ -975,6 +1044,9 @@ func _tick_fx(delta: float) -> void:
 		fp.t += delta
 		fp.rot += delta * 12.0
 		if fp.t >= fp.dur:
+			if bool(fp.get("to_bag", false)):
+				_wear_bag_squash = Vector2(1.30, 0.74)
+				_spawn_dust(player_pos - Vector2.RIGHT.rotated(_player_angle) * 3.8, 4)
 			_flying_pickups.remove_at(i)
 
 	var strong := _gust or fmod(_elapsed, 75.0) > 69.0
@@ -1002,9 +1074,9 @@ func _tick_interaction() -> void:
 	var mouse_world := get_global_mouse_position()
 	var best_d := 22.0
 
-	# Check convenience store glass door (hoverable at any distance; shows 距离不够 if out of reach!)
+	# Check convenience store glass door (hoverable if line-of-sight is clear; shows 距离不够 if out of reach!)
 	var door_d := mouse_world.distance_to(WorldData.DOOR_POS)
-	if door_d < best_d:
+	if door_d < best_d and _has_line_of_sight(player_pos, WorldData.DOOR_POS, true):
 		best_d = door_d
 		_hovered_interact = {
 			"kind": "door", "name": "玻璃门",
@@ -1132,7 +1204,7 @@ func _render_frame() -> void:
 		var fpos: Vector2 = world.flashlight_pickup.pos
 		var fout := 1.0 if player_pos.distance_to(fpos) <= _item_detect_range(fpos) else 0.0
 		_draw_items.append({
-			"tex": WorldData.TEX_FLASHLIGHT, "slices": 4, "rows": 1, "row": 0,
+			"tex": WorldData.TEX_FLASHLIGHT, "slices": 3, "rows": 1, "row": 0,
 			"pos": fpos, "rot": 0.25, "scale": Vector2.ONE,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": fout,
 			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
@@ -1196,14 +1268,16 @@ func _render_frame() -> void:
 			"lean_vec": Vector2.ZERO, "shadow_slice": 4, "lod_step": 1, "_depth": 0.0,
 		})
 
-	# Flying picked-up items arcing smoothly into the player's reaching hand!
+	# Flying picked-up items arcing smoothly into the player's worn backpack (or hand)!
 	for fp in _flying_pickups:
 		var k := clampf(float(fp.t) / float(fp.dur), 0.0, 1.0)
 		var ease_k := k * k * (3.0 - 2.0 * k)
-		var hand_pos := player_pos + facing_dir * 4.0
-		var cur_pos: Vector2 = fp.start_pos.lerp(hand_pos, ease_k)
-		var arc_z := lerpf(float(fp.start_z), 15.0, ease_k) + sin(k * PI) * 8.0
-		var sc := Vector2.ONE * lerpf(1.15, 0.35, ease_k)
+		var to_bag: bool = bool(fp.get("to_bag", false))
+		var dst_pos := (player_pos - facing_dir * 3.8) if to_bag else (player_pos + facing_dir * 4.0)
+		var cur_pos: Vector2 = fp.start_pos.lerp(dst_pos, ease_k)
+		var arc_h := 14.0 if to_bag else 8.0
+		var arc_z := lerpf(float(fp.start_z), 14.5, ease_k) + sin(k * PI) * arc_h
+		var sc := Vector2.ONE * lerpf(1.18, 0.42, ease_k)
 		_draw_items.append({
 			"tex": fp.tex, "slices": fp.slices, "rows": 1, "row": 0,
 			"pos": cur_pos, "rot": fp.rot, "scale": sc,
@@ -1248,7 +1322,18 @@ func _render_frame() -> void:
 		"lean_vec": _player_lean, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 	})
 
-	# Render held mineral water bottle OR handheld tactical flashlight right in the character's outstretched hand!
+	# Wearable tactical field backpack mounted snugly on the player's upper back!
+	if not _dead:
+		_draw_items.append({
+			"tex": WorldData.TEX_WEAR_BACKPACK, "slices": 10, "rows": 1, "row": 0,
+			"pos": player_pos - facing_dir * 3.6, "rot": _player_angle,
+			"scale": Vector2(_player_squash.x * _wear_bag_squash.x, _player_squash.y * _wear_bag_squash.y),
+			"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
+			"lean_vec": _player_lean, "z_offset": 9.5, "no_shadow": true,
+			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		})
+
+	# Render held mineral water bottle OR compact handheld tactical flashlight right in the character's outstretched hand!
 	if not _dead and _equipped_id() == "water":
 		_draw_items.append({
 			"tex": WorldData.TEX_BOTTLE, "slices": 5, "rows": 1, "row": 0,
@@ -1259,7 +1344,7 @@ func _render_frame() -> void:
 		})
 	elif not _dead and _equipped_id() == "flashlight":
 		_draw_items.append({
-			"tex": WorldData.TEX_FLASHLIGHT, "slices": 4, "rows": 1, "row": 0,
+			"tex": WorldData.TEX_FLASHLIGHT, "slices": 3, "rows": 1, "row": 0,
 			"pos": player_pos + facing_dir * 5.8, "rot": _player_angle, "scale": Vector2.ONE,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
 			"lean_vec": _player_lean, "z_offset": 13.5, "no_shadow": true,
@@ -1270,17 +1355,25 @@ func _render_frame() -> void:
 	var shader_lights: Array[Dictionary] = []
 	_light_items.clear()
 
-	# Priority 0: Handheld Tactical Flashlight Directional Spotlight (only when held, switched ON & has battery!)
+	# Priority 0: Handheld Tactical Flashlight Directional Spotlight emitted directly from the front lens tip!
 	if _flashlight_active():
-		var fl_orig := player_pos + facing_dir * 6.5
+		var lens_pos := player_pos + facing_dir * 7.8
+		# Ground/wall/zombie 3D spotlight (positioned slightly ahead so it never pinches at the player's feet!)
 		shader_lights.append({
-			"pos": fl_orig, "z": 15.0, "radius": 195.0,
-			"color": Color(2.3, 2.18, 1.92),
+			"pos": player_pos + facing_dir * 12.0, "z": 18.0, "radius": 195.0,
+			"color": Color(2.15, 2.04, 1.78),
 			"cone_cos": 0.78, "dir": facing_dir,
 		})
+		# Volumetric beam cone shooting pixel-accurately from the handheld flashlight's front lens at hand height!
 		_light_items.append({
-			"pos": fl_orig + facing_dir * 26.0, "z": 12.0, "radius": 58.0, "rot": _player_angle, "scale": Vector2(1.4, 0.85),
-			"color": Color(1.0, 0.94, 0.76, 0.24),
+			"cone": true, "pos": lens_pos, "z": 14.5, "radius": 135.0,
+			"length": 135.0, "near_w": 1.8, "far_w": 42.0,
+			"rot": _player_angle, "scale": Vector2.ONE,
+			"color": Color(1.0, 0.95, 0.80, 0.28),
+		})
+		_light_items.append({
+			"pos": lens_pos, "z": 14.5, "radius": 9.5, "rot": _player_angle, "scale": Vector2.ONE,
+			"color": Color(1.0, 0.97, 0.86, 0.45),
 		})
 
 	# Priority 1: Gunfire muzzle flash (illuminates nearby zombies & walls!)

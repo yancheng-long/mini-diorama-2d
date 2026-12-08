@@ -47,6 +47,7 @@ const TEX_FLASHLIGHT := preload("res://assets/sprites/prop_flashlight.png")
 const TEX_UI_FLASHLIGHT_HD := preload("res://assets/sprites/ui_item_flashlight_hd.png")
 const TEX_BATTERY := preload("res://assets/sprites/prop_battery.png")
 const TEX_UI_BATTERY_HD := preload("res://assets/sprites/ui_item_battery_hd.png")
+const TEX_WEAR_BACKPACK := preload("res://assets/sprites/prop_wear_backpack.png")
 const TEX_UI_CHARS_HD := [
 	preload("res://assets/sprites/ui_char_hd_0.png"),
 	preload("res://assets/sprites/ui_char_hd_1.png"),
