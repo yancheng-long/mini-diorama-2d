@@ -614,22 +614,30 @@ func _tick_fx(delta: float) -> void:
 		if pt.life <= 0.0:
 			_renderer.particles.remove_at(i)
 			continue
+		var drag: float = pt.get("drag", 4.5)
+		var grav: float = pt.get("grav", 120.0)
 		pt.pos += pt.vel * delta
-		pt.vel *= exp(-delta * 4.5)
-		pt.vz -= 120.0 * delta
+		pt.vel *= exp(-delta * drag)
+		pt.vz -= grav * delta
 		pt.z = maxf(0.0, pt.z + pt.vz * delta)
-		if pt.z <= 0.0:
+		if pt.z <= 0.0 and grav > 0.0:
 			pt.vz = -pt.vz * 0.35
 			pt.vel *= 0.6
-		pt.col.a = clampf(pt.life / pt.max_life, 0.0, 1.0)
+		var base_a: float = pt.get("base_a", 1.0)
+		pt.col.a = clampf(pt.life / pt.max_life, 0.0, 1.0) * base_a
 
 	for i in range(_renderer.tracers.size() - 1, -1, -1):
 		var tr := _renderer.tracers[i]
-		tr.life -= delta
-		if tr.life <= 0.0:
+		tr.travel = float(tr.travel) + float(tr.speed) * delta
+		tr.smoke_life = float(tr.smoke_life) - delta
+		if float(tr.travel) >= float(tr.dist) + float(tr.tail) and float(tr.smoke_life) <= 0.0:
 			_renderer.tracers.remove_at(i)
-		else:
-			tr.col.a = clampf(tr.life / tr.max_life, 0.0, 1.0)
+
+	for i in range(_renderer.muzzle_flashes.size() - 1, -1, -1):
+		var mf := _renderer.muzzle_flashes[i]
+		mf.life = float(mf.life) - delta
+		if float(mf.life) <= 0.0:
+			_renderer.muzzle_flashes.remove_at(i)
 
 	for i in range(_renderer.slashes.size() - 1, -1, -1):
 		var sl := _renderer.slashes[i]

@@ -12,6 +12,7 @@ const MAX_LIGHTS := 16
 
 var items: Array[Dictionary] = []
 var tracers: Array[Dictionary] = []
+var muzzle_flashes: Array[Dictionary] = []
 var particles: Array[Dictionary] = []
 var slashes: Array[Dictionary] = []
 var leaves: Array[Dictionary] = []
@@ -311,8 +312,52 @@ func _draw_fx() -> void:
 		var p2 := lp + up_dir * float(lf.z)
 		_fx_node.draw_line(p2, p2 + Vector2(2.2, 1.0), lf.col, 1.4)
 
+	# 1. Realistic supersonic traveling bullets (short blazing slug + faint wispy air wake, NO laser beams!)
 	for tr in tracers:
-		_fx_node.draw_line(tr.a + up_dir * float(tr.z), tr.b + up_dir * float(tr.z), tr.col, tr.width)
+		var z_off: Vector2 = up_dir * float(tr.z)
+		var orig: Vector2 = tr.origin
+		var dir: Vector2 = tr.dir
+		var dist: float = tr.dist
+		var travel: float = tr.travel
+		var tail: float = tr.tail
+		var head_d := minf(dist, travel)
+		var tail_d := clampf(travel - tail, 0.0, dist)
+
+		# Subtle dissipating ballistic air-wake / gunsmoke whisper behind the bullet
+		var wake_a := clampf(float(tr.smoke_life) / maxf(0.01, float(tr.smoke_max)), 0.0, 1.0) * 0.14
+		if wake_a > 0.01 and head_d > 4.0:
+			var wake_start := orig + dir * maxf(0.0, head_d - 42.0) + z_off
+			var wake_end := orig + dir * head_d + z_off
+			_fx_node.draw_line(wake_start, wake_end, Color(0.84, 0.82, 0.78, wake_a), 0.9)
+
+		# Short blazing supersonic projectile streak + white-hot tip
+		if head_d > tail_d + 0.5:
+			var p_tail := orig + dir * tail_d + z_off
+			var p_head := orig + dir * head_d + z_off
+			var p_tip := orig + dir * maxf(tail_d, head_d - 3.5) + z_off
+			_fx_node.draw_line(p_tail, p_head, Color(1.0, 0.68, 0.24, 0.65), float(tr.width))
+			_fx_node.draw_line(p_tip, p_head, Color(1.0, 0.97, 0.86, 0.96), float(tr.width) * 1.15)
+
+	# 2. Realistic pixel-art directional muzzle blast (crisp stepped flame blocks + side gas jets + hot core!)
+	for mf in muzzle_flashes:
+		var k := clampf(float(mf.life) / maxf(0.001, float(mf.max_life)), 0.0, 1.0)
+		var base: Vector2 = mf.pos + up_dir * float(mf.z)
+		var d: Vector2 = mf.dir
+		var ang := d.angle()
+		var flen: float = float(mf.length) * (0.65 + 0.35 * k)
+		var fw: float = float(mf.width) * (0.72 + 0.28 * k)
+
+		_fx_node.draw_set_transform(base, ang, Vector2.ONE)
+		# Outer jagged pixel flame blocks (stepped rectangles, authentic to 12x12 pixel world!)
+		_fx_node.draw_rect(Rect2(0.0, -fw * 0.45, flen * 0.48, fw * 0.90), Color(1.0, 0.44, 0.10, 0.86 * k))
+		_fx_node.draw_rect(Rect2(flen * 0.38, -fw * 0.26 + float(mf.jitter) * 0.25, flen * 0.62, fw * 0.52), Color(1.0, 0.50, 0.12, 0.80 * k))
+		# Side cylinder-gap / compensator gas-port pixel flash
+		_fx_node.draw_rect(Rect2(0.0, -fw * 0.92, 1.4, fw * 1.84), Color(1.0, 0.64, 0.20, 0.78 * k))
+		# Mid hot amber-yellow core flame
+		_fx_node.draw_rect(Rect2(0.0, -fw * 0.28, flen * 0.56, fw * 0.56), Color(1.0, 0.84, 0.38, 0.94 * k))
+		# Incandescent white-hot muzzle tip pixel block
+		_fx_node.draw_rect(Rect2(-0.5, -fw * 0.18, 2.6, fw * 0.36), Color(1.0, 0.98, 0.90, 0.98 * k))
+		_fx_node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	for sl in slashes:
 		_fx_node.draw_arc(sl.pos + up_dir * float(sl.z), sl.radius, sl.a0, sl.a1, 10, sl.col, sl.width)

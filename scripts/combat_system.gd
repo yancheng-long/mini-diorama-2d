@@ -95,16 +95,51 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool) -> Dictionary:
 	var aim_dir := Vector2.RIGHT.rotated(player_angle)
 	var origin := player_pos + aim_dir * 7.5
 	muzzle_pos = origin
-	muzzle_flash_t = 0.065
+	muzzle_flash_t = 0.055
 
-	# Brass shell casing
-	var side := Vector2(-aim_dir.y, aim_dir.x)
-	_renderer.particles.append({
-		"pos": player_pos + aim_dir * 3.0,
-		"vel": side * randf_range(22.0, 42.0) + Vector2(randf_range(-8, 8), randf_range(-8, 8)),
-		"z": 16.0, "vz": randf_range(26.0, 42.0), "life": 0.65, "max_life": 0.65,
-		"size": 1.6, "col": Color("d8b256"),
+	# 1. Realistic directional pixel-art muzzle blast!
+	var flash_len := 8.8 if selected == 0 else (7.4 if selected == 1 else 12.6)
+	var flash_w := 3.6 if selected == 0 else (3.0 if selected == 1 else 5.4)
+	_renderer.muzzle_flashes.append({
+		"pos": origin, "dir": aim_dir, "z": 16.2,
+		"length": flash_len, "width": flash_w,
+		"jitter": randf_range(-1.0, 1.0),
+		"life": 0.044, "max_life": 0.044,
 	})
+
+	# 2. Hot gunpowder ember sparks bursting forward from the muzzle cone
+	var spark_cnt := 7 if selected == 2 else 4
+	for _sk in spark_cnt:
+		_renderer.particles.append({
+			"pos": origin,
+			"vel": aim_dir.rotated(randf_range(-0.45, 0.45)) * randf_range(45.0, 115.0),
+			"z": 16.0, "vz": randf_range(-6.0, 18.0),
+			"drag": 9.5, "grav": 45.0,
+			"life": randf_range(0.09, 0.18), "max_life": 0.18,
+			"size": randf_range(1.0, 1.5), "col": Color(1.0, 0.72, 0.28, 0.95), "base_a": 0.95,
+		})
+
+	# 3. Lingering drifting gunsmoke puffs rising softly from the barrel
+	var smoke_cnt := 7 if selected == 2 else 5
+	for _sm in smoke_cnt:
+		_renderer.particles.append({
+			"pos": origin + aim_dir * randf_range(0.0, 4.5),
+			"vel": aim_dir.rotated(randf_range(-0.7, 0.7)) * randf_range(10.0, 30.0),
+			"z": 16.2 + randf_range(-0.6, 1.0), "vz": randf_range(4.0, 11.0),
+			"drag": 3.2, "grav": -10.0,
+			"life": randf_range(0.42, 0.82), "max_life": 0.82,
+			"size": randf_range(2.2, 3.8), "col": Color(0.76, 0.75, 0.73, 0.34), "base_a": 0.34,
+		})
+
+	# 4. Ejected brass shell casing (carbine & shotgun eject shells; revolver keeps casings in cylinder)
+	var side := Vector2(-aim_dir.y, aim_dir.x)
+	if selected != 0:
+		_renderer.particles.append({
+			"pos": player_pos + aim_dir * 3.0,
+			"vel": side * randf_range(24.0, 44.0) + Vector2(randf_range(-8, 8), randf_range(-8, 8)),
+			"z": 16.0, "vz": randf_range(26.0, 42.0), "life": 0.65, "max_life": 0.65,
+			"size": 1.6, "col": Color("d8b256"),
+		})
 
 	var pellets := 5 if selected == 2 else 1
 	var spread := (0.025 if aiming else 0.075) if selected != 2 else (0.14 if aiming else 0.22)
@@ -140,10 +175,13 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool) -> Dictionary:
 				hit_actor = actor
 
 		var end_pt := origin + dir * hit_dist
+		# Supersonic traveling bullet streak (NOT an instant full-length laser!)
 		_renderer.tracers.append({
-			"a": origin, "b": end_pt, "z": 16.5,
-			"col": Color(1.0, 0.90, 0.56, 0.92), "width": 1.3 if selected != 2 else 1.0,
-			"life": 0.055, "max_life": 0.055,
+			"origin": origin, "dir": dir, "dist": hit_dist,
+			"travel": 8.0, "speed": 980.0 if selected != 2 else 820.0,
+			"tail": 11.0 if selected != 2 else 8.0,
+			"z": 16.2, "width": 0.90 if selected != 2 else 0.75,
+			"smoke_life": 0.14, "smoke_max": 0.14,
 		})
 
 		if not hit_actor.is_empty():
@@ -151,12 +189,22 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool) -> Dictionary:
 			if _damage_actor(hit_actor, DAMAGES[selected], dir * IMPULSES[selected]):
 				killed = true
 		elif hit_dist < max_dist:
-			for _k in 3:
+			# Realistic wall impact: blazing ricochet sparks + rising grey concrete dust!
+			for _k in 4:
 				_renderer.particles.append({
 					"pos": end_pt,
-					"vel": (-dir).rotated(randf_range(-0.9, 0.9)) * randf_range(20, 55),
-					"z": 12.0, "vz": randf_range(12, 32), "life": 0.28, "max_life": 0.28,
-					"size": 1.8, "col": Color("d4c6a8"),
+					"vel": (-dir).rotated(randf_range(-0.95, 0.95)) * randf_range(30, 82),
+					"z": 13.0, "vz": randf_range(12, 36), "drag": 6.5,
+					"life": randf_range(0.14, 0.28), "max_life": 0.28,
+					"size": 1.4, "col": Color(1.0, 0.80, 0.38, 0.96), "base_a": 0.96,
+				})
+			for _d in 3:
+				_renderer.particles.append({
+					"pos": end_pt,
+					"vel": (-dir).rotated(randf_range(-1.1, 1.1)) * randf_range(8, 26),
+					"z": 12.5, "vz": randf_range(5, 14), "drag": 3.5, "grav": -6.0,
+					"life": randf_range(0.35, 0.65), "max_life": 0.65,
+					"size": randf_range(2.0, 3.4), "col": Color(0.68, 0.66, 0.62, 0.45), "base_a": 0.45,
 				})
 
 	var hitstop := 0.0
