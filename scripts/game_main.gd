@@ -794,24 +794,24 @@ func _render_frame() -> void:
 	if _night_mix > 0.05:
 		for lp in world.lamps:
 			shader_lights.append({
-				"pos": lp, "z": 24.0, "radius": 135.0,
-				"color": Color(1.55, 1.05, 0.52) * _night_mix,
+				"pos": lp, "z": 24.0, "radius": 148.0,
+				"color": Color(1.85, 1.02, 0.42) * _night_mix,
 				"cone_cos": -1.0, "dir": Vector2.RIGHT,
 			})
 			_light_items.append({
-				"pos": lp, "z": 22.0, "radius": 46.0, "rot": 0.0, "scale": Vector2.ONE,
-				"color": Color(1.0, 0.74, 0.36, 0.24 * _night_mix),
+				"pos": lp, "z": 22.0, "radius": 52.0, "rot": 0.0, "scale": Vector2.ONE,
+				"color": Color(1.0, 0.68, 0.28, 0.28 * _night_mix),
 			})
-		# Convenience store interior fluorescent ceiling lights + cool beverage fridge LED!
+		# Convenience store: warm ivory-amber ceiling light vs icy cyan beverage cooler LED (warm/cool contrast!)
 		var shop_glow := maxf(0.45, _night_mix)
 		shader_lights.append({
-			"pos": Vector2(114, -134), "z": 26.0, "radius": 92.0,
-			"color": Color(1.15, 1.08, 0.92) * shop_glow,
+			"pos": Vector2(114, -134), "z": 26.0, "radius": 96.0,
+			"color": Color(1.38, 1.06, 0.68) * shop_glow,
 			"cone_cos": -1.0, "dir": Vector2.RIGHT,
 		})
 		shader_lights.append({
-			"pos": Vector2(148, -148), "z": 18.0, "radius": 82.0,
-			"color": Color(0.68, 1.05, 1.18) * shop_glow,
+			"pos": Vector2(148, -148), "z": 18.0, "radius": 88.0,
+			"color": Color(0.44, 1.06, 1.42) * shop_glow,
 			"cone_cos": -1.0, "dir": Vector2.RIGHT,
 		})
 		# Car headlights (directional spotlight cones!)
