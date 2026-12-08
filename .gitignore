@@ -1,0 +1,12 @@
+# Godot 4+ specific ignores
+.godot/
+
+# Godot-specific ignores
+*.translation
+
+# Imported textures and samples (keep .import files for deterministic UIDs/settings)
+*.tmp
+
+# OS generated files
+.DS_Store
+Thumbs.db

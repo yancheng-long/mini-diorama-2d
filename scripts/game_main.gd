@@ -1,0 +1,620 @@
+extends Node2D
+
+# Lean orchestrator connecting WorldData, StackRenderer2D, LightLayer2D,
+# CrowdSystem, CombatSystem and HudController.
+
+const SHADER_TILT := preload("res://shaders/tilt_shift.gdshader")
+
+static var peaceful_reset := false
+static var saved_view := {}
+
+var world := WorldData.new()
+var crowd := CrowdSystem.new()
+var combat := CombatSystem.new()
+var hud := HudController.new()
+
+var _canvas_mod := CanvasModulate.new()
+var _ground := Sprite2D.new()
+var _renderer := StackRenderer2D.new()
+var _light_layer := LightLayer2D.new()
+var _camera := Camera2D.new()
+var _tilt_mat := ShaderMaterial.new()
+
+# Camera & view
+var _cam_angle := 0.0
+var _cam_zoom := 2.95
+var _zoom_goal := 2.95
+var _cam_pos := Vector2(-34.0, -34.0)
+var _shake := 0.0
+var _shake_dir := Vector2.ZERO
+var _hitstop := 0.0
+
+# Clock & atmosphere
+var _hour := 16.58
+var _night_mix := 0.12
+var _clock_paused := false
+var _gust := false
+var _elapsed := 0.0
+var _blur_enabled := true
+var _leaves: Array[Dictionary] = []
+
+# Player state
+var player_pos := Vector2(-34.0, -34.0)
+var _player_vel := Vector2.ZERO
+var _player_angle := 0.6
+var _player_anim_t := 0.0
+var _player_row := 0
+var _player_lean := Vector2.ZERO
+var _player_squash := Vector2.ONE
+var _player_flash := 0.0
+var _player_spacing := 1.0
+var _speed_mode := 2
+var model_index := 0
+var health := 100
+var bag := 0
+var _dead := false
+var _immunity := 0.0
+
+# Action state machine (Anticipation -> Burst -> Recovery)
+var _action_name := ""
+var _action_t := 0.0
+var _action_dur := 0.0
+var _action_dir := Vector2.RIGHT
+var _action_hit_done := false
+
+# Input & interaction
+var _aiming := false
+var _held := false
+var _has_pointer := false
+var _inventory_open := false
+var _door_angle := 0.0
+var _hovered_interact: Dictionary = {}
+
+# Pre-allocated draw buffers (zero GC churn per frame)
+var _draw_items: Array[Dictionary] = []
+var _light_items: Array[Dictionary] = []
+
+
+func _ready() -> void:
+	_setup_input_actions()
+	world.build_district()
+	crowd.setup(world)
+
+	add_child(_canvas_mod)
+
+	_ground.texture = WorldData.TEX_GROUND
+	_ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_ground.z_index = -100
+	add_child(_ground)
+
+	_renderer.z_index = 0
+	add_child(_renderer)
+
+	_light_layer.z_index = 20
+	add_child(_light_layer)
+
+	_camera.ignore_rotation = false
+	add_child(_camera)
+	_camera.make_current()
+
+	add_child(combat)
+	combat.setup(world, crowd, _renderer)
+
+	var post_layer := CanvasLayer.new()
+	post_layer.layer = 1
+	add_child(post_layer)
+	_tilt_mat.shader = SHADER_TILT
+	var tilt_rect := ColorRect.new()
+	tilt_rect.material = _tilt_mat
+	tilt_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tilt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	post_layer.add_child(tilt_rect)
+
+	add_child(hud)
+	hud.action_key_pressed.connect(_trigger_key)
+	hud.clock_pause_toggled.connect(func(): _clock_paused = not _clock_paused; _update_lighting())
+	hud.clock_step_requested.connect(_advance_clock)
+	hud.backpack_toggled.connect(func(): _inventory_open = not _inventory_open)
+
+	for i in 56:
+		_leaves.append({
+			"pos": Vector2(randf_range(-420, 420), randf_range(-420, 420)),
+			"z": randf_range(6.0, 36.0),
+			"phase": randf_range(0.0, TAU),
+			"col": Color(0.56, 0.42, 0.22, 0.85) if (i % 2 == 0) else Color(0.44, 0.34, 0.18, 0.85),
+		})
+	_renderer.leaves = _leaves
+
+	if peaceful_reset and not saved_view.is_empty():
+		player_pos = saved_view.point
+		_player_angle = saved_view.facing
+		_cam_angle = saved_view.yaw
+		_cam_zoom = saved_view.zoom
+		_zoom_goal = saved_view.zoom
+		_hour = saved_view.hour
+		_clock_paused = saved_view.paused
+		_speed_mode = saved_view.speed
+		_gust = saved_view.wind
+		_blur_enabled = saved_view.blur
+		model_index = saved_view.outfit
+		saved_view.clear()
+
+	crowd.populate_initial(player_pos, peaceful_reset)
+	peaceful_reset = false
+
+	_cam_pos = player_pos
+	_camera.position = _cam_pos
+	_camera.zoom = Vector2.ONE * _cam_zoom
+	_camera.rotation = _cam_angle
+	_update_lighting()
+
+
+func _setup_input_actions() -> void:
+	var bindings := {
+		"walk_left": [KEY_A, KEY_LEFT],
+		"walk_right": [KEY_D, KEY_RIGHT],
+		"walk_up": [KEY_W, KEY_UP],
+		"walk_down": [KEY_S, KEY_DOWN],
+	}
+	for action_name in bindings:
+		if not InputMap.has_action(action_name):
+			InputMap.add_action(action_name)
+		for code in bindings[action_name]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = code
+			if not InputMap.action_has_event(action_name, ev):
+				InputMap.action_add_event(action_name, ev)
+
+
+func _trigger_key(code: int) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.pressed = true
+	_unhandled_input(ev)
+
+
+func _advance_clock(hours: float) -> void:
+	_hour = fposmod(_hour + hours, 24.0)
+	_update_lighting()
+
+
+func _update_lighting() -> void:
+	var sample := world.sample_lighting(_hour)
+	_canvas_mod.color = sample.ambient
+	RenderingServer.set_default_clear_color(sample.bg)
+	_night_mix = sample.night_mix
+
+	var sun_ang := ((_hour - 6.0) / 12.0) * PI
+	_renderer.sun_shadow_dir = Vector2(cos(sun_ang) * 0.85, 0.42 + absf(sin(sun_ang)) * 0.25).rotated(_cam_angle)
+	_renderer.shadow_alpha = lerpf(0.38, 0.14, _night_mix)
+
+	_tilt_mat.set_shader_parameter("blur_enabled", _blur_enabled)
+	_tilt_mat.set_shader_parameter("night_mix", _night_mix)
+	hud.update_clock(_hour, _clock_paused)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_has_pointer = true
+
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_SPACE:
+				_hour = 22.5 if (_hour >= 6.0 and _hour < 19.0) else 16.6
+				_update_lighting()
+			KEY_BRACKETLEFT:
+				_advance_clock(-1.5)
+			KEY_BRACKETRIGHT:
+				_advance_clock(1.5)
+			KEY_P:
+				_clock_paused = not _clock_paused
+				_update_lighting()
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+				_speed_mode = event.physical_keycode - KEY_1
+			KEY_M:
+				if not _dead:
+					model_index = (model_index + 1) % WorldData.TEX_OUTFITS.size()
+			KEY_C:
+				if not _dead:
+					combat.switch_weapon()
+			KEY_R:
+				if not _dead:
+					combat.start_reload()
+			KEY_G:
+				_blur_enabled = not _blur_enabled
+				_update_lighting()
+			KEY_F:
+				_gust = not _gust
+			KEY_I:
+				_inventory_open = not _inventory_open
+			KEY_F3:
+				hud.toggle_perf()
+			KEY_U:
+				crowd.queue_horde(16, 500)
+			KEY_F8:
+				crowd.stress_wave = true
+				crowd.queue_horde(320, 500)
+				_zoom_goal = 1.7
+				hud.show_perf()
+			KEY_N:
+				saved_view = {
+					"point": player_pos, "facing": _player_angle, "yaw": _cam_angle,
+					"zoom": _cam_zoom, "hour": _hour, "paused": _clock_paused,
+					"speed": _speed_mode, "wind": _gust, "blur": _blur_enabled, "outfit": model_index,
+				}
+				peaceful_reset = true
+				get_tree().reload_current_scene.call_deferred()
+			KEY_V: _start_action("roll", 0.36)
+			KEY_H: _start_action("punch", 0.28)
+			KEY_K: _start_action("kick", 0.34)
+			KEY_T: _start_action("wave", 0.70)
+			KEY_B: _start_action("hit", 0.30)
+			KEY_X:
+				_dead = not _dead
+				if not _dead:
+					health = 100
+
+	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+			_zoom_goal = clampf(_zoom_goal + 0.35, 1.55, 5.5)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+			_zoom_goal = clampf(_zoom_goal - 0.35, 1.55, 5.5)
+		elif event.button_index == MOUSE_BUTTON_RIGHT and not _dead:
+			_aiming = event.pressed
+			if _aiming:
+				_has_pointer = true
+		elif event.button_index == MOUSE_BUTTON_LEFT and not _dead:
+			_has_pointer = true
+			if event.pressed:
+				if not _aiming and not _hovered_interact.is_empty():
+					do_interact(_hovered_interact)
+				else:
+					_held = true
+					try_fire()
+			else:
+				_held = false
+
+
+func _start_action(kind: String, duration: float) -> void:
+	if _dead and kind != "hit":
+		return
+	_action_name = kind
+	_action_t = 0.0
+	_action_dur = duration
+	_action_hit_done = false
+	_action_dir = Vector2.RIGHT.rotated(_player_angle)
+	if kind == "roll":
+		_immunity = maxf(_immunity, duration)
+		_player_squash = Vector2(1.24, 0.78)
+		_spawn_dust(player_pos, 6)
+	elif kind == "hit":
+		_player_flash = 0.85
+		_shake = maxf(_shake, 3.5)
+		_player_vel -= _action_dir * 48.0
+	elif kind == "wave":
+		crowd.alert(player_pos, 90.0, false)
+
+
+func do_interact(target: Dictionary) -> void:
+	if target.kind == "door":
+		world.door_open = not world.door_open
+	elif target.kind == "bottle":
+		var b: Dictionary = target.ref
+		if not b.collected:
+			b.collected = true
+			bag += 1
+			_spawn_dust(b.pos, 5)
+
+
+func try_fire() -> void:
+	if _dead:
+		return
+	var res := combat.fire(player_pos, _player_angle, _aiming)
+	if res.is_empty():
+		return
+	_player_lean += res.recoil_vec
+	_player_squash = Vector2(0.88, 1.12)
+	_shake = maxf(_shake, res.shake)
+	_shake_dir = res.shake_dir
+	if res.hitstop > 0.0:
+		_hitstop = maxf(_hitstop, res.hitstop)
+
+
+func _on_player_hit(dmg: int) -> void:
+	health = maxi(0, health - dmg)
+	_start_action("hit", 0.25)
+	if health <= 0:
+		_dead = true
+
+
+func _process(delta: float) -> void:
+	_elapsed += delta
+	if _hitstop > 0.0:
+		_hitstop -= delta
+		_render_frame()
+		return
+
+	if not _clock_paused:
+		_hour = fposmod(_hour + delta * 0.08, 24.0)
+		_update_lighting()
+
+	combat.tick(delta)
+	_tick_player(delta)
+	crowd.tick(delta, player_pos, _dead, _immunity > 0.0, _on_player_hit)
+	_tick_fx(delta)
+	_tick_interaction()
+	_tick_camera(delta)
+	_render_frame()
+
+	var xform := get_viewport().get_canvas_transform()
+	var top_p := player_pos + Vector2.UP.rotated(_cam_angle) * (24.0 * 0.85 + 6.0)
+	var prompt_txt: String = "按 N 恢复和平" if _dead else (str(_hovered_interact.label) if not _hovered_interact.is_empty() else "")
+	hud.update_hud(
+		combat.format_status(_blur_enabled),
+		bag, _inventory_open, health, prompt_txt, xform * top_p,
+		crowd.count_alive_zombies(), crowd.pending_spawn
+	)
+
+
+func _tick_player(delta: float) -> void:
+	_immunity = maxf(0.0, _immunity - delta)
+	_player_flash = maxf(0.0, _player_flash - delta * 4.5)
+	_player_squash = _player_squash.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
+	_player_lean = _player_lean.lerp(Vector2.ZERO, minf(1.0, delta * 11.0))
+	_door_angle = lerpf(_door_angle, -1.45 if world.door_open else 0.0, minf(1.0, delta * 8.0))
+
+	if _held and not _dead and combat.fire_delay <= 0.0:
+		try_fire()
+
+	if _dead:
+		_player_spacing = lerpf(_player_spacing, 0.16, minf(1.0, delta * 7.0))
+		_player_vel = _player_vel.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))
+		_player_row = 0
+		return
+	_player_spacing = lerpf(_player_spacing, 1.0, minf(1.0, delta * 10.0))
+
+	var raw := Vector2(Input.get_axis("walk_left", "walk_right"), Input.get_axis("walk_up", "walk_down"))
+	var mode := 3 if Input.is_physical_key_pressed(KEY_SHIFT) else (0 if Input.is_physical_key_pressed(KEY_ALT) else _speed_mode)
+	var world_move := raw.normalized().rotated(_cam_angle) if raw.length_squared() > 0.01 else Vector2.ZERO
+	var target_vel: Vector2 = world_move * float(WorldData.SPEEDS[mode])
+
+	if not _action_name.is_empty():
+		_action_t += delta
+		var p := _action_t / maxf(0.01, _action_dur)
+		if _action_name == "roll":
+			target_vel = _action_dir * 138.0 * (1.0 - p * 0.45)
+			_player_row = 12
+		elif _action_name == "punch" or _action_name == "kick":
+			target_vel *= 0.25
+			if p < 0.22:
+				_player_lean = -_action_dir * 2.2
+				_player_row = 0
+			elif p < 0.65:
+				_player_row = 10 if _action_name == "punch" else 11
+				_player_lean = _action_dir * 3.8
+				if not _action_hit_done:
+					_action_hit_done = true
+					_player_squash = Vector2(1.22, 0.84)
+					var mres := combat.melee(player_pos, _player_angle, _action_name == "kick")
+					if not mres.is_empty():
+						_hitstop = maxf(_hitstop, mres.hitstop)
+						_shake = maxf(_shake, mres.shake)
+						_shake_dir = mres.shake_dir
+			else:
+				_player_row = 0
+		elif _action_name == "wave":
+			_player_row = 13
+		elif _action_name == "hit":
+			_player_lean = -_action_dir * 3.2
+			_player_row = 0
+		if _action_t >= _action_dur:
+			_action_name = ""
+
+	_player_vel = _player_vel.lerp(target_vel, minf(1.0, delta * 14.0))
+	var step := _player_vel * delta
+	if not world.collides(player_pos + Vector2(step.x, 0.0), 4.5):
+		player_pos.x += step.x
+	if not world.collides(player_pos + Vector2(0.0, step.y), 4.5):
+		player_pos.y += step.y
+
+	if _has_pointer:
+		var off := get_global_mouse_position() - player_pos
+		if off.length_squared() > 16.0:
+			_player_angle = lerp_angle(_player_angle, off.angle(), minf(1.0, delta * 20.0))
+	elif _player_vel.length_squared() > 25.0:
+		_player_angle = lerp_angle(_player_angle, _player_vel.angle(), minf(1.0, delta * 16.0))
+
+	if _action_name.is_empty():
+		var spd := _player_vel.length()
+		if _aiming or combat.muzzle_flash_t > 0.0:
+			_player_row = 9
+		elif spd > 8.0:
+			_player_anim_t += delta * (6.5 + spd * 0.085)
+			_player_row = 1 + (int(floor(_player_anim_t)) % 8)
+			_player_lean = _player_lean.lerp(_player_vel.normalized() * clampf(spd / 55.0, 0.0, 2.2), minf(1.0, delta * 10.0))
+			if randf() < delta * 10.0:
+				_spawn_dust(player_pos, 1)
+		else:
+			_player_row = 0
+
+
+func _tick_fx(delta: float) -> void:
+	for i in range(_renderer.particles.size() - 1, -1, -1):
+		var pt := _renderer.particles[i]
+		pt.life -= delta
+		if pt.life <= 0.0:
+			_renderer.particles.remove_at(i)
+			continue
+		pt.pos += pt.vel * delta
+		pt.vel *= exp(-delta * 4.5)
+		pt.vz -= 120.0 * delta
+		pt.z = maxf(0.0, pt.z + pt.vz * delta)
+		if pt.z <= 0.0:
+			pt.vz = -pt.vz * 0.35
+			pt.vel *= 0.6
+		pt.col.a = clampf(pt.life / pt.max_life, 0.0, 1.0)
+
+	for i in range(_renderer.tracers.size() - 1, -1, -1):
+		var tr := _renderer.tracers[i]
+		tr.life -= delta
+		if tr.life <= 0.0:
+			_renderer.tracers.remove_at(i)
+		else:
+			tr.col.a = clampf(tr.life / tr.max_life, 0.0, 1.0)
+
+	for i in range(_renderer.slashes.size() - 1, -1, -1):
+		var sl := _renderer.slashes[i]
+		sl.life -= delta
+		if sl.life <= 0.0:
+			_renderer.slashes.remove_at(i)
+		else:
+			sl.col.a = clampf(sl.life / sl.max_life, 0.0, 1.0)
+
+	var strong := _gust or fmod(_elapsed, 75.0) > 69.0
+	var wind_x := 85.0 if strong else 14.0
+	for lf in _leaves:
+		lf.pos.x = wrapf(lf.pos.x + wind_x * delta, -440.0, 440.0)
+		lf.pos.y = wrapf(lf.pos.y + sin(_elapsed * 1.8 + lf.phase) * 9.0 * delta, -440.0, 440.0)
+		lf.z = 8.0 + (22.0 if strong else 9.0) * (0.5 + 0.5 * sin(_elapsed * 1.6 + lf.phase))
+
+
+func _spawn_dust(pos: Vector2, count: int) -> void:
+	for _i in count:
+		_renderer.particles.append({
+			"pos": pos + Vector2(randf_range(-3, 3), randf_range(-3, 3)),
+			"vel": Vector2(randf_range(-16, 16), randf_range(-16, 16)),
+			"z": 2.0, "vz": randf_range(8.0, 22.0), "life": 0.32, "max_life": 0.32,
+			"size": 2.0, "col": Color(0.68, 0.64, 0.56, 0.55),
+		})
+
+
+func _tick_interaction() -> void:
+	_hovered_interact = {}
+	if _dead or _aiming:
+		return
+	var mouse_world := get_global_mouse_position()
+	var best_d := 22.0
+	var door_d := mouse_world.distance_to(WorldData.DOOR_POS)
+	if door_d < best_d and player_pos.distance_to(WorldData.DOOR_POS) < 42.0:
+		best_d = door_d
+		_hovered_interact = {"kind": "door", "label": "左键关门" if world.door_open else "左键开门"}
+
+	for b in world.bottles:
+		if b.collected:
+			continue
+		var bd := mouse_world.distance_to(b.pos)
+		if bd < best_d and player_pos.distance_to(b.pos) < 38.0:
+			best_d = bd
+			_hovered_interact = {"kind": "bottle", "ref": b, "label": "左键拾取 矿泉水"}
+
+
+func _tick_camera(delta: float) -> void:
+	var cam_turn := 0.0
+	if Input.is_physical_key_pressed(KEY_Q):
+		cam_turn -= 1.0
+	if Input.is_physical_key_pressed(KEY_E):
+		cam_turn += 1.0
+	_cam_angle = wrapf(_cam_angle + cam_turn * 1.55 * delta, -PI, PI)
+
+	_cam_zoom = lerpf(_cam_zoom, _zoom_goal, minf(1.0, delta * 9.0))
+	_cam_pos = _cam_pos.lerp(player_pos, minf(1.0, delta * 8.0))
+	_shake = maxf(0.0, _shake - delta * 22.0)
+	var shake_off := (_shake_dir * _shake * 0.6) + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (_shake * 0.45)
+
+	_camera.position = _cam_pos + shake_off
+	_camera.rotation = _cam_angle
+	_camera.zoom = Vector2.ONE * _cam_zoom
+
+
+func _render_frame() -> void:
+	var vp := get_viewport_rect().size
+	_renderer.camera_rotation = _cam_angle
+	_renderer.view_center = _camera.position
+	_renderer.view_half_extents = (vp * 0.5) / maxf(0.5, _cam_zoom)
+
+	_draw_items.clear()
+	var facing_dir := Vector2.RIGHT.rotated(_player_angle)
+
+	for p in world.static_props:
+		_draw_items.append(p)
+
+	var door_off := WorldData.DOOR_POS - player_pos
+	var door_out := 1.0 if (door_off.length() < 55.0 and door_off.normalized().dot(facing_dir) > 0.0) else 0.0
+	_draw_items.append({
+		"tex": WorldData.TEX_DOOR, "slices": 16, "rows": 1, "row": 0,
+		"pos": WorldData.DOOR_POS, "rot": _door_angle, "scale": Vector2.ONE,
+		"spacing_mul": 1.0, "flash": 0.0, "outline": door_out,
+		"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+	})
+
+	for b in world.bottles:
+		if b.collected:
+			continue
+		var boff: Vector2 = b.pos - player_pos
+		var bout := 1.0 if (boff.length() < 52.0 and boff.normalized().dot(facing_dir) > 0.0) else 0.0
+		_draw_items.append({
+			"tex": WorldData.TEX_BOTTLE, "slices": 5, "rows": 1, "row": 0,
+			"pos": b.pos, "rot": 0.0, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": bout,
+			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		})
+
+	for car in crowd.cars:
+		_draw_items.append({
+			"tex": car.tex, "slices": 18, "rows": 1, "row": 0,
+			"pos": car.pos, "rot": car.rot, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+			"lean_vec": Vector2.ZERO, "shadow_slice": 4, "lod_step": 1, "_depth": 0.0,
+		})
+
+	var crowd_lod := 2 if crowd.residents.size() > 140 else 1
+	for actor in crowd.residents:
+		_draw_items.append({
+			"tex": actor.tex, "slices": 24, "rows": 14, "row": actor.row,
+			"pos": actor.pos, "rot": actor.angle, "scale": Vector2.ONE,
+			"spacing_mul": actor.spacing, "flash": actor.flash, "outline": 0.0,
+			"lean_vec": Vector2.ZERO, "shadow_slice": 1, "lod_step": crowd_lod, "_depth": 0.0,
+		})
+
+	_draw_items.append({
+		"tex": WorldData.TEX_OUTFITS[model_index], "slices": 24, "rows": 14, "row": _player_row,
+		"pos": player_pos, "rot": _player_angle, "scale": _player_squash,
+		"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
+		"lean_vec": _player_lean, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
+	})
+
+	_renderer.items = _draw_items
+	_renderer.queue_redraw()
+
+	# Additive night & combat lights
+	_light_items.clear()
+	if _night_mix > 0.05:
+		for lp in world.lamps:
+			_light_items.append({
+				"pos": lp, "z": 12.0, "radius": 78.0, "rot": 0.0, "scale": Vector2.ONE,
+				"color": Color(1.5, 1.08, 0.56, 0.58 * _night_mix),
+			})
+		_light_items.append({
+			"pos": Vector2(114, -106), "z": 10.0, "radius": 60.0, "rot": 0.0, "scale": Vector2.ONE,
+			"color": Color(1.45, 1.05, 0.52, 0.52 * _night_mix),
+		})
+		for car in crowd.cars:
+			_light_items.append({
+				"pos": car.pos + car.dir * 28.0, "z": 6.0, "radius": 34.0, "rot": car.rot,
+				"scale": Vector2(1.65, 0.72),
+				"color": Color(1.4, 1.28, 0.92, 0.48 * _night_mix),
+			})
+		if not _dead:
+			_light_items.append({
+				"pos": player_pos + facing_dir * 34.0, "z": 12.0, "radius": 36.0, "rot": _player_angle,
+				"scale": Vector2(1.75, 0.78),
+				"color": Color(1.35, 1.28, 1.05, 0.42 * _night_mix),
+			})
+	if combat.muzzle_flash_t > 0.0:
+		_light_items.append({
+			"pos": combat.muzzle_pos, "z": 16.0, "radius": 52.0, "rot": 0.0, "scale": Vector2.ONE,
+			"color": Color(1.8, 1.35, 0.62, 0.95 * (combat.muzzle_flash_t / 0.065)),
+		})
+	_light_layer.camera_rotation = _cam_angle
+	_light_layer.lights = _light_items
+	_light_layer.queue_redraw()

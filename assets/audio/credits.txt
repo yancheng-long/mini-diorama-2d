@@ -1,0 +1,4 @@
+Audio assets (CC0)
+- magnum.wav, edited from 22 Magnum.wav, https://opengameart.org/content/gunshots
+- sks.wav and shotty.wav, edited from Gunshot Sounds by Tabasco, https://opengameart.org/content/gunshot-sounds
+- reload.wav, rifle-reload.wav and shotgun-reload.wav, from https://opengameart.org/content/gun-reload-sounds

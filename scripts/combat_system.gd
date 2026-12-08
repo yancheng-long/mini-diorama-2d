@@ -1,0 +1,220 @@
+class_name CombatSystem
+extends Node
+
+# Handles 3 weapons (revolver/carbine/shotgun), reload, pooled audio,
+# raycasts, melee punch/kick, tracers, shell casings, hitstop & camera shake.
+
+const SFX_SHOTS := [
+	preload("res://assets/audio/magnum.wav"),
+	preload("res://assets/audio/sks.wav"),
+	preload("res://assets/audio/shotty.wav"),
+]
+const SFX_RELOADS := [
+	preload("res://assets/audio/reload.wav"),
+	preload("res://assets/audio/rifle-reload.wav"),
+	preload("res://assets/audio/shotgun-reload.wav"),
+]
+
+const WEAPON_NAMES := ["左轮", "卡宾", "霰弹"]
+const AMMO_LIMITS := [6, 18, 5]
+const FIRE_DELAYS := [0.34, 0.13, 0.56]
+const RELOAD_TIMES := [1.55, 1.35, 1.75]
+const DAMAGES := [3, 1, 2]
+const RECOILS := [3.4, 1.8, 5.2]
+const SHAKES := [3.2, 1.5, 5.4]
+const IMPULSES := [70.0, 42.0, 88.0]
+const VOLUMES := [-2.5, -4.5, -1.8]
+
+var selected: int = 0
+var ammo: Array[int] = [6, 18, 5]
+var fire_delay: float = 0.0
+var reload_t: float = 0.0
+var muzzle_flash_t: float = 0.0
+var muzzle_pos: Vector2 = Vector2.ZERO
+
+var _sfx_pool: Array[AudioStreamPlayer] = []
+var _sfx_idx: int = 0
+var _world: WorldData
+var _crowd: CrowdSystem
+var _renderer: StackRenderer2D
+
+
+func setup(world_data: WorldData, crowd: CrowdSystem, renderer: StackRenderer2D) -> void:
+	_world = world_data
+	_crowd = crowd
+	_renderer = renderer
+	for _i in 8:
+		var p := AudioStreamPlayer.new()
+		p.volume_db = -4.0
+		add_child(p)
+		_sfx_pool.append(p)
+
+
+func play_sfx(stream: AudioStream, vol_db: float = -4.0, jitter: float = 0.04) -> void:
+	var p := _sfx_pool[_sfx_idx]
+	_sfx_idx = (_sfx_idx + 1) % _sfx_pool.size()
+	p.stream = stream
+	p.volume_db = vol_db
+	p.pitch_scale = randf_range(1.0 - jitter, 1.0 + jitter)
+	p.play()
+
+
+func switch_weapon() -> void:
+	selected = (selected + 1) % 3
+	reload_t = 0.0
+
+
+func start_reload() -> void:
+	if reload_t <= 0.0 and ammo[selected] < AMMO_LIMITS[selected]:
+		reload_t = RELOAD_TIMES[selected]
+		play_sfx(SFX_RELOADS[selected], -5.0, 0.02)
+
+
+func tick(delta: float) -> void:
+	fire_delay = maxf(0.0, fire_delay - delta)
+	muzzle_flash_t = maxf(0.0, muzzle_flash_t - delta)
+	if reload_t > 0.0:
+		reload_t -= delta
+		if reload_t <= 0.0:
+			ammo[selected] = AMMO_LIMITS[selected]
+
+
+func fire(player_pos: Vector2, player_angle: float, aiming: bool) -> Dictionary:
+	if fire_delay > 0.0 or reload_t > 0.0:
+		return {}
+	if ammo[selected] <= 0:
+		start_reload()
+		return {}
+
+	ammo[selected] -= 1
+	fire_delay = FIRE_DELAYS[selected]
+	play_sfx(SFX_SHOTS[selected], VOLUMES[selected], 0.03)
+	_crowd.alert(player_pos, 260.0, true)
+
+	var aim_dir := Vector2.RIGHT.rotated(player_angle)
+	var origin := player_pos + aim_dir * 7.5
+	muzzle_pos = origin
+	muzzle_flash_t = 0.065
+
+	# Brass shell casing
+	var side := Vector2(-aim_dir.y, aim_dir.x)
+	_renderer.particles.append({
+		"pos": player_pos + aim_dir * 3.0,
+		"vel": side * randf_range(22.0, 42.0) + Vector2(randf_range(-8, 8), randf_range(-8, 8)),
+		"z": 16.0, "vz": randf_range(26.0, 42.0), "life": 0.65, "max_life": 0.65,
+		"size": 1.6, "col": Color("d8b256"),
+	})
+
+	var pellets := 5 if selected == 2 else 1
+	var spread := (0.025 if aiming else 0.075) if selected != 2 else (0.14 if aiming else 0.22)
+	var max_dist := 180.0 if selected == 2 else 280.0
+	var hit_any := false
+	var killed := false
+
+	for _p in pellets:
+		var dir := aim_dir.rotated(randf_range(-spread, spread))
+		var hit_dist := max_dist
+		var hit_actor: Dictionary = {}
+
+		for s in range(1, 25):
+			var d := max_dist * (float(s) / 24.0)
+			if _world.collides(origin + dir * d, 1.5):
+				hit_dist = d
+				break
+
+		for actor in _crowd.residents:
+			if actor.fallen:
+				continue
+			var to_a: Vector2 = actor.pos - origin
+			var along := to_a.dot(dir)
+			if along < 0.0 or along > hit_dist:
+				continue
+			if (to_a - dir * along).length() <= 6.5:
+				hit_dist = along
+				hit_actor = actor
+
+		var end_pt := origin + dir * hit_dist
+		_renderer.tracers.append({
+			"a": origin, "b": end_pt, "z": 16.5,
+			"col": Color(1.0, 0.90, 0.56, 0.92), "width": 1.3 if selected != 2 else 1.0,
+			"life": 0.055, "max_life": 0.055,
+		})
+
+		if not hit_actor.is_empty():
+			hit_any = true
+			if _damage_actor(hit_actor, DAMAGES[selected], dir * IMPULSES[selected]):
+				killed = true
+		elif hit_dist < max_dist:
+			for _k in 3:
+				_renderer.particles.append({
+					"pos": end_pt,
+					"vel": (-dir).rotated(randf_range(-0.9, 0.9)) * randf_range(20, 55),
+					"z": 12.0, "vz": randf_range(12, 32), "life": 0.28, "max_life": 0.28,
+					"size": 1.8, "col": Color("d4c6a8"),
+				})
+
+	var hitstop := 0.0
+	if killed:
+		hitstop = 0.028
+	if hit_any and selected != 1:
+		hitstop = maxf(hitstop, 0.032 if selected == 2 else 0.022)
+
+	return {
+		"recoil_vec": -aim_dir * RECOILS[selected],
+		"shake": SHAKES[selected],
+		"shake_dir": -aim_dir,
+		"hitstop": hitstop,
+	}
+
+
+func melee(player_pos: Vector2, player_angle: float, is_kick: bool) -> Dictionary:
+	var dir := Vector2.RIGHT.rotated(player_angle)
+	var reach := 24.0 if is_kick else 19.0
+	_renderer.slashes.append({
+		"pos": player_pos + dir * 4.0, "z": 12.0 if is_kick else 15.0,
+		"radius": reach * 0.72, "a0": player_angle - 0.85, "a1": player_angle + 0.85,
+		"col": Color(0.96, 0.90, 0.76, 0.85), "width": 2.4 if is_kick else 1.8,
+		"life": 0.11, "max_life": 0.11,
+	})
+	var hit := false
+	for actor in _crowd.residents:
+		if actor.fallen:
+			continue
+		var off: Vector2 = actor.pos - player_pos
+		if off.length() <= reach and off.normalized().dot(dir) > 0.25:
+			hit = true
+			_damage_actor(actor, 2 if is_kick else 1, dir * (115.0 if is_kick else 75.0))
+	if not hit:
+		return {}
+	return {
+		"hitstop": 0.044 if is_kick else 0.034,
+		"shake": 4.6 if is_kick else 3.0,
+		"shake_dir": dir,
+	}
+
+
+func _damage_actor(actor: Dictionary, dmg: int, impulse: Vector2) -> bool:
+	actor.hp -= dmg
+	actor.flash = 1.0
+	actor.vel += impulse
+	actor.alert_t = 12.0
+	var imp_dir := impulse.normalized()
+	for _i in 6:
+		_renderer.particles.append({
+			"pos": actor.pos,
+			"vel": imp_dir.rotated(randf_range(-0.7, 0.7)) * randf_range(24, 68),
+			"z": randf_range(8.0, 17.0), "vz": randf_range(10.0, 34.0),
+			"life": randf_range(0.35, 0.75), "max_life": 0.75,
+			"size": randf_range(1.6, 2.6), "col": Color(0.42, 0.08, 0.07, 0.92),
+		})
+	if actor.hp <= 0:
+		actor.fallen = true
+		return true
+	return false
+
+
+func format_status(blur_enabled: bool) -> String:
+	var ammo_txt := "装填中…" if reload_t > 0.0 else "%d / %d" % [ammo[selected], AMMO_LIMITS[selected]]
+	return "%s   %s     左键互动或攻击    右键瞄准    C 切换    R 装填    F 强风    G 移轴虚化(%s)" % [
+		WEAPON_NAMES[selected], ammo_txt, "开" if blur_enabled else "关"
+	]
