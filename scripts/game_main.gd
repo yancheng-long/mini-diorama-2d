@@ -4,7 +4,9 @@ extends Node2D
 # CrowdSystem, CombatSystem and HudController.
 
 const SHADER_TILT := preload("res://shaders/tilt_shift.gdshader")
+const SHADER_AIM_MASK := preload("res://shaders/aim_cone_mask.gdshader")
 const SHADER_GROUND := preload("res://shaders/ground_lighting.gdshader")
+const WEAPON_IDS := ["revolver", "pistol", "rifle", "shotgun", "smg"]
 const SFX_PICKUP := preload("res://assets/audio/pickup.wav")
 const SFX_DOOR := preload("res://assets/audio/door_open.wav")
 
@@ -23,6 +25,7 @@ var _renderer := StackRenderer2D.new()
 var _light_layer := LightLayer2D.new()
 var _camera := Camera2D.new()
 var _tilt_mat := ShaderMaterial.new()
+var _aim_mask_mat := ShaderMaterial.new()
 var _shop_roof_alpha := 1.0
 
 # Camera & view
@@ -82,6 +85,8 @@ var _action_hit_done := false
 
 # Input & interaction
 var _aiming := false
+var _aim_focus := 0.0          # Smooth 0.0 (120 deg hip) -> 1.0 (45 deg focused aim)
+var _aim_mask_alpha := 0.0     # Smooth fade for peripheral dark sector mask
 var _held := false
 var _has_pointer := false
 var _inventory_open := false
@@ -136,6 +141,13 @@ func _ready() -> void:
 	tilt_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	tilt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	post_layer.add_child(tilt_rect)
+
+	_aim_mask_mat.shader = SHADER_AIM_MASK
+	var aim_rect := ColorRect.new()
+	aim_rect.material = _aim_mask_mat
+	aim_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	aim_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	post_layer.add_child(aim_rect)
 
 	add_child(hud)
 	hud.action_key_pressed.connect(_trigger_key)
@@ -339,10 +351,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _equipped_id() == "flashlight":
 				if event.pressed:
 					_toggle_flashlight()
-			else:
+			elif _is_weapon_equipped():
 				_aiming = event.pressed
 				if _aiming:
 					_has_pointer = true
+			elif not event.pressed:
+				_aiming = false
 		elif event.button_index == MOUSE_BUTTON_LEFT and not _dead:
 			_has_pointer = true
 			if event.pressed:
@@ -380,6 +394,16 @@ func _start_action(kind: String, duration: float) -> void:
 
 func _equipped_id() -> String:
 	return str(hud.hotbar.get_selected_item().id)
+
+
+func _is_weapon_equipped() -> bool:
+	return _equipped_id() in WEAPON_IDS
+
+
+func _current_aim_half_rad() -> float:
+	# Smooth ease-out curve from 120 deg total (60 deg half) -> 45 deg total (22.5 deg half)!
+	var curve := 1.0 - pow(1.0 - clampf(_aim_focus, 0.0, 1.0), 2.4)
+	return lerpf(deg_to_rad(60.0), deg_to_rad(22.5), curve)
 
 
 func _on_hotbar_item_landed(_slot_idx: int, item_id: String) -> void:
@@ -751,9 +775,9 @@ func _spawn_grab_ripple(start_pos: Vector2, start_z: float) -> void:
 
 
 func try_fire() -> void:
-	if _dead or _equipped_id() != "revolver":
+	if _dead or not _is_weapon_equipped():
 		return
-	var res := combat.fire(player_pos, _player_angle, _aiming)
+	var res := combat.fire(player_pos, _player_angle, _aiming, _current_aim_half_rad())
 	if res.is_empty():
 		return
 	_player_lean += res.recoil_vec
@@ -854,8 +878,19 @@ func _process(delta: float) -> void:
 	_tick_camera(delta)
 	_render_frame()
 
+	# Update Directional Aim-Cone Dark Mask shader (120 deg -> 45 deg smooth convergence around player's facing!)
+	var vp_sz := get_viewport_rect().size
 	var xform := get_viewport().get_canvas_transform()
 	var up_dir := Vector2.UP.rotated(_cam_angle)
+	var mask_a := _aim_mask_alpha if not (hud.backpack.is_open or hud.radio_menu.is_open or hud.smartwatch.expanded or _dead) else 0.0
+	var p_screen := xform * (player_pos + up_dir * 12.0)
+	var aim_scr_dir := Vector2.RIGHT.rotated(_player_angle - _cam_angle)
+	_aim_mask_mat.set_shader_parameter("u_origin_uv", Vector2(p_screen.x / maxf(1.0, vp_sz.x), p_screen.y / maxf(1.0, vp_sz.y)))
+	_aim_mask_mat.set_shader_parameter("u_aim_dir", aim_scr_dir)
+	_aim_mask_mat.set_shader_parameter("u_half_angle", _current_aim_half_rad())
+	_aim_mask_mat.set_shader_parameter("u_mask_alpha", mask_a)
+	_aim_mask_mat.set_shader_parameter("u_aspect", vp_sz.x / maxf(1.0, vp_sz.y))
+
 	var top_p := player_pos + up_dir * (24.0 * 0.85 + 6.0)
 	var prompt_txt: String = "按 N 恢复和平" if _dead else ""
 	var eq := _equipped_id()
@@ -955,8 +990,20 @@ func _tick_player(delta: float) -> void:
 
 	var raw := Vector2(Input.get_axis("walk_left", "walk_right"), Input.get_axis("walk_up", "walk_down"))
 	var mode := 3 if Input.is_physical_key_pressed(KEY_SHIFT) else (0 if Input.is_physical_key_pressed(KEY_ALT) else _speed_mode)
+	# Smooth ease-out aiming focus (120 deg -> 45 deg) + curved movement deceleration while aiming any weapon!
+	var weapon_aim := _aiming and _is_weapon_equipped() and not _dead
+	if not _is_weapon_equipped():
+		_aiming = false
+	if weapon_aim:
+		_aim_focus = move_toward(_aim_focus, 1.0, delta * 1.65)
+		_aim_mask_alpha = lerpf(_aim_mask_alpha, 1.0, minf(1.0, delta * 9.5))
+	else:
+		_aim_focus = move_toward(_aim_focus, 0.0, delta * 2.4)
+		_aim_mask_alpha = lerpf(_aim_mask_alpha, 0.0, minf(1.0, delta * 11.0))
+	var aim_curve := 1.0 - pow(1.0 - clampf(_aim_focus, 0.0, 1.0), 2.4)
+	var aim_spd_mul := lerpf(1.0, 0.50, aim_curve)
 	var world_move := raw.normalized().rotated(_cam_angle) if raw.length_squared() > 0.01 else Vector2.ZERO
-	var target_vel: Vector2 = world_move * float(WorldData.SPEEDS[mode])
+	var target_vel: Vector2 = world_move * float(WorldData.SPEEDS[mode]) * aim_spd_mul
 
 	var action_upper_override := -1
 	var action_lower_override := -1

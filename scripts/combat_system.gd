@@ -115,7 +115,7 @@ func tick(delta: float, has_hotbar_ammo: Callable = Callable(), consume_hotbar_a
 					reloading_one = false
 
 
-func fire(player_pos: Vector2, player_angle: float, aiming: bool) -> Dictionary:
+func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad: float = -1.0) -> Dictionary:
 	if fire_delay > 0.0:
 		return {}
 	# NO automatic reload! Dry-fire when empty — player must manually press bullets in bag or press R with hotbar ammo!
@@ -183,7 +183,8 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool) -> Dictionary:
 	})
 
 	var pellets := 5 if selected == 2 else 1
-	var spread := (0.025 if aiming else 0.075) if selected != 2 else (0.14 if aiming else 0.22)
+	# Random spread strictly inside the live aiming cone (120 deg hip-fire -> smoothly narrowing to 45 deg when aiming!)
+	var spread := cone_half_rad if cone_half_rad >= 0.0 else (deg_to_rad(22.5) if aiming else deg_to_rad(60.0))
 	var max_dist := 180.0 if selected == 2 else 280.0
 	var hit_any := false
 	var killed := false
