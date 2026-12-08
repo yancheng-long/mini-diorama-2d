@@ -755,14 +755,14 @@ func _render_frame() -> void:
 			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 
-	var crowd_lod := 2 if crowd.residents.size() > 140 else 1
+	# Always render full continuous slices (lod_step = 1) so hordes NEVER develop horizontal gaps!
 	for actor in crowd.residents:
 		_draw_items.append({
 			"tex": actor.tex, "slices": 24, "rows": 15, "row": actor.row,
 			"pos": actor.pos, "rot": actor.angle, "scale": Vector2.ONE,
 			"spacing_mul": actor.spacing, "flash": actor.flash, "outline": 0.0,
 			"lean_vec": actor.lean, "z_offset": actor.climb_z,
-			"shadow_slice": 1, "lod_step": crowd_lod, "_depth": 0.0,
+			"shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 		})
 
 	_draw_items.append({
