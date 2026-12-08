@@ -341,26 +341,19 @@ func _cancel_drag() -> void:
 		var zones: Array = active_container.get("zones", [])
 		if zi >= 0 and zi < zones.size():
 			var z: Dictionary = zones[zi]
-			var returned := false
-			if _is_stackable_item(String(it.id)):
-				for existing in z.items:
-					if String(existing.id) == String(it.id):
-						existing.count = int(existing.get("count", 1)) + 1
-						returned = true
-						break
-			if not returned:
-				z.items.append({
-					"id": String(it.id),
-					"count": 1,
-					"pos": Vector2(_dragging.get("orig_pos", Vector2.ZERO)),
-					"vel": Vector2.ZERO,
-					"rot": float(it.get("rot", 0.0)),
-					"vrot": 0.0,
-					"lift": 0.0,
-					"sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0,
-					"z_order": int(active_container.get("next_z", 1)),
-				})
-				active_container.next_z = int(active_container.get("next_z", 1)) + 1
+			# Container items NEVER stack — always return as an individual loose physical object (identical to backpack!)
+			z.items.append({
+				"id": String(it.id),
+				"count": 1,
+				"pos": Vector2(_dragging.get("orig_pos", Vector2.ZERO)),
+				"vel": Vector2.ZERO,
+				"rot": float(it.get("rot", 0.0)),
+				"vrot": 0.0,
+				"lift": 0.0,
+				"sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0,
+				"z_order": int(active_container.get("next_z", 1)),
+			})
+			active_container.next_z = int(active_container.get("next_z", 1)) + 1
 	_dragging = {}
 
 
@@ -936,32 +929,19 @@ func _try_release() -> void:
 				var lim_y := maxf(10.0, zrect.size.y * 0.5 - 18.0)
 				local_p = local_p.clamp(Vector2(-lim_x, -lim_y), Vector2(lim_x, lim_y))
 				var from_player := (String(_dragging.source) != "container")
-				# Stack onto matching stackable item if dropped right on top of it!
-				var stacked := false
-				if _is_stackable_item(String(it.id)):
-					for other in z.items:
-						if String(other.id) == String(it.id) and Vector2(other.pos).distance_to(local_p) <= 24.0:
-							other.count = int(other.get("count", 1)) + 1
-							other.sx = 1.28
-							other.sy = 0.76
-							other.vsx = -2.0
-							other.vsy = 2.0
-							stacked = true
-							_spawn_bag_sparks(_mouse_pos, 6, Color("9ad4f0"), 110.0)
-							break
-				if not stacked:
-					z.items.append({
-						"id": String(it.id),
-						"count": 1,
-						"pos": local_p,
-						"vel": release_vel * 0.45,
-						"rot": randf_range(-0.28, 0.28),
-						"vrot": randf_range(-3.0, 3.0),
-						"lift": 0.0,
-						"sx": 1.24, "sy": 0.78, "vsx": 0.0, "vsy": 0.0,
-						"z_order": int(active_container.get("next_z", 1)),
-					})
-					active_container.next_z = int(active_container.get("next_z", 1)) + 1
+				# Container items NEVER stack — each item rests as its own loose physical object (identical to backpack!)
+				z.items.append({
+					"id": String(it.id),
+					"count": 1,
+					"pos": local_p,
+					"vel": release_vel * 0.45,
+					"rot": randf_range(-0.28, 0.28),
+					"vrot": randf_range(-3.0, 3.0),
+					"lift": 0.0,
+					"sx": 1.24, "sy": 0.78, "vsx": 0.0, "vsy": 0.0,
+					"z_order": int(active_container.get("next_z", 1)),
+				})
+				active_container.next_z = int(active_container.get("next_z", 1)) + 1
 				_dragging = {}
 				if from_player:
 					container_item_stored.emit(String(it.id), 1)

@@ -69,19 +69,21 @@ static func create_instance(
 				var entry := _roll_loot_entry(spec.loot_table)
 				if not entry.is_empty():
 					var cnt := randi_range(int(entry.min_count), int(entry.max_count))
-					var offset := Vector2(randf_range(-20.0, 20.0), randf_range(-16.0, 18.0))
-					z_items.append({
-						"id": String(entry.id),
-						"count": cnt,
-						"pos": offset,
-						"vel": Vector2.ZERO,
-						"rot": randf_range(-0.22, 0.22),
-						"vrot": 0.0,
-						"lift": 0.0,
-						"z_order": next_z,
-					})
-					next_z += 1
-					total_items += 1
+					# Spawn every item as an individual loose physical object (NO stacking, matching BackpackUI!)
+					for _u in cnt:
+						var offset := Vector2(randf_range(-24.0, 24.0), randf_range(-18.0, 20.0))
+						z_items.append({
+							"id": String(entry.id),
+							"count": 1,
+							"pos": offset,
+							"vel": Vector2.ZERO,
+							"rot": randf_range(-0.28, 0.28),
+							"vrot": 0.0,
+							"lift": 0.0,
+							"z_order": next_z,
+						})
+						next_z += 1
+						total_items += 1
 		zones.append({
 			"index": zi,
 			"label": String(zd.label),
@@ -102,18 +104,19 @@ static func create_instance(
 		if entry.is_empty():
 			break
 		var cnt := randi_range(int(entry.min_count), int(entry.max_count))
-		zones[pick_zi].items.append({
-			"id": String(entry.id),
-			"count": cnt,
-			"pos": Vector2(randf_range(-18.0, 18.0), randf_range(-14.0, 16.0)),
-			"vel": Vector2.ZERO,
-			"rot": randf_range(-0.22, 0.22),
-			"vrot": 0.0,
-			"lift": 0.0,
-			"z_order": next_z,
-		})
-		next_z += 1
-		total_items += 1
+		for _u in cnt:
+			zones[pick_zi].items.append({
+				"id": String(entry.id),
+				"count": 1,
+				"pos": Vector2(randf_range(-22.0, 22.0), randf_range(-16.0, 18.0)),
+				"vel": Vector2.ZERO,
+				"rot": randf_range(-0.28, 0.28),
+				"vrot": 0.0,
+				"lift": 0.0,
+				"z_order": next_z,
+			})
+			next_z += 1
+			total_items += 1
 
 	return {
 		"id": id,
