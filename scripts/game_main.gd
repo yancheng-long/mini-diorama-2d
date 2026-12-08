@@ -791,10 +791,13 @@ func _process(delta: float) -> void:
 	hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
 	hud.hotbar.set_bag_count(hud.backpack.pouch_items.size(), BackpackUI.MAX_CAPACITY)
 	hud.smartwatch.set_metrics(float(health), stress, infection, _hour, _clock_paused)
+	var h_info := hud.backpack.get_hand_cursor_info()
 	hud.hand_cursor.set_hand_state(
 		hud.backpack.is_open and not hud.smartwatch.expanded and not hud.radio_menu.is_open,
-		hud.backpack.get_hand_cursor_pose(),
-		get_viewport().get_mouse_position()
+		int(h_info.pose),
+		get_viewport().get_mouse_position(),
+		Vector2(h_info.snap_pos),
+		bool(h_info.has_snap)
 	)
 
 	# Diegetic UI time scaling:

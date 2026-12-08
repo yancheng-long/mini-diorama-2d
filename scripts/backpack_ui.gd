@@ -104,6 +104,10 @@ var _char_hand_cur: Vector2 = Vector2(0.0, 0.0)
 var _char_bounce: float = 0.0
 var _char_vbounce: float = 0.0
 var _char_toss_t: float = 0.0
+var _char_toss_kick: float = 0.0
+var _char_rummage_e: float = 0.0
+var _char_r_hand_pos: Vector2 = Vector2.ZERO
+var _toss_fx: Array[Dictionary] = []               # Low-poly tossed items arcing out of the character's hand!
 var _bag_tilt: Vector2 = Vector2.ZERO              # Smooth mouse-follow 2.5D parallax tilt!
 var _anim_clock: float = 0.0
 
@@ -386,8 +390,20 @@ func _process(delta: float) -> void:
 	_char_vbounce += cb_f * dt
 	_char_bounce += _char_vbounce * dt
 	_char_hand_cur = _char_hand_cur.lerp(_char_hand_norm, minf(1.0, dt * 18.0))
-	var dragging_out := (not _dragging.is_empty()) and (not _bag_rect.grow(16.0).has_point(_mouse_pos))
+	var hand_spd := (_char_hand_norm - _char_hand_cur).length()
+	_char_rummage_e = lerpf(_char_rummage_e, clampf(hand_spd * 3.8 + (0.65 if not _dragging.is_empty() else 0.0), 0.15, 1.4), minf(1.0, dt * 10.0))
+	var dragging_out := (not _dragging.is_empty()) and (not _bag_rect.grow(16.0).has_point(_mouse_pos)) and (_find_belt_slot_at(_mouse_pos) < 0) and (active_container.is_empty() or not _container_rect.grow(10.0).has_point(_mouse_pos))
 	_char_toss_t = lerpf(_char_toss_t, 1.0 if dragging_out else 0.0, minf(1.0, dt * 12.0))
+	_char_toss_kick = maxf(0.0, _char_toss_kick - dt * 3.8)
+	for i in range(_toss_fx.size() - 1, -1, -1):
+		var tf: Dictionary = _toss_fx[i]
+		tf.life = float(tf.life) - dt
+		if float(tf.life) <= 0.0:
+			_toss_fx.remove_at(i)
+		else:
+			tf.pos = Vector2(tf.pos) + Vector2(tf.vel) * dt
+			tf.vel = Vector2(tf.vel) + Vector2(0.0, 520.0) * dt
+			tf.rot = float(tf.rot) + float(tf.vrot) * dt
 
 	# Smooth mouse-follow 3D tilt for the 18-layer sprite-stacked open backpack!
 	var bag_c := _bag_rect.get_center()
@@ -986,6 +1002,18 @@ func _try_release() -> void:
 		return
 	var drop_id := String(it.id)
 	var drop_name := String(it.name)
+	# Spawn low-poly tossed item visibly flying out of the character's outstretched hand!
+	var wtex := _world_tex_for(drop_id)
+	var wslices := _world_slices_for(drop_id)
+	if wtex != null and _char_r_hand_pos != Vector2.ZERO:
+		_toss_fx.append({
+			"tex": wtex, "slices": wslices,
+			"pos": _char_r_hand_pos,
+			"vel": Vector2(-155.0, -175.0),
+			"rot": 0.0, "vrot": -9.5,
+			"life": 0.52, "max_life": 0.52,
+		})
+	_char_toss_kick = 1.0
 	_dragging = {}
 	_char_vbounce += 6.0
 	item_dropped_to_world.emit(drop_id, drop_name, 1)
@@ -1108,64 +1136,138 @@ func _draw() -> void:
 			draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.92, 0.90))
 
 
-func get_hand_cursor_pose() -> int:
+func get_hand_cursor_info() -> Dictionary:
 	# 2 = Tight clenched grip (dragging item or pressing LMB to tear/load/grab)
 	if not _dragging.is_empty() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-		return 2
-	# 1 = Soft ready-grip when hovering any item in backpack, revealed container compartment, hotbar, or loading showcase!
-	if _find_pouch_item_at(_mouse_pos) >= 0:
-		return 1
+		return {"pose": 2, "snap_pos": Vector2.ZERO, "has_snap": false}
+	# 1 = Soft ready-grip + subtle magnetic fingertip snap onto hovered item!
+	var pidx := _find_pouch_item_at(_mouse_pos)
+	if pidx >= 0 and pidx < pouch_items.size():
+		var bag_c := _bag_rect.get_center()
+		var slice_step := Vector2(_bag_tilt.x * 1.15, -2.3 + _bag_tilt.y * 0.85)
+		var pouch_c := _pouch_rect.get_center() + slice_step * 4.0
+		var bag_rot := _bag_tilt.x * 0.065
+		var ipos := pouch_c + Vector2(pouch_items[pidx].pos).rotated(bag_rot)
+		return {"pose": 1, "snap_pos": ipos, "has_snap": true}
 	if not active_container.is_empty():
 		var hit_c := _find_container_item_at(_mouse_pos)
 		if not hit_c.is_empty():
-			return 1
+			var zi := int(hit_c.zone_idx)
+			var cit: Dictionary = hit_c.item
+			if zi >= 0 and zi < _container_zone_rects.size():
+				var cont_rot := _container_tilt.x * 0.055
+				var zc := _container_zone_rects[zi].get_center()
+				return {"pose": 1, "snap_pos": zc + Vector2(cit.pos).rotated(cont_rot), "has_snap": true}
 	var bslot := _find_belt_slot_at(_mouse_pos)
 	if bslot >= 0 and _hotbar != null and String(_hotbar.slots[bslot].id) != "":
-		return 1
+		return {"pose": 1, "snap_pos": _hotbar.get_slot_rect(bslot).get_center(), "has_snap": true}
 	if _rev_inspect_t > 0.3 and _rev_showcase_rect.has_point(_mouse_pos):
-		return 1
+		return {"pose": 1, "snap_pos": _rev_showcase_rect.get_center(), "has_snap": true}
 	if _fl_inspect_t > 0.3 and _fl_showcase_rect.has_point(_mouse_pos):
-		return 1
-	# 0 = Open relaxed right hand
-	return 0
+		return {"pose": 1, "snap_pos": _fl_showcase_rect.get_center(), "has_snap": true}
+	return {"pose": 0, "snap_pos": Vector2.ZERO, "has_snap": false}
 
 
 func _draw_left_portrait_panel(alpha: float) -> void:
-	# Authentic 24-Layer 2.5D Sprite-Stacked Character (matching in-world 24x24 stacked aesthetic!)
-	# + Matching-Scale 18-Layer Sprite-Stacked Open Backpack right in front of the reaching hands!
+	# Authentic 24-Layer 2.5D Sprite-Stacked Character bending over (弯腰) a LOW-POLY 6x6x6 backpack,
+	# with lively mouse-following rummaging hands & low-poly toss-out animation when discarding!
 	var r := _left_rect
 	var cx := r.get_center().x
-	var base_y := r.end.y - 54.0 + _char_bounce * 3.0 + sin(_anim_clock * 3.0) * 1.8
+	var breath := sin(_anim_clock * 3.2) * 1.8
+	var base_y := r.end.y - 46.0 + _char_bounce * 3.0 + breath
 
 	var char_tex: Texture2D = WorldData.TEX_OUTFITS[player_outfit_idx % WorldData.TEX_OUTFITS.size()]
-	var bag_tex: Texture2D = WorldData.TEX_UI_OPEN_BACKPACK
-	var char_sc := Vector2(10.8, 10.8)
-	var char_step := Vector2(_char_hand_cur.x * 0.62, -7.6)
-	var lower_rot := PI * 0.48
-	var upper_rot := PI * 0.48 + _char_hand_cur.x * 0.24 - _char_toss_t * 0.28
-	var char_feet := Vector2(cx + _char_hand_cur.x * 4.0, base_y - 6.0)
+	var low_bag_tex: Texture2D = WorldData.TEX_WEAR_BACKPACK
+	var pal: Dictionary = OUTFIT_COLORS[player_outfit_idx % OUTFIT_COLORS.size()]
+	var shirt: Color = pal.shirt
+	var dark: Color = pal.dark
+	var skin := Color(0.86, 0.66, 0.50, alpha)
+	shirt.a = alpha
+	dark.a = alpha
 
-	# Matching-scale 18-layer 2.5D sprite-stacked open backpack sitting cleanly in front of the character's reaching hands!
-	var mini_bag_c := char_feet + Vector2(2.0, 32.0)
-	var mini_bag_sc := Vector2(1.62, 1.62)
-	var mini_bag_rot := _char_hand_cur.x * 0.05
-	var mini_bag_step := Vector2(_char_hand_cur.x * 0.35, -1.35)
+	var char_sc := Vector2(10.6, 10.6)
+	var lower_step := Vector2(0.0, -7.2)
+	var lower_rot := PI * 0.5
+	var char_feet := Vector2(cx + _char_hand_cur.x * 3.0, base_y)
 
-	# 1. Soft ground shadow beneath sprite-stacked character & matching stacked backpack
-	draw_circle(char_feet + Vector2(0.0, 12.0), 58.0, Color(0.02, 0.03, 0.04, 0.38 * alpha))
+	# Low-poly matching backpack (6x6 x 6 slices at exact matching voxel scale!) right in front of the character!
+	var low_bag_c := char_feet + Vector2(0.0, 26.0)
+	var low_bag_sc := Vector2(10.6, 10.6)
+	var low_bag_step := Vector2(_char_hand_cur.x * 0.45, -5.4)
+	var bag_mouth := low_bag_c + low_bag_step * 5.0
 
-	# 2. Lower body (slices 0..11, standing idle row 0)
-	_draw_stack_slice_range(char_tex, 24, 15, 0, 0, 11, char_feet, char_sc, lower_rot, char_step, Color(1.0, 1.0, 1.0, alpha))
+	# 1. Soft ground shadow beneath character & low-poly backpack
+	draw_circle(char_feet + Vector2(0.0, 14.0), 56.0, Color(0.02, 0.03, 0.04, 0.38 * alpha))
 
-	# 3. Back interior floor & rear wall of matching-scale stacked backpack (slices 0..5)
-	_draw_stack_slice_range(bag_tex, 18, 1, 0, 0, 5, mini_bag_c, mini_bag_sc, mini_bag_rot, mini_bag_step, Color(1.0, 1.0, 1.0, alpha))
+	# 2. Lower body (slices 0..11, sturdy stance)
+	_draw_stack_slice_range(char_tex, 24, 15, 0, 0, 11, char_feet, char_sc, lower_rot, lower_step, Color(1.0, 1.0, 1.0, alpha))
 
-	# 4. Upper body (slices 12..23, rummaging reach row 14 — sprite-stacked arms reaching into the stacked pack!)
-	var upper_base := char_feet + Vector2(_char_hand_cur.x * 3.0, 2.0)
-	_draw_stack_slice_range(char_tex, 24, 15, 14, 12, 23, upper_base, char_sc, upper_rot, char_step, Color(1.0, 1.0, 1.0, alpha))
+	# 3. Back half of low-poly backpack (slices 0..2) behind character's rummaging hands
+	_draw_stack_slice_range(low_bag_tex, 6, 1, 0, 0, 2, low_bag_c, low_bag_sc, PI * 0.5, low_bag_step, Color(1.0, 1.0, 1.0, alpha))
 
-	# 5. Front lip & zipped rim of matching-scale stacked backpack (slices 6..17) drawn OVER lower forearms!
-	_draw_stack_slice_range(bag_tex, 18, 1, 0, 6, 17, mini_bag_c, mini_bag_sc, mini_bag_rot, mini_bag_step, Color(1.0, 1.0, 1.0, alpha))
+	# 4. Bending-over Upper Body (slices 12..23 progressively leaning forward/downward toward the low-poly bag!)
+	var toss_amt := clampf(_char_toss_t + _char_toss_kick * 0.7, 0.0, 1.2)
+	var bend_amt := clampf(1.0 - toss_amt * 0.55, 0.35, 1.0)
+	var sw := float(char_tex.get_width()) / 24.0
+	var sh := float(char_tex.get_height()) / 15.0
+	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
+	var upper_rot := PI * 0.5 + _char_hand_cur.x * 0.24 - toss_amt * 0.32
+	var waist_pos := char_feet + lower_step * 11.0
+	for s_i in range(12, 24):
+		var u_idx := float(s_i - 11)
+		# Progressive forward/downward crouch lean (弯腰) + subtle mouse-follow sway!
+		var bend_off := Vector2(_char_hand_cur.x * u_idx * 1.15 - toss_amt * u_idx * 1.8, -u_idx * (5.2 - 1.35 * bend_amt) + u_idx * 1.15 * bend_amt)
+		var lp := waist_pos + bend_off
+		var src := Rect2(float(s_i) * sw, 0.0, sw, sh)  # Use row 0 clean torso/head; we animate lively voxel arms below!
+		draw_set_transform(lp, upper_rot, char_sc)
+		draw_texture_rect_region(char_tex, dst, src, Color(1.0, 1.0, 1.0, alpha))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 5. Lively Mouse-Following Voxel Rummaging Arms (or Outward Toss-Out Arm holding LOW-POLY item!)
+	var sh_base := waist_pos + Vector2(_char_hand_cur.x * 6.0 - toss_amt * 8.0, -24.0 + 6.0 * bend_amt)
+	var l_sh := sh_base + Vector2(-24.0, 2.0)
+	var r_sh := sh_base + Vector2(24.0, 2.0)
+
+	var dig_l := sin(_anim_clock * 11.5) * 7.5 * _char_rummage_e
+	var dig_r := cos(_anim_clock * 11.5) * 8.5 * _char_rummage_e
+	var l_hand := bag_mouth + Vector2(-12.0 + _char_hand_cur.x * 10.0, 4.0 + dig_l)
+	var r_bag_hand := bag_mouth + Vector2(10.0 + _char_hand_cur.x * 16.0, 4.0 + _char_hand_cur.y * 6.0 + dig_r)
+	var r_toss_hand := sh_base + Vector2(-58.0 - _char_toss_kick * 16.0, -14.0 - _char_toss_kick * 12.0)
+	var r_hand := r_bag_hand.lerp(r_toss_hand, clampf(toss_amt, 0.0, 1.0))
+	_char_r_hand_pos = r_hand
+
+	var l_elbow := l_sh.lerp(l_hand, 0.5) + Vector2(-10.0, 4.0)
+	var r_elbow := r_sh.lerp(r_hand, 0.5) + Vector2(10.0 * (1.0 - toss_amt), 6.0)
+
+	# Chunky pixel-block sleeves + voxel hands (matching the 10.6x voxel grid!)
+	draw_line(l_sh, l_elbow, dark, 18.0)
+	draw_line(l_elbow, l_hand, dark, 15.0)
+	draw_line(l_sh, l_elbow, shirt, 13.0)
+	draw_line(l_elbow, l_hand, shirt, 11.0)
+	draw_rect(Rect2(l_hand - Vector2(6.0, 6.0), Vector2(12.0, 12.0)), skin)
+
+	draw_line(r_sh, r_elbow, dark, 18.0)
+	draw_line(r_elbow, r_hand, dark, 15.0)
+	draw_line(r_sh, r_elbow, shirt, 13.0)
+	draw_line(r_elbow, r_hand, shirt, 11.0)
+	draw_rect(Rect2(r_hand - Vector2(6.0, 6.0), Vector2(12.0, 12.0)), skin)
+
+	# When dragging an item outside the bag, show the character's outstretched hand holding the matching LOW-POLY item!
+	if _char_toss_t > 0.12 and not _dragging.is_empty():
+		var did := String(_dragging.item.id)
+		var wtex := _world_tex_for(did)
+		var wslices := _world_slices_for(did)
+		if wtex != null:
+			_draw_stack_slice_range(wtex, wslices, 1, 0, 0, wslices - 1, r_hand + Vector2(-4.0, -4.0), Vector2(5.4, 5.4), -0.35, Vector2(0.0, -2.6), Color(1.0, 1.0, 1.0, alpha * clampf(_char_toss_t * 1.4, 0.0, 1.0)))
+
+	# 6. Front half of low-poly backpack (slices 3..5) drawn OVER hands inside the bag mouth!
+	_draw_stack_slice_range(low_bag_tex, 6, 1, 0, 3, 5, low_bag_c, low_bag_sc, PI * 0.5, low_bag_step, Color(1.0, 1.0, 1.0, alpha))
+
+	# 7. Active low-poly thrown item arcs flying out of the character's hand onto the ground!
+	for tf in _toss_fx:
+		var fa := clampf(float(tf.life) / maxf(0.01, float(tf.max_life)), 0.0, 1.0) * alpha
+		var tslices: int = int(tf.slices)
+		_draw_stack_slice_range(tf.tex, tslices, 1, 0, 0, tslices - 1, Vector2(tf.pos), Vector2(5.2, 5.2), float(tf.rot), Vector2(0.0, -2.4), Color(1.0, 1.0, 1.0, fa))
 
 
 func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
