@@ -1108,84 +1108,64 @@ func _draw() -> void:
 			draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.92, 0.90))
 
 
+func get_hand_cursor_pose() -> int:
+	# 2 = Tight clenched grip (dragging item or pressing LMB to tear/load/grab)
+	if not _dragging.is_empty() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return 2
+	# 1 = Soft ready-grip when hovering any item in backpack, revealed container compartment, hotbar, or loading showcase!
+	if _find_pouch_item_at(_mouse_pos) >= 0:
+		return 1
+	if not active_container.is_empty():
+		var hit_c := _find_container_item_at(_mouse_pos)
+		if not hit_c.is_empty():
+			return 1
+	var bslot := _find_belt_slot_at(_mouse_pos)
+	if bslot >= 0 and _hotbar != null and String(_hotbar.slots[bslot].id) != "":
+		return 1
+	if _rev_inspect_t > 0.3 and _rev_showcase_rect.has_point(_mouse_pos):
+		return 1
+	if _fl_inspect_t > 0.3 and _fl_showcase_rect.has_point(_mouse_pos):
+		return 1
+	# 0 = Open relaxed right hand
+	return 0
+
+
 func _draw_left_portrait_panel(alpha: float) -> void:
-	# ZERO background box & ZERO plain green HP bars! (Physiological metrics live on the physical Smartwatch right beside!)
+	# Authentic 24-Layer 2.5D Sprite-Stacked Character (matching in-world 24x24 stacked aesthetic!)
+	# + Matching-Scale 18-Layer Sprite-Stacked Open Backpack right in front of the reaching hands!
 	var r := _left_rect
 	var cx := r.get_center().x
+	var base_y := r.end.y - 54.0 + _char_bounce * 3.0 + sin(_anim_clock * 3.0) * 1.8
 
-	# LARGE 3x HD FRONT-FACING FULL-BODY CROUCHING CHARACTER with ARMS CLEARLY REACHING INTO THE OPEN BACKPACK!
-	var char_tex: Texture2D = WorldData.TEX_UI_CHARS_HD[player_outfit_idx % WorldData.TEX_UI_CHARS_HD.size()]
-	var front_bag_tex: Texture2D = WorldData.TEX_UI_FRONT_BACKPACK
-	var pal: Dictionary = OUTFIT_COLORS[player_outfit_idx % OUTFIT_COLORS.size()]
-	var shirt: Color = pal.shirt
-	var dark: Color = pal.dark
-	shirt.a = alpha
-	dark.a = alpha
+	var char_tex: Texture2D = WorldData.TEX_OUTFITS[player_outfit_idx % WorldData.TEX_OUTFITS.size()]
+	var bag_tex: Texture2D = WorldData.TEX_UI_OPEN_BACKPACK
+	var char_sc := Vector2(10.8, 10.8)
+	var char_step := Vector2(_char_hand_cur.x * 0.62, -7.6)
+	var lower_rot := PI * 0.48
+	var upper_rot := PI * 0.48 + _char_hand_cur.x * 0.24 - _char_toss_t * 0.28
+	var char_feet := Vector2(cx + _char_hand_cur.x * 4.0, base_y - 6.0)
 
-	var breath := sin(_anim_clock * 3.0) * 2.0
-	var bounce_y := _char_bounce * 3.5
-	var char_sc := 3.75  # 48x80 * 3.75 = 180 x 300 px! Commanding, crisp 3x HD showcase!
-	var cw := float(char_tex.get_width()) * char_sc
-	var ch := float(char_tex.get_height()) * char_sc
-	var char_pos := Vector2(cx - cw * 0.5 + _char_hand_cur.x * 5.0, r.position.y + 32.0 + breath + bounce_y)
+	# Matching-scale 18-layer 2.5D sprite-stacked open backpack sitting cleanly in front of the character's reaching hands!
+	var mini_bag_c := char_feet + Vector2(2.0, 32.0)
+	var mini_bag_sc := Vector2(1.62, 1.62)
+	var mini_bag_rot := _char_hand_cur.x * 0.05
+	var mini_bag_step := Vector2(_char_hand_cur.x * 0.35, -1.35)
 
-	# Subtle ground contact shadow beneath boots & front backpack
-	draw_circle(Vector2(cx, char_pos.y + ch - 4.0), 64.0, Color(0.02, 0.03, 0.04, 0.36 * alpha))
+	# 1. Soft ground shadow beneath sprite-stacked character & matching stacked backpack
+	draw_circle(char_feet + Vector2(0.0, 12.0), 58.0, Color(0.02, 0.03, 0.04, 0.38 * alpha))
 
-	# Pass A: 3x HD Front-Facing Full-Body Character
-	draw_texture_rect(char_tex, Rect2(char_pos, Vector2(cw, ch)), false, Color(1.0, 1.0, 1.0, alpha))
+	# 2. Lower body (slices 0..11, standing idle row 0)
+	_draw_stack_slice_range(char_tex, 24, 15, 0, 0, 11, char_feet, char_sc, lower_rot, char_step, Color(1.0, 1.0, 1.0, alpha))
 
-	# Front-view open backpack sitting right in front of the crouching knees/waist
-	var fb_sc := 3.35  # 44x38 * 3.35 = 147 x 127 px
-	var fbw := float(front_bag_tex.get_width()) * fb_sc
-	var fbh := float(front_bag_tex.get_height()) * fb_sc
-	var fb_pos := Vector2(cx - fbw * 0.5, char_pos.y + ch - fbh + 6.0)
-	var bag_mouth := Vector2(cx, fb_pos.y + 28.0)
+	# 3. Back interior floor & rear wall of matching-scale stacked backpack (slices 0..5)
+	_draw_stack_slice_range(bag_tex, 18, 1, 0, 0, 5, mini_bag_c, mini_bag_sc, mini_bag_rot, mini_bag_step, Color(1.0, 1.0, 1.0, alpha))
 
-	# Pass B: BACK rim & full dark interior cavity of the front backpack (top 10.5 px: y=0..10.5)
-	var split_y := 10.5
-	var top_h := split_y * fb_sc
-	draw_texture_rect_region(
-		front_bag_tex,
-		Rect2(fb_pos, Vector2(fbw, top_h)),
-		Rect2(0.0, 0.0, float(front_bag_tex.get_width()), split_y),
-		Color(1.0, 1.0, 1.0, alpha)
-	)
+	# 4. Upper body (slices 12..23, rummaging reach row 14 — sprite-stacked arms reaching into the stacked pack!)
+	var upper_base := char_feet + Vector2(_char_hand_cur.x * 3.0, 2.0)
+	_draw_stack_slice_range(char_tex, 24, 15, 14, 12, 23, upper_base, char_sc, upper_rot, char_step, Color(1.0, 1.0, 1.0, alpha))
 
-	# Pass C: Articulated pixel-art arms plunging visibly INTO the black opening and deep behind the front zipper lip!
-	var l_sh := char_pos + Vector2(cw * 0.28, ch * 0.34)
-	var r_sh := char_pos + Vector2(cw * 0.72, ch * 0.34)
-	var r_target := bag_mouth + Vector2(10.0 + _char_hand_cur.x * 22.0 + _char_toss_t * 58.0, 34.0 + _char_hand_cur.y * 8.0 - _char_toss_t * 56.0)
-	var r_elbow := Vector2(r_sh.x + 14.0 + _char_hand_cur.x * 6.0, lerpf(r_sh.y, bag_mouth.y, 0.52))
-	var l_target := bag_mouth + Vector2(-12.0 + _char_hand_cur.x * 12.0, 34.0 - absf(_char_bounce) * 3.0)
-	var l_elbow := Vector2(l_sh.x - 14.0, lerpf(l_sh.y, bag_mouth.y, 0.52))
-
-	# Smoothly joined upper arms + forearms plunging deep into the dark mouth
-	draw_line(l_sh, l_elbow, dark, 21.0)
-	draw_line(l_elbow, l_target, dark, 18.0)
-	draw_circle(l_sh, 10.5, dark)
-	draw_circle(l_elbow, 9.5, dark)
-	draw_line(l_sh, l_elbow, shirt, 15.0)
-	draw_line(l_elbow, l_target, shirt, 13.0)
-	draw_circle(l_sh, 7.5, shirt)
-	draw_circle(l_elbow, 7.0, shirt)
-
-	draw_line(r_sh, r_elbow, dark, 21.0)
-	draw_line(r_elbow, r_target, dark, 18.0)
-	draw_circle(r_sh, 10.5, dark)
-	draw_circle(r_elbow, 9.5, dark)
-	draw_line(r_sh, r_elbow, shirt, 15.0)
-	draw_line(r_elbow, r_target, shirt, 13.0)
-	draw_circle(r_sh, 7.5, shirt)
-	draw_circle(r_elbow, 7.0, shirt)
-
-	# Pass D: FRONT lip & full front body of the backpack (y=8..38) drawn OVER the deep forearms -> ZERO clipping!
-	draw_texture_rect_region(
-		front_bag_tex,
-		Rect2(fb_pos.x, fb_pos.y + top_h, fbw, fbh - top_h),
-		Rect2(0.0, split_y, float(front_bag_tex.get_width()), float(front_bag_tex.get_height()) - split_y),
-		Color(1.0, 1.0, 1.0, alpha)
-	)
+	# 5. Front lip & zipped rim of matching-scale stacked backpack (slices 6..17) drawn OVER lower forearms!
+	_draw_stack_slice_range(bag_tex, 18, 1, 0, 6, 17, mini_bag_c, mini_bag_sc, mini_bag_rot, mini_bag_step, Color(1.0, 1.0, 1.0, alpha))
 
 
 func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
