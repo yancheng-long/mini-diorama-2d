@@ -136,16 +136,45 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 func _draw_blood_pools() -> void:
 	var max_dx := view_half_extents.x + 88.0
 	var max_dy := view_half_extents.y + 88.0
-	var dark_col := Color(0.32, 0.03, 0.04, 0.90)
+	var dark_col := Color(0.32, 0.03, 0.04, 0.92)
 	for bp in blood_pools:
 		var p: Vector2 = bp.pos
 		if absf(p.x - view_center.x) > max_dx or absf(p.y - view_center.y) > max_dy:
 			continue
 		var r: float = bp.radius
-		if r < 0.5:
+		if r < 0.7:
 			continue
-		_blood_node.draw_circle(p, r, dark_col)
-		_blood_node.draw_circle(p + Vector2(r * 0.28, -r * 0.16), r * 0.62, dark_col)
+		# Crisp pixel-snapped organic irregular blood pool (zero smooth circles!)
+		var cx := floorf(p.x)
+		var cy := floorf(p.y)
+		var seed_f := float(bp.get("seed", int(absf(p.x * 13.0 + p.y * 29.0)) % 997))
+		var ir := int(ceilf(r * 1.25))
+		for dy in range(-ir, ir + 1):
+			var span_start := 9999
+			var span_end := -9999
+			for dx in range(-ir, ir + 1):
+				var ang := atan2(float(dy), float(dx))
+				var wob := 0.78 + 0.24 * sin(ang * 3.0 + seed_f) + 0.18 * cos(ang * 5.0 - seed_f * 1.7) + 0.12 * sin(ang * 2.0 + seed_f * 0.6)
+				var rr := r * wob
+				if float(dx * dx + dy * dy) <= rr * rr:
+					if span_start == 9999:
+						span_start = dx
+					span_end = dx
+				elif span_start != 9999:
+					_blood_node.draw_rect(Rect2(cx + float(span_start), cy + float(dy), float(span_end - span_start + 1), 1.0), dark_col)
+					span_start = 9999
+			if span_start != 9999:
+				_blood_node.draw_rect(Rect2(cx + float(span_start), cy + float(dy), float(span_end - span_start + 1), 1.0), dark_col)
+		# Irregular stray pixel blood splatters flicked around the puddle perimeter
+		if r >= 2.2:
+			var drops := mini(6, int(r * 0.75))
+			for k in drops:
+				var da := seed_f * 1.37 + float(k) * 2.39996
+				var dist := r * (1.12 + 0.35 * fposmod(sin(da * 4.1) * 43.7, 1.0))
+				var sx := floorf(cx + cos(da) * dist)
+				var sy := floorf(cy + sin(da) * dist)
+				var sz := 2.0 if (k % 3 == 0 and r > 5.0) else 1.0
+				_blood_node.draw_rect(Rect2(sx, sy, sz, 1.0), dark_col)
 
 
 func _draw_shadows() -> void:
