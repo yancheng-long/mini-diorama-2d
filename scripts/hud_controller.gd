@@ -8,6 +8,7 @@ signal clock_pause_toggled
 signal clock_step_requested(hours: float)
 signal backpack_toggled
 
+var hotbar := StackedHotbar.new()
 var _hint_label := Label.new()
 var _status_label := Label.new()
 var _clock_label := Label.new()
@@ -29,9 +30,10 @@ func _ready() -> void:
 	layer = 3
 
 	_hint_label.position = Vector2(20, 16)
-	_hint_label.text = "WASD / 方向键 移动    1–5 切换速度    Q / E 旋转    滚轮 缩放    空格 切换昼夜"
+	_hint_label.text = "WASD 移动    1–4 / 滚轮 切换物品栏    Q / E 旋转    Ctrl+滚轮 / +- 缩放    空格 切换昼夜"
 	_hint_label.add_theme_constant_override("outline_size", 6)
 	add_child(_hint_label)
+	add_child(hotbar)
 
 	_status_label.position = Vector2(20, 48)
 	_status_label.add_theme_constant_override("outline_size", 6)

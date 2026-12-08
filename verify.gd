@@ -42,15 +42,28 @@ func run() -> void:
 	game.try_fire()
 	assert(not game.has_revolver and game.combat.ammo[0] == 6, "Should not shoot before picking up revolver")
 
-	# Pick up revolver from convenience store checkout counter, then shoot & shatter glass!
+	# Pick up revolver from convenience store checkout counter, wait for flight into hotbar, then shoot & shatter glass!
 	game.do_interact({"kind": "revolver"})
 	assert(game.has_revolver, "Revolver pickup failed")
+	while game.hud.hotbar._flying.size() > 0:
+		await process_frame
+	# Select slot 1 (water was picked up first into slot 0, revolver landed in slot 1)
+	var rev_slot := -1
+	for si in game.hud.hotbar.slots.size():
+		if game.hud.hotbar.slots[si].id == "revolver":
+			rev_slot = si
+	assert(rev_slot >= 0, "Revolver did not land in hotbar")
+	game.hud.hotbar.select_slot(rev_slot)
 	game.player_pos = Vector2(106, -86)
 	game._player_angle = -PI * 0.5
 	game.try_fire()
 	assert(game.combat.ammo[0] == 5, "Revolver did not consume ammo")
 	var broken_count: int = game.world.glass_panels.filter(func(p): return p.broken).size()
 	assert(broken_count >= 1, "Expected convenience store glass to shatter on shot")
+
+	# Verify extensible hotbar expansion
+	game.hud.hotbar.expand_slots(6)
+	assert(game.hud.hotbar.max_slots == 6, "Hotbar expansion failed")
 
 	key(KEY_U)
 	while game.crowd.pending_spawn > 0:

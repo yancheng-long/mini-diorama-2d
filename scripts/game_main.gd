@@ -132,7 +132,8 @@ func _ready() -> void:
 	hud.action_key_pressed.connect(_trigger_key)
 	hud.clock_pause_toggled.connect(func(): _clock_paused = not _clock_paused; _update_lighting())
 	hud.clock_step_requested.connect(_advance_clock)
-	hud.backpack_toggled.connect(func(): _inventory_open = not _inventory_open)
+	hud.backpack_toggled.connect(func(): hud.hotbar.toggle_pinned())
+	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
 
 	for i in 56:
 		_leaves.append({
@@ -228,16 +229,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_P:
 				_clock_paused = not _clock_paused
 				_update_lighting()
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
-				_speed_mode = event.physical_keycode - KEY_1
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				hud.hotbar.select_slot(event.physical_keycode - KEY_1)
+			KEY_MINUS:
+				_zoom_goal = clampf(_zoom_goal - 0.35, 1.55, 5.5)
+			KEY_EQUAL:
+				_zoom_goal = clampf(_zoom_goal + 0.35, 1.55, 5.5)
 			KEY_M:
 				if not _dead:
 					model_index = (model_index + 1) % WorldData.TEX_OUTFITS.size()
 			KEY_C:
-				if not _dead and has_revolver:
+				if not _dead and _equipped_id() == "revolver":
 					combat.switch_weapon()
 			KEY_R:
-				if not _dead and has_revolver:
+				if not _dead and _equipped_id() == "revolver":
 					combat.start_reload()
 			KEY_G:
 				_blur_enabled = not _blur_enabled
@@ -245,7 +250,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F:
 				_gust = not _gust
 			KEY_I:
-				_inventory_open = not _inventory_open
+				hud.hotbar.toggle_pinned()
 			KEY_F3:
 				hud.toggle_perf()
 			KEY_U:
@@ -275,9 +280,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_zoom_goal = clampf(_zoom_goal + 0.35, 1.55, 5.5)
+			if event.ctrl_pressed:
+				_zoom_goal = clampf(_zoom_goal + 0.35, 1.55, 5.5)
+			else:
+				hud.hotbar.cycle_slot(-1)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_zoom_goal = clampf(_zoom_goal - 0.35, 1.55, 5.5)
+			if event.ctrl_pressed:
+				_zoom_goal = clampf(_zoom_goal - 0.35, 1.55, 5.5)
+			else:
+				hud.hotbar.cycle_slot(1)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not _dead:
 			_aiming = event.pressed
 			if _aiming:
@@ -288,6 +299,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not _aiming and not _hovered_interact.is_empty():
 					if _hovered_interact.in_range:
 						do_interact(_hovered_interact)
+				elif _equipped_id() == "water":
+					_use_equipped_water()
 				else:
 					_held = true
 					try_fire()
@@ -315,6 +328,30 @@ func _start_action(kind: String, duration: float) -> void:
 		crowd.alert(player_pos, 90.0, false)
 
 
+func _equipped_id() -> String:
+	return str(hud.hotbar.get_selected_item().id)
+
+
+func _on_hotbar_item_landed(_slot_idx: int, item_id: String) -> void:
+	combat.play_sfx(SFX_PICKUP, -3.0, 0.08)
+	if item_id == "revolver":
+		has_revolver = true
+		combat.play_sfx(CombatSystem.SFX_RELOADS[0], -7.0, 0.02)
+
+
+func _use_equipped_water() -> void:
+	if hud.hotbar.consume_selected():
+		bag = maxi(0, bag - 1)
+		health = mini(100, health + 25)
+		combat.play_sfx(SFX_PICKUP, -4.0, 0.05)
+		_interact_t = 0.28
+		_interact_angle = _player_angle
+		_player_squash = Vector2(1.08, 0.94)
+		var xform := get_viewport().get_canvas_transform()
+		var up_dir := Vector2.UP.rotated(_cam_angle)
+		hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "+25 生命", Color("6ee89a"))
+
+
 func do_interact(target: Dictionary) -> void:
 	var target_pos: Vector2 = target.get("pos", WorldData.DOOR_POS)
 	var xform := get_viewport().get_canvas_transform()
@@ -331,9 +368,10 @@ func do_interact(target: Dictionary) -> void:
 			world.revolver_pickup.collected = true
 			has_revolver = true
 			combat.selected = 0
-			combat.play_sfx(SFX_PICKUP, -2.5, 0.03)
-			combat.play_sfx(CombatSystem.SFX_RELOADS[0], -7.0, 0.02)
-			_spawn_pickup_fx(WorldData.TEX_REVOLVER, 4, target_pos, float(world.revolver_pickup.z_offset))
+			var start_z := float(world.revolver_pickup.z_offset)
+			var start_screen := xform * (target_pos + up_dir * start_z)
+			hud.hotbar.fly_pickup_to_slot(start_screen, "revolver", "左轮手枪", WorldData.TEX_REVOLVER, 4, false)
+			_spawn_grab_ripple(target_pos, start_z)
 			hud.spawn_float_toast(screen_p, "获得 左轮手枪", Color("f6d878"))
 	elif target.kind == "bottle":
 		var b: Dictionary = target.ref
@@ -341,8 +379,10 @@ func do_interact(target: Dictionary) -> void:
 			target_pos = b.pos
 			b.collected = true
 			bag += 1
-			combat.play_sfx(SFX_PICKUP, -3.0, 0.06)
-			_spawn_pickup_fx(WorldData.TEX_BOTTLE, 5, target_pos, float(b.get("z_offset", 0.0)))
+			var start_z := float(b.get("z_offset", 0.0))
+			var start_screen := xform * (target_pos + up_dir * start_z)
+			hud.hotbar.fly_pickup_to_slot(start_screen, "water", "矿泉水", WorldData.TEX_BOTTLE, 5, true)
+			_spawn_grab_ripple(target_pos, start_z)
 			hud.spawn_float_toast(screen_p, "+1 矿泉水", Color("8cd8f8"))
 
 	# Trigger expressive universal upper-body reach-and-grab animation
@@ -356,12 +396,7 @@ func do_interact(target: Dictionary) -> void:
 	_player_squash = Vector2(1.10, 0.91)
 
 
-func _spawn_pickup_fx(tex: Texture2D, slices: int, start_pos: Vector2, start_z: float) -> void:
-	_flying_pickups.append({
-		"tex": tex, "slices": slices, "start_pos": start_pos, "start_z": start_z,
-		"t": 0.0, "dur": 0.24, "rot": 0.0,
-	})
-	# Crisp radial grab ripple ring at the item's pickup point
+func _spawn_grab_ripple(start_pos: Vector2, start_z: float) -> void:
 	_renderer.slashes.append({
 		"pos": start_pos, "z": start_z + 2.0,
 		"radius": 6.5, "a0": 0.0, "a1": TAU,
@@ -372,7 +407,7 @@ func _spawn_pickup_fx(tex: Texture2D, slices: int, start_pos: Vector2, start_z: 
 
 
 func try_fire() -> void:
-	if _dead or not has_revolver:
+	if _dead or _equipped_id() != "revolver":
 		return
 	var res := combat.fire(player_pos, _player_angle, _aiming)
 	if res.is_empty():
@@ -415,9 +450,10 @@ func _process(delta: float) -> void:
 	var up_dir := Vector2.UP.rotated(_cam_angle)
 	var top_p := player_pos + up_dir * (24.0 * 0.85 + 6.0)
 	var prompt_txt: String = "按 N 恢复和平" if _dead else ""
+	var eq := _equipped_id()
 	hud.update_hud(
-		combat.format_status(_blur_enabled, has_revolver),
-		bag, _inventory_open, health, prompt_txt, xform * top_p,
+		combat.format_status(_blur_enabled, eq == "revolver"),
+		bag, false, health, prompt_txt, xform * top_p,
 		crowd.count_alive_zombies(), crowd.pending_spawn
 	)
 	if not _hovered_interact.is_empty():
@@ -544,13 +580,16 @@ func _tick_player(delta: float) -> void:
 	if action_lower_override >= 0:
 		_player_row = action_lower_override
 
-	# Upper body animation selection (independent of legs!)
+	# Upper body animation selection (reflects currently selected hotbar item!)
+	var eq_id := _equipped_id()
 	if _interact_t > 0.0:
 		_upper_row = 14
 	elif action_upper_override >= 0:
 		_upper_row = action_upper_override
-	elif has_revolver:
+	elif eq_id == "revolver":
 		_upper_row = 9
+	elif eq_id == "water":
+		_upper_row = 14
 	else:
 		_upper_row = _player_row
 
@@ -772,6 +811,16 @@ func _render_frame() -> void:
 		"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
 		"lean_vec": _player_lean, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 	})
+
+	# Render held mineral water bottle right in the character's outstretched hand when selected!
+	if not _dead and _equipped_id() == "water":
+		_draw_items.append({
+			"tex": WorldData.TEX_BOTTLE, "slices": 5, "rows": 1, "row": 0,
+			"pos": player_pos + facing_dir * 5.6, "rot": _player_angle, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+			"lean_vec": _player_lean, "z_offset": 13.5, "no_shadow": true,
+			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		})
 
 	# Build true 3D dynamic light sources (illuminate sprite stacks, ground & cast swinging night shadows!)
 	var shader_lights: Array[Dictionary] = []
