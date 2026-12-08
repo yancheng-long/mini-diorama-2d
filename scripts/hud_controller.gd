@@ -160,13 +160,8 @@ func update_hud(_status_txt: String, _bag: int, _inv_open: bool, _health: int, p
 	# Time dial is locked permanently in the exact center of the Tab Circular Wheel!
 	day_night_dial.set_reveal(quick_wheel.get_open_progress())
 
-	# Smartwatch docks cleanly at top-left of Tab Ring (or beside Backpack when open)!
-	if quick_wheel.is_open:
-		smartwatch.set_dock_state(true, false, quick_wheel.get_watch_dock_pos())
-	elif backpack.is_open:
-		smartwatch.set_dock_state(true, true, backpack.get_watch_dock_pos())
-	else:
-		smartwatch.set_dock_state(false, false, quick_wheel.get_watch_dock_pos())
+	# Smartwatch is permanently docked in Box 3 on the far right of the bottom hotbar (clickable anytime to zoom!)
+	smartwatch.set_dock_state(not radio_menu.is_open, backpack.is_open, hotbar.get_watch_dock_pos())
 
 	if _perf_label.visible:
 		_perf_label.text = "丧尸 %d    待加入 %d    绘制调用 %d" % [

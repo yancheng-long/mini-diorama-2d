@@ -232,7 +232,7 @@ func _commit_to_slot(idx: int, item_id: String, item_name: String, tex: Texture2
 func _get_slot_center(idx: int, slide_val: float) -> Vector2:
 	var vp := get_viewport_rect().size
 	var slots_w := float(max_slots) * SLOT_SIZE + float(max_slots - 1) * SLOT_GAP
-	var total_w := slots_w + SLOT_GAP + 10.0 + SLOT_SIZE
+	var total_w := slots_w + SLOT_GAP + 10.0 + SLOT_SIZE + SLOT_GAP + SLOT_SIZE
 	var start_x := (vp.x - total_w) * 0.5 + SLOT_SIZE * 0.5
 	var base_y := vp.y - 44.0 + slide_val * 110.0 + _bar_bounce_y
 	return Vector2(start_x + float(idx) * (SLOT_SIZE + SLOT_GAP), base_y)
@@ -241,6 +241,11 @@ func _get_slot_center(idx: int, slide_val: float) -> Vector2:
 func _get_bag_center(slide_val: float) -> Vector2:
 	var last_c := _get_slot_center(max_slots - 1, slide_val)
 	return Vector2(last_c.x + SLOT_SIZE + SLOT_GAP + 10.0, last_c.y)
+
+
+func get_watch_dock_pos() -> Vector2:
+	var bc := _get_bag_center(_slide_pos)
+	return Vector2(bc.x + SLOT_SIZE + SLOT_GAP, bc.y - 4.0)
 
 
 func get_bag_rect() -> Rect2:
@@ -364,7 +369,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var vp := get_viewport_rect().size
 	var slots_w := float(max_slots) * SLOT_SIZE + float(max_slots - 1) * SLOT_GAP
-	var total_w := slots_w + SLOT_GAP + 10.0 + SLOT_SIZE
+	var total_w := slots_w + SLOT_GAP + 10.0 + SLOT_SIZE + SLOT_GAP + SLOT_SIZE
 	var tray_cx := vp.x * 0.5
 	var tray_cy := vp.y - 44.0 + _slide_pos * 110.0 + _bar_bounce_y
 	var ga := _active_alpha  # Master semi-transparent feel!

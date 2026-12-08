@@ -1029,37 +1029,34 @@ func _draw() -> void:
 	# Subtle dark tactical vignette over the blurred slow-mo world
 	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.02, 0.03, 0.04, 0.42 * alpha))
 
-	# Balanced centered composition (leaving clean breathing room above the bottom hotbar!)
+	# Balanced adaptive centered composition:
+	# - Normal backpack: backpack centered horizontally on screen (Box 1)
+	# - Searching container (fridge or any future container): backpack + container jointly centered adaptively!
+	# - Character: fixed cleanly in bottom-left corner (Box 2) so it NEVER collides with centered backpack/container!
 	var has_cont := not active_container.is_empty()
 	var swing_y := (1.0 - prog) * 280.0
+	_left_rect = Rect2(32.0, vp.y - 296.0 + swing_y, 176.0, 260.0)
 	if has_cont:
-		var left_w := 200.0
-		var bag_w := 340.0
-		var bag_h := 340.0
-		var cont_w := 304.0
-		var cont_h := 368.0
-		var gap1 := 24.0
-		var gap2 := 34.0
-		var total_w := left_w + gap1 + bag_w + gap2 + cont_w
-		var base_x := (vp.x - total_w) * 0.5 + 18.0
+		var bag_w := 356.0
+		var bag_h := 356.0
+		var cont_w := float(active_container.get("ui_w", 304.0))
+		var cont_h := float(active_container.get("ui_h", 368.0))
+		var gap_c := 36.0
+		var pair_w := bag_w + gap_c + cont_w
+		var pair_x := (vp.x - pair_w) * 0.5
 		var base_y := (vp.y - bag_h) * 0.5 - 30.0 + swing_y
 
-		_left_rect = Rect2(base_x, base_y - 4.0, left_w, bag_h + 8.0)
-		_bag_rect = Rect2(base_x + left_w + gap1, base_y, bag_w, bag_h)
+		_bag_rect = Rect2(pair_x, base_y, bag_w, bag_h)
 		var b_sc := bag_w / 384.0
 		_pouch_rect = Rect2(_bag_rect.position.x + 100.0 * b_sc, _bag_rect.position.y + 92.0 * b_sc, 184.0 * b_sc, 156.0 * b_sc)
-		_container_rect = Rect2(_bag_rect.end.x + gap2, (vp.y - cont_h) * 0.5 - 30.0 + swing_y, cont_w, cont_h)
+		_container_rect = Rect2(_bag_rect.end.x + gap_c, (vp.y - cont_h) * 0.5 - 30.0 + swing_y, cont_w, cont_h)
 	else:
-		var left_w := 230.0
 		var bag_w := 384.0
 		var bag_h := 384.0
-		var gap := 48.0
-		var total_w := left_w + gap + bag_w
-		var base_x := (vp.x - total_w) * 0.5
+		var base_x := (vp.x - bag_w) * 0.5
 		var base_y := (vp.y - bag_h) * 0.5 - 32.0 + swing_y
 
-		_left_rect = Rect2(base_x, base_y + 12.0, left_w, bag_h - 24.0)
-		_bag_rect = Rect2(base_x + left_w + gap, base_y, bag_w, bag_h)
+		_bag_rect = Rect2(base_x, base_y, bag_w, bag_h)
 		# Tight inner oval cavity centered strictly inside the hollow dark cloth pouch (zero wall clipping!)
 		_pouch_rect = Rect2(_bag_rect.position.x + 100.0, _bag_rect.position.y + 92.0, 184.0, 156.0)
 		_container_rect = Rect2()
@@ -1319,8 +1316,8 @@ func _draw_revolver_loading_showcase(alpha: float) -> void:
 	var it := clampf(_rev_inspect_t, 0.0, 1.18)
 	var ct := clampf(_cyl_swing_t, 0.0, 1.22)
 	var show_a := clampf(it * 1.35, 0.0, 1.0) * alpha
-	# Dock cleanly at the BOTTOM-LEFT DIAGONAL of the open backpack (slightly overlapping bag rim, NEVER covering character!)
-	var rev_c := Vector2(_bag_rect.position.x + 28.0, _bag_rect.end.y - 24.0 + (1.0 - minf(1.0, it)) * 38.0)
+	# Dock snugly at the lower-left edge of the open backpack (close to bag cavity, never covering bottom-left character!)
+	var rev_c := Vector2(_bag_rect.position.x + 68.0, _bag_rect.end.y - 82.0 + (1.0 - minf(1.0, it)) * 32.0)
 	var kick_off := Vector2(_rev_kick * 5.0, -absf(_rev_kick) * 2.5)
 	var rev_pos := rev_c + kick_off
 
@@ -1378,8 +1375,8 @@ func _draw_flashlight_loading_showcase(alpha: float) -> void:
 	var it := clampf(_fl_inspect_t, 0.0, 1.18)
 	var ct := clampf(_fl_cap_t, 0.0, 1.22)
 	var show_a := clampf(it * 1.35, 0.0, 1.0) * alpha
-	# Dock cleanly at the BOTTOM-LEFT DIAGONAL of the open backpack (slightly overlapping bag rim, NEVER covering character!)
-	var fl_c := Vector2(_bag_rect.position.x + 28.0, _bag_rect.end.y - 24.0 + (1.0 - minf(1.0, it)) * 38.0)
+	# Dock snugly at the lower-left edge of the open backpack (close to bag cavity, never covering bottom-left character!)
+	var fl_c := Vector2(_bag_rect.position.x + 68.0, _bag_rect.end.y - 82.0 + (1.0 - minf(1.0, it)) * 32.0)
 	var kick_off := Vector2(_fl_kick * 5.0, -absf(_fl_kick) * 2.5)
 	var fl_pos := fl_c + kick_off
 	var fl_sc := (4.20 + _fl_kick * 0.10) * clampf(0.55 + 0.45 * it, 0.0, 1.2)
