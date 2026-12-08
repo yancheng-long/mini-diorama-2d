@@ -16,7 +16,9 @@ static var saved_view := {}
 var world := WorldData.new()
 var crowd := CrowdSystem.new()
 var combat := CombatSystem.new()
+var rv := RvSystem.new()
 var hud := HudController.new()
+var _rv_view := RvInteriorView.new()
 
 var _ground := Sprite2D.new()
 var _shop_floor := Sprite2D.new()
@@ -103,6 +105,7 @@ var _flying_pickups: Array[Dictionary] = []
 func _ready() -> void:
 	_setup_input_actions()
 	world.build_district()
+	rv.setup()
 	crowd.setup(world)
 
 	_ground_mat.shader = SHADER_GROUND
@@ -124,6 +127,10 @@ func _ready() -> void:
 
 	_light_layer.z_index = 20
 	add_child(_light_layer)
+
+	_rv_view.rv = rv
+	_rv_view.z_index = 45
+	add_child(_rv_view)
 
 	_camera.ignore_rotation = false
 	add_child(_camera)
@@ -260,12 +267,23 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE:
+			if rv.driving:
+				player_pos = rv.exit_driving(world)
+				return
 			if hud.smartwatch.expanded:
 				hud.smartwatch.close_closeup()
 			elif hud.backpack.is_open:
 				hud.backpack.close_bag()
 			else:
 				hud.radio_menu.toggle_radio(_blur_enabled)
+			return
+		if rv.driving:
+			if event.physical_keycode == KEY_E:
+				player_pos = rv.exit_driving(world)
+				combat.play_sfx(SFX_DOOR, -4.0, 0.06)
+			elif event.physical_keycode == KEY_F:
+				rv.headlights_on = not rv.headlights_on
+				combat.play_sfx(SFX_PICKUP, -7.0, 0.08)
 			return
 		if hud.radio_menu.is_open or hud.backpack.is_open or hud.smartwatch.expanded:
 			return
@@ -348,10 +366,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				hud.hotbar.cycle_slot(1)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not _dead:
-			if _equipped_id() == "flashlight":
+			if rv.driving:
+				if event.pressed:
+					rv.headlights_on = not rv.headlights_on
+					combat.play_sfx(SFX_PICKUP, -7.0, 0.08)
+			elif _equipped_id() == "flashlight":
 				if event.pressed:
 					_toggle_flashlight()
-			elif _is_weapon_equipped():
+			elif _is_weapon_equipped() and not rv.in_interior:
 				_aiming = event.pressed
 				if _aiming:
 					_has_pointer = true
@@ -360,9 +382,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT and not _dead:
 			_has_pointer = true
 			if event.pressed:
+				if rv.driving:
+					return
 				if not _aiming and not _hovered_interact.is_empty():
 					if _hovered_interact.in_range:
 						do_interact(_hovered_interact)
+				elif rv.in_interior:
+					return
 				elif _equipped_id() == "water":
 					_use_equipped_water()
 				else:
@@ -680,6 +706,39 @@ func do_interact(target: Dictionary) -> void:
 		target_pos = WorldData.DOOR_POS
 		world.door_open = not world.door_open
 		combat.play_sfx(SFX_DOOR, -4.0, 0.05)
+	elif target.kind == "rv_driver":
+		_aiming = false
+		_held = false
+		rv.enter_driving()
+		combat.play_sfx(SFX_DOOR, -4.0, 0.05)
+		var xp := get_viewport().get_canvas_transform() * (rv.pos + Vector2.UP.rotated(_cam_angle) * 26.0)
+		hud.spawn_float_toast(xp, "驾驶房车 · WASD行驶 / 空格手刹 / E下车", Color("f4d474"))
+		return
+	elif target.kind == "rv_cabin":
+		_aiming = false
+		_held = false
+		rv.enter_interior()
+		combat.play_sfx(SFX_DOOR, -4.0, 0.05)
+		var xp := get_viewport().get_canvas_transform() * (rv.pos + Vector2.UP.rotated(_cam_angle) * 26.0)
+		hud.spawn_float_toast(xp, "进入房车内部 · 点击车门返回外部", Color("9ad8f4"))
+		return
+	elif target.kind == "rv_exit":
+		player_pos = rv.exit_interior(world)
+		combat.play_sfx(SFX_DOOR, -4.0, 0.05)
+		return
+	elif target.kind == "rv_cab":
+		rv.enter_driving()
+		combat.play_sfx(SFX_DOOR, -4.0, 0.05)
+		var xp := get_viewport().get_canvas_transform() * (rv.pos + Vector2.UP.rotated(_cam_angle) * 26.0)
+		hud.spawn_float_toast(xp, "进入主驾驶 · WASD行驶 / 空格手刹 / E下车", Color("f4d474"))
+		return
+	elif target.kind == "rv_container":
+		var rc: Dictionary = target.ref
+		SearchableContainer.ensure_active_zone_searching(rc)
+		hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+		hud.backpack.open_bag_with_container(rc)
+		combat.play_sfx(SFX_PICKUP, -5.0, 0.06)
+		return
 	elif target.kind == "revolver":
 		if not world.revolver_pickup.collected:
 			target_pos = world.revolver_pickup.pos
@@ -859,7 +918,22 @@ func _process(delta: float) -> void:
 			func(): return hud.hotbar.count_item_in_hotbar("ammo") > 0,
 			func(): return hud.hotbar.consume_one_in_hotbar("ammo")
 		)
-		if not hud.backpack.is_open:
+		rv.tick_transition(delta)
+		if rv.driving:
+			var dres := rv.tick_driving(world_dt, world, crowd, combat, _renderer)
+			player_pos = rv.pos
+			_player_angle = rv.angle
+			_lower_angle = rv.angle
+			if float(dres.hitstop) > 0.0:
+				_hitstop = maxf(_hitstop, float(dres.hitstop))
+			if float(dres.shake) > 0.0:
+				_shake = maxf(_shake, float(dres.shake))
+				_shake_dir = Vector2(dres.shake_dir)
+		elif rv.in_interior:
+			player_pos = rv.pos
+			if not hud.backpack.is_open:
+				rv.tick_interior_player(world_dt, _cam_angle, get_global_mouse_position() - rv.pos, _has_pointer)
+		elif not hud.backpack.is_open:
 			_tick_player(world_dt)
 		else:
 			# Synchronize in-world character pose with BackpackUI: crouched, leaning forward & rummaging in low-poly bag!
@@ -891,7 +965,8 @@ func _process(delta: float) -> void:
 	_aim_mask_mat.set_shader_parameter("u_mask_alpha", mask_a)
 	_aim_mask_mat.set_shader_parameter("u_aspect", vp_sz.x / maxf(1.0, vp_sz.y))
 
-	var top_p := player_pos + up_dir * (24.0 * 0.85 + 6.0)
+	var marker_world := (rv.pos + rv.inner_player_pos) if rv.in_interior else player_pos
+	var top_p := marker_world + up_dir * (24.0 * 0.85 + 6.0)
 	var prompt_txt: String = "按 N 恢复和平" if _dead else ""
 	var eq := _equipped_id()
 	hud.update_hud(
@@ -1063,9 +1138,9 @@ func _tick_player(delta: float) -> void:
 
 	_player_vel = _player_vel.lerp(target_vel, minf(1.0, delta * 14.0))
 	var step := _player_vel * delta
-	if not world.collides(player_pos + Vector2(step.x, 0.0), 4.5):
+	if not world.collides(player_pos + Vector2(step.x, 0.0), 4.5) and not rv.collides_exterior(player_pos + Vector2(step.x, 0.0), 4.5):
 		player_pos.x += step.x
-	if not world.collides(player_pos + Vector2(0.0, step.y), 4.5):
+	if not world.collides(player_pos + Vector2(0.0, step.y), 4.5) and not rv.collides_exterior(player_pos + Vector2(0.0, step.y), 4.5):
 		player_pos.y += step.y
 
 	# Split orientation:
@@ -1193,10 +1268,61 @@ func _spawn_dust(pos: Vector2, count: int) -> void:
 
 func _tick_interaction() -> void:
 	_hovered_interact = {}
-	if _dead or _aiming:
+	if _dead or _aiming or rv.driving:
 		return
 	var mouse_world := get_global_mouse_position()
 	var best_d := 22.0
+
+	# When inside the 3x HD RV interior, handle interior doors, cab passage & searchable crates/mini-fridge!
+	if rv.in_interior:
+		var m_loc := mouse_world - rv.pos
+		var p_loc := rv.inner_player_pos
+		var ex_p := rv.inner_exit_pos()
+		if m_loc.distance_to(ex_p) < 16.0:
+			_hovered_interact = {
+				"kind": "rv_exit", "name": "房车车门", "action": "离开房车",
+				"in_range": p_loc.distance_to(ex_p) <= 24.0,
+				"pos": rv.pos + ex_p, "top_z": 6.0,
+			}
+			return
+		var cab_p := rv.inner_cab_pos()
+		if m_loc.distance_to(cab_p) < 16.0:
+			_hovered_interact = {
+				"kind": "rv_cab", "name": "主驾驶位", "action": "开始驾驶",
+				"in_range": p_loc.distance_to(cab_p) <= 26.0,
+				"pos": rv.pos + cab_p, "top_z": 8.0,
+			}
+			return
+		for rc in rv.inner_containers:
+			var rcp: Vector2 = rc.pos
+			if m_loc.distance_to(rcp) < 18.0:
+				_hovered_interact = {
+					"kind": "rv_container", "ref": rc, "name": String(rc.name), "action": "搜索",
+					"in_range": p_loc.distance_to(rcp) <= 26.0,
+					"pos": rv.pos + rcp, "top_z": 12.0,
+				}
+				return
+		return
+
+	# Check RV Driver Door & RV Cabin Entry Door!
+	var drv_p := rv.driver_door_pos()
+	var drv_d := mouse_world.distance_to(drv_p)
+	if drv_d < best_d:
+		best_d = drv_d
+		_hovered_interact = {
+			"kind": "rv_driver", "name": "房车驾驶室", "action": "驾驶",
+			"in_range": player_pos.distance_to(drv_p) <= 32.0,
+			"pos": drv_p, "top_z": 18.0,
+		}
+	var cab_ext_p := rv.cabin_door_pos()
+	var cab_ext_d := mouse_world.distance_to(cab_ext_p)
+	if cab_ext_d < best_d:
+		best_d = cab_ext_d
+		_hovered_interact = {
+			"kind": "rv_cabin", "name": "房车内部", "action": "进入",
+			"in_range": player_pos.distance_to(cab_ext_p) <= 32.0,
+			"pos": cab_ext_p, "top_z": 18.0,
+		}
 
 	# Check convenience store glass door (hoverable if line-of-sight is clear; shows 距离不够 if out of reach!)
 	var door_d := mouse_world.distance_to(WorldData.DOOR_POS)
@@ -1292,11 +1418,19 @@ func _tick_camera(delta: float) -> void:
 		cam_turn += 1.0
 	_cam_angle = wrapf(_cam_angle + cam_turn * 1.55 * delta, -PI, PI)
 
-	# Camera montage: smoothly zoom closer during pre-open rummaging & while backpack is open!
+	# Camera montage: silky zoom into 3x HD RV interior, smooth forward lead when driving, or bag rummaging zoom!
 	var pre_zoom := (1.0 - _bag_open_delay / 0.26) * 0.35 if _bag_open_delay > 0.0 else 0.0
 	var bag_zoom_boost := maxf(pre_zoom, hud.backpack.get_open_progress() * 0.65)
-	_cam_zoom = lerpf(_cam_zoom, _zoom_goal + bag_zoom_boost, minf(1.0, delta * 9.0))
-	_cam_pos = _cam_pos.lerp(player_pos, minf(1.0, delta * 8.0))
+	var target_zoom := _zoom_goal + bag_zoom_boost
+	var target_cam_pos := player_pos
+	if rv.in_interior:
+		target_zoom = lerpf(_zoom_goal, 4.75, clampf(rv.interior_t, 0.0, 1.0))
+		target_cam_pos = rv.pos
+	elif rv.driving:
+		target_zoom = maxf(2.15, _zoom_goal - 0.35)
+		target_cam_pos = rv.pos + Vector2.RIGHT.rotated(rv.angle) * clampf(rv.speed * 0.22, -16.0, 30.0)
+	_cam_zoom = lerpf(_cam_zoom, target_zoom, minf(1.0, delta * 9.0))
+	_cam_pos = _cam_pos.lerp(target_cam_pos, minf(1.0, delta * 8.5))
 	_shake = maxf(0.0, _shake - delta * 22.0)
 	var shake_off := (_shake_dir * _shake * 0.6) + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (_shake * 0.45)
 
@@ -1468,16 +1602,26 @@ func _render_frame() -> void:
 			"shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 		})
 
+	# Realistic Class-C Motorhome / RV parked centrally & drivable!
+	var rv_out := 1.0 if (not rv.driving and not rv.in_interior and (_hovered_interact.get("kind", "") in ["rv_driver", "rv_cabin"])) else 0.0
 	_draw_items.append({
-		"tex": WorldData.TEX_OUTFITS[model_index], "slices": 24, "rows": 15, "row": _player_row,
-		"pos": player_pos, "rot": _lower_angle, "scale": _player_squash,
-		"split_layer": 12, "upper_rot": _player_angle, "upper_row": _upper_row,
-		"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
-		"lean_vec": _player_lean, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
+		"tex": WorldData.TEX_RV_EXTERIOR, "slices": 28, "rows": 1, "row": 0,
+		"pos": rv.pos, "rot": rv.angle, "scale": rv.squash,
+		"spacing_mul": 1.0, "flash": 0.0, "outline": rv_out,
+		"lean_vec": rv.suspension_lean, "shadow_slice": 6, "lod_step": 1, "_depth": 0.0,
 	})
 
+	if not rv.driving and not rv.in_interior:
+		_draw_items.append({
+			"tex": WorldData.TEX_OUTFITS[model_index], "slices": 24, "rows": 15, "row": _player_row,
+			"pos": player_pos, "rot": _lower_angle, "scale": _player_squash,
+			"split_layer": 12, "upper_rot": _player_angle, "upper_row": _upper_row,
+			"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
+			"lean_vec": _player_lean, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
+		})
+
 	# Wearable tactical field backpack: on the player's back normally, OR placed on the ground right in front when rummaging!
-	if not _dead:
+	if not _dead and not rv.driving and not rv.in_interior:
 		var down_dir := Vector2.DOWN.rotated(_cam_angle)
 		if hud.backpack.is_open:
 			var front_dir := Vector2.RIGHT.rotated(_lower_angle)
@@ -1595,6 +1739,22 @@ func _render_frame() -> void:
 				"color": Color(1.0, 0.92, 0.68, 0.18 * _night_mix),
 			})
 
+	# RV Dual Headlights (powerful warm directional cones when driving or at night!)
+	if rv.headlights_on and (rv.driving or _night_mix > 0.08):
+		var rv_fwd := Vector2.RIGHT.rotated(rv.angle)
+		var rv_head := rv.pos + rv_fwd * 28.0
+		var rv_glow := 1.0 if rv.driving else _night_mix
+		shader_lights.append({
+			"pos": rv_head, "z": 9.0, "radius": 175.0,
+			"color": Color(1.65, 1.50, 1.08) * rv_glow,
+			"cone_cos": 0.62, "dir": rv_fwd,
+		})
+		_light_items.append({
+			"pos": rv.pos + rv_fwd * 38.0, "z": 8.0, "radius": 32.0, "rot": rv.angle,
+			"scale": Vector2(1.7, 0.72),
+			"color": Color(1.0, 0.94, 0.72, 0.20 * rv_glow),
+		})
+
 	_renderer.items = _draw_items
 	_renderer.active_lights = shader_lights
 	_renderer.sync_and_redraw(_ground_mat)
@@ -1602,3 +1762,13 @@ func _render_frame() -> void:
 	_light_layer.camera_rotation = _cam_angle
 	_light_layer.lights = _light_items
 	_light_layer.queue_redraw()
+
+	_rv_view.model_index = model_index
+	_rv_view.camera_rotation = _cam_angle
+	_rv_view.elapsed = _elapsed
+	var hkind := String(_hovered_interact.get("kind", ""))
+	if hkind == "rv_container":
+		var ref_c: Dictionary = _hovered_interact.ref
+		hkind = "crates" if String(ref_c.id) == "rv_crates" else "kitchen"
+	_rv_view.hovered_kind = hkind
+	_rv_view.queue_redraw()

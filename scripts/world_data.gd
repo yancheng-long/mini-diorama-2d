@@ -48,6 +48,12 @@ const TEX_UI_FLASHLIGHT_HD := preload("res://assets/sprites/ui_item_flashlight_h
 const TEX_BATTERY := preload("res://assets/sprites/prop_battery.png")
 const TEX_UI_BATTERY_HD := preload("res://assets/sprites/ui_item_battery_hd.png")
 const TEX_UI_HAND_FP := preload("res://assets/sprites/ui_hand_fp_stack.png")
+const TEX_RV_EXTERIOR := preload("res://assets/sprites/prop_rv_exterior.png")
+const TEX_RV_FLOOR := preload("res://assets/sprites/rv_interior_floor.png")
+const TEX_RV_BED := preload("res://assets/sprites/rv_prop_bed.png")
+const TEX_RV_BENCH := preload("res://assets/sprites/rv_prop_bench.png")
+const TEX_RV_CRATES := preload("res://assets/sprites/rv_prop_crates.png")
+const TEX_RV_KITCHEN := preload("res://assets/sprites/rv_prop_kitchen.png")
 const TEX_WEAR_BACKPACK := preload("res://assets/sprites/prop_wear_backpack.png")
 const TEX_UI_CHARS_HD := [
 	preload("res://assets/sprites/ui_char_hd_0.png"),
