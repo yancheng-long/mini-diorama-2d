@@ -278,7 +278,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_has_pointer = true
 			if event.pressed:
 				if not _aiming and not _hovered_interact.is_empty():
-					do_interact(_hovered_interact)
+					if _hovered_interact.in_range:
+						do_interact(_hovered_interact)
 				else:
 					_held = true
 					try_fire()
@@ -365,13 +366,19 @@ func _process(delta: float) -> void:
 	_render_frame()
 
 	var xform := get_viewport().get_canvas_transform()
-	var top_p := player_pos + Vector2.UP.rotated(_cam_angle) * (24.0 * 0.85 + 6.0)
-	var prompt_txt: String = "按 N 恢复和平" if _dead else (str(_hovered_interact.label) if not _hovered_interact.is_empty() else "")
+	var up_dir := Vector2.UP.rotated(_cam_angle)
+	var top_p := player_pos + up_dir * (24.0 * 0.85 + 6.0)
+	var prompt_txt: String = "按 N 恢复和平" if _dead else ""
 	hud.update_hud(
 		combat.format_status(_blur_enabled, has_revolver),
 		bag, _inventory_open, health, prompt_txt, xform * top_p,
 		crowd.count_alive_zombies(), crowd.pending_spawn
 	)
+	if not _hovered_interact.is_empty():
+		var tip_world: Vector2 = _hovered_interact.pos + up_dir * float(_hovered_interact.top_z)
+		hud.update_hover_tooltip(true, xform * tip_world, _hovered_interact.name, _hovered_interact.action, _hovered_interact.in_range)
+	else:
+		hud.update_hover_tooltip(false, Vector2.ZERO, "", "", false)
 
 
 func _tick_player(delta: float) -> void:
@@ -514,25 +521,40 @@ func _tick_interaction() -> void:
 		return
 	var mouse_world := get_global_mouse_position()
 	var best_d := 22.0
+
+	# Check convenience store glass door (hoverable at any distance; shows 距离不够 if out of reach!)
 	var door_d := mouse_world.distance_to(WorldData.DOOR_POS)
-	if door_d < best_d and player_pos.distance_to(WorldData.DOOR_POS) < 42.0:
+	if door_d < best_d:
 		best_d = door_d
-		_hovered_interact = {"kind": "door", "label": "左键关门" if world.door_open else "左键开门"}
+		_hovered_interact = {
+			"kind": "door", "name": "玻璃门",
+			"action": "关闭" if world.door_open else "打开",
+			"in_range": player_pos.distance_to(WorldData.DOOR_POS) <= 42.0,
+			"pos": WorldData.DOOR_POS, "top_z": 26.0 * _renderer.layer_spacing,
+		}
 
 	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
 		var rpos: Vector2 = world.revolver_pickup.pos
 		var rd := mouse_world.distance_to(rpos)
-		if rd < best_d and player_pos.distance_to(rpos) < 38.0:
+		if rd < best_d:
 			best_d = rd
-			_hovered_interact = {"kind": "revolver", "label": "左键拾取 左轮手枪"}
+			_hovered_interact = {
+				"kind": "revolver", "name": "左轮手枪", "action": "拾取",
+				"in_range": player_pos.distance_to(rpos) <= 38.0,
+				"pos": rpos, "top_z": float(world.revolver_pickup.z_offset) + 5.0,
+			}
 
 	for b in world.bottles:
 		if b.collected:
 			continue
 		var bd := mouse_world.distance_to(b.pos)
-		if bd < best_d and player_pos.distance_to(b.pos) < 38.0:
+		if bd < best_d:
 			best_d = bd
-			_hovered_interact = {"kind": "bottle", "ref": b, "label": "左键拾取 矿泉水"}
+			_hovered_interact = {
+				"kind": "bottle", "ref": b, "name": "矿泉水", "action": "拾取",
+				"in_range": player_pos.distance_to(b.pos) <= 38.0,
+				"pos": b.pos, "top_z": float(b.get("z_offset", 0.0)) + 6.0,
+			}
 
 
 func _tick_camera(delta: float) -> void:

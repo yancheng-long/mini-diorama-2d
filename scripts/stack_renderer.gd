@@ -230,14 +230,30 @@ func _draw() -> void:
 		var opacity: float = item.get("opacity", 1.0)
 		var lod_step: int = item.lod_step
 		var inv_max := 1.0 / float(maxi(1, slices - 1))
+
+		# External silhouette outline pass (drawn strictly BEHIND the untouched item!)
+		if outline > 0.01:
+			var out_enc := Color(0.0, 0.0, 1.0, opacity * outline)
+			var dirs: Array[Vector2] = [Vector2(0.55, 0.0), Vector2(-0.55, 0.0), Vector2(0.0, 0.55), Vector2(0.0, -0.55)]
+			var oi := 0
+			while oi < slices:
+				var ofrac := float(oi) * inv_max
+				var oz_h := base_z + float(oi) * step
+				var obase: Vector2 = item.pos + up_dir * oz_h + lean_vec * (ofrac * 5.0)
+				var osrc := Rect2(oi * sw + sub.position.x, row * sh + sub.position.y, sub.size.x, sub.size.y)
+				for d_off in dirs:
+					draw_set_transform(obase + d_off, item.rot, sc)
+					draw_texture_rect_region(tex, dst, osrc, out_enc)
+				oi += lod_step
+
+		# Normal lit pass (item itself is NEVER brightened!)
 		var i := 0
 		while i < slices:
 			var frac := float(i) * inv_max
 			var z_h := base_z + float(i) * step
 			var layer_pos: Vector2 = item.pos + up_dir * z_h + lean_vec * (frac * 5.0)
 			var src := Rect2(i * sw + sub.position.x, row * sh + sub.position.y, sub.size.x, sub.size.y)
-			# Pack (height_z / 64.0, hit_flash, outline_highlight, opacity) into vertex COLOR
-			var enc := Color(clampf(z_h / 64.0, 0.0, 1.0), flash, outline, opacity)
+			var enc := Color(clampf(z_h / 64.0, 0.0, 1.0), flash, 0.0, opacity)
 			draw_set_transform(layer_pos, item.rot, sc)
 			draw_texture_rect_region(tex, dst, src, enc)
 			i += lod_step

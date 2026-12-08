@@ -19,6 +19,9 @@ var _inventory_label := Label.new()
 var _life_meter := ProgressBar.new()
 var _prompt_label := Label.new()
 var _marker_label := Label.new()
+var _hover_box := VBoxContainer.new()
+var _hover_name := Label.new()
+var _hover_action := Label.new()
 
 
 func _ready() -> void:
@@ -98,6 +101,27 @@ func _ready() -> void:
 	_marker_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_marker_label)
 
+	# Floating overhead 2-line interactable tooltip (Name + Action / 距离不够)
+	_hover_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_box.add_theme_constant_override("separation", 0)
+	_hover_box.hide()
+	add_child(_hover_box)
+
+	_hover_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hover_name.add_theme_font_size_override("font_size", 15)
+	_hover_name.add_theme_color_override("font_color", Color("f4f6fa"))
+	_hover_name.add_theme_color_override("font_outline_color", Color("10131c"))
+	_hover_name.add_theme_constant_override("outline_size", 5)
+	_hover_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_box.add_child(_hover_name)
+
+	_hover_action.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hover_action.add_theme_font_size_override("font_size", 13)
+	_hover_action.add_theme_color_override("font_outline_color", Color("10131c"))
+	_hover_action.add_theme_constant_override("outline_size", 5)
+	_hover_action.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_box.add_child(_hover_action)
+
 	var actions := HBoxContainer.new()
 	add_child(actions)
 	actions.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -133,6 +157,18 @@ func update_clock(hour: float, paused: bool) -> void:
 	var phase := "深夜" if (hour < 5.0 or hour >= 20.0) else ("清晨" if hour < 8.5 else ("白昼" if hour < 16.0 else "黄昏"))
 	_clock_label.text = "%02d:%02d · %s" % [hh, mm, phase]
 	_clock_pause_btn.text = "▶" if paused else "⏸"
+
+
+func update_hover_tooltip(visible_flag: bool, screen_pos: Vector2, item_name: String, action_txt: String, in_range: bool) -> void:
+	_hover_box.visible = visible_flag
+	if not visible_flag:
+		return
+	_hover_name.text = item_name
+	_hover_action.text = action_txt if in_range else "距离不够"
+	_hover_action.add_theme_color_override("font_color", Color("f6d878") if in_range else Color("e87a6e"))
+	var sz := _hover_box.get_combined_minimum_size()
+	_hover_box.size = sz
+	_hover_box.position = screen_pos - Vector2(sz.x * 0.5, sz.y + 8.0)
 
 
 func update_hud(status_txt: String, bag: int, inv_open: bool, health: int, prompt_txt: String, marker_screen_pos: Vector2, alive_z: int, pending_z: int) -> void:
