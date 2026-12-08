@@ -20,7 +20,7 @@ uniform vec2 u_light_dir[MAX_LIGHTS];
 varying vec2 v_world_pos;
 varying vec2 v_axis_x;
 varying vec2 v_axis_y;
-varying vec4 v_custom; // r = height_z / 64.0, g = hit_flash (0..1), a = item opacity
+varying vec4 v_custom; // r = height_z / 64.0, g = hit_flash (0..1), b = outline_highlight (0..1), a = item opacity
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
@@ -109,6 +109,13 @@ void fragment() {
 		float fresnel = pow(1.0 - max(dot(normal, view_dir), 0.0), 2.5);
 		final_rgb += vec3(0.32, 0.44, 0.50) * fresnel + spec_accum;
 		out_alpha = clamp(out_alpha + fresnel * 0.24 + length(spec_accum) * 0.18, 0.0, 0.88);
+	}
+
+	// Interactable crisp outer-edge rim outline (replaces ground circle!)
+	if (v_custom.b > 0.01) {
+		float rim = smoothstep(0.18, 0.55, edge_mag) * v_custom.b;
+		final_rgb = mix(final_rgb, vec3(1.15, 0.98, 0.58), rim * 0.92);
+		out_alpha = max(out_alpha, rim * 0.85);
 	}
 
 	final_rgb = mix(final_rgb, vec3(1.9, 1.85, 1.75), v_custom.g);

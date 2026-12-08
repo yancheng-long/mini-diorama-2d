@@ -624,14 +624,8 @@ func _render_frame() -> void:
 			"color": Color(1.0, 0.78, 0.38, 0.55 * mf_k),
 		})
 
-	# Priority 2: Night & Dusk dynamic lights (streetlights, shop, tactical flashlight, car headlights)
+	# Priority 2: Night & Dusk dynamic lights (streetlights, shop interior, car headlights — no player flashlight!)
 	if _night_mix > 0.05:
-		if not _dead:
-			shader_lights.append({
-				"pos": player_pos + facing_dir * 4.0, "z": 14.0, "radius": 135.0,
-				"color": Color(1.35, 1.28, 1.05) * _night_mix,
-				"cone_cos": 0.68, "dir": facing_dir,
-			})
 		for lp in world.lamps:
 			shader_lights.append({
 				"pos": lp, "z": 24.0, "radius": 135.0,
