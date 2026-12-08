@@ -1323,14 +1323,18 @@ func _render_frame() -> void:
 	})
 
 	# Wearable tactical field backpack mounted snugly on the player's upper back!
+	# Cancel z_offset * 0.65 depth boost so the backpack ONLY draws in front when the player's back faces the camera!
 	if not _dead:
+		var down_dir := Vector2.DOWN.rotated(_cam_angle)
+		var back_dot := down_dir.dot(-facing_dir)
+		var bag_bias := -10.5 * 0.65 + (0.6 if back_dot > 0.25 else -0.8)
 		_draw_items.append({
 			"tex": WorldData.TEX_WEAR_BACKPACK, "slices": 6, "rows": 1, "row": 0,
 			"pos": player_pos - facing_dir * 1.9, "rot": _player_angle,
 			"scale": Vector2(_player_squash.x * _wear_bag_squash.x, _player_squash.y * _wear_bag_squash.y),
 			"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
-			"lean_vec": _player_lean, "z_offset": 10.5, "no_shadow": true,
-			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			"lean_vec": _player_lean, "z_offset": 10.5, "depth_bias": bag_bias,
+			"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 
 	# Render held mineral water bottle OR compact handheld tactical flashlight right in the character's outstretched hand!
