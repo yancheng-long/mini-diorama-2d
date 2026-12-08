@@ -635,9 +635,8 @@ func _draw_left_portrait_panel(alpha: float) -> void:
 	var fb_pos := Vector2(cx - fbw * 0.5, char_pos.y + ch - fbh + 6.0)
 	var bag_mouth := Vector2(cx, fb_pos.y + 28.0)
 
-	# Pass B: BACK rim & dark interior opening of the front backpack (top 9 px of texture: y=0..9)
-	# Drawn BEHIND the character's forearms so the arms visibly cross OVER the back rim INTO the black opening!
-	var split_y := 9.0
+	# Pass B: BACK rim & full dark interior cavity of the front backpack (top 10.5 px: y=0..10.5)
+	var split_y := 10.5
 	var top_h := split_y * fb_sc
 	draw_texture_rect_region(
 		front_bag_tex,
@@ -646,27 +645,34 @@ func _draw_left_portrait_panel(alpha: float) -> void:
 		Color(1.0, 1.0, 1.0, alpha)
 	)
 
-	# Pass C: Articulated pixel-art arms angled clearly INWARD and DOWN INTO the dark backpack mouth!
-	var l_sh := char_pos + Vector2(cw * 0.27, ch * 0.34)
-	var r_sh := char_pos + Vector2(cw * 0.73, ch * 0.34)
-	# Right arm actively tracks dragged item inside the dark opening (or swings out when tossing!)
-	var r_target := bag_mouth + Vector2(14.0 + _char_hand_cur.x * 28.0 + _char_toss_t * 52.0, 16.0 + _char_hand_cur.y * 10.0 - _char_toss_t * 36.0)
-	var r_elbow := Vector2(r_sh.x + 18.0 + _char_hand_cur.x * 6.0, (r_sh.y + r_target.y) * 0.52)
-	# Left arm reaches cleanly inward into the left side of the dark opening!
-	var l_target := bag_mouth + Vector2(-18.0 + _char_hand_cur.x * 14.0, 16.0 - absf(_char_bounce) * 4.0)
-	var l_elbow := Vector2(l_sh.x - 18.0, (l_sh.y + l_target.y) * 0.52)
+	# Pass C: Articulated pixel-art arms plunging visibly INTO the black opening and deep behind the front zipper lip!
+	var l_sh := char_pos + Vector2(cw * 0.28, ch * 0.34)
+	var r_sh := char_pos + Vector2(cw * 0.72, ch * 0.34)
+	var r_target := bag_mouth + Vector2(10.0 + _char_hand_cur.x * 22.0 + _char_toss_t * 58.0, 34.0 + _char_hand_cur.y * 8.0 - _char_toss_t * 56.0)
+	var r_elbow := Vector2(r_sh.x + 14.0 + _char_hand_cur.x * 6.0, lerpf(r_sh.y, bag_mouth.y, 0.52))
+	var l_target := bag_mouth + Vector2(-12.0 + _char_hand_cur.x * 12.0, 34.0 - absf(_char_bounce) * 3.0)
+	var l_elbow := Vector2(l_sh.x - 14.0, lerpf(l_sh.y, bag_mouth.y, 0.52))
 
-	draw_line(l_sh, l_elbow, dark, 23.0)
-	draw_line(l_sh, l_elbow, shirt, 16.0)
-	draw_line(l_elbow, l_target, dark, 20.0)
-	draw_line(l_elbow, l_target, shirt, 14.0)
+	# Smoothly joined upper arms + forearms plunging deep into the dark mouth
+	draw_line(l_sh, l_elbow, dark, 21.0)
+	draw_line(l_elbow, l_target, dark, 18.0)
+	draw_circle(l_sh, 10.5, dark)
+	draw_circle(l_elbow, 9.5, dark)
+	draw_line(l_sh, l_elbow, shirt, 15.0)
+	draw_line(l_elbow, l_target, shirt, 13.0)
+	draw_circle(l_sh, 7.5, shirt)
+	draw_circle(l_elbow, 7.0, shirt)
 
-	draw_line(r_sh, r_elbow, dark, 23.0)
-	draw_line(r_sh, r_elbow, shirt, 16.0)
-	draw_line(r_elbow, r_target, dark, 20.0)
-	draw_line(r_elbow, r_target, shirt, 14.0)
+	draw_line(r_sh, r_elbow, dark, 21.0)
+	draw_line(r_elbow, r_target, dark, 18.0)
+	draw_circle(r_sh, 10.5, dark)
+	draw_circle(r_elbow, 9.5, dark)
+	draw_line(r_sh, r_elbow, shirt, 15.0)
+	draw_line(r_elbow, r_target, shirt, 13.0)
+	draw_circle(r_sh, 7.5, shirt)
+	draw_circle(r_elbow, 7.0, shirt)
 
-	# Pass D: FRONT lip & body of the backpack (y=9..38) drawn OVER the hands/wrists so hands disappear INSIDE the bag!
+	# Pass D: FRONT lip & full front body of the backpack (y=8..38) drawn OVER the deep forearms -> ZERO clipping!
 	draw_texture_rect_region(
 		front_bag_tex,
 		Rect2(fb_pos.x, fb_pos.y + top_h, fbw, fbh - top_h),
