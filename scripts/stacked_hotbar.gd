@@ -416,11 +416,41 @@ func _draw() -> void:
 		draw_rect(Rect2(sk.pos - Vector2(s * 0.5, s * 0.5), Vector2(s, s)), sk.col)
 
 
+func count_item_in_hotbar(item_id: String) -> int:
+	var total := 0
+	for sl in slots:
+		if String(sl.id) == item_id:
+			total += int(sl.count)
+	return total
+
+
+func consume_one_in_hotbar(item_id: String) -> bool:
+	for i in slots.size():
+		var sl := slots[i]
+		if String(sl.id) == item_id and int(sl.count) > 0:
+			sl.count = int(sl.count) - 1
+			if int(sl.count) <= 0:
+				sl.id = ""
+				sl.name = ""
+				sl.tex = null
+				sl.slices = 1
+				sl.count = 0
+			var sp := _slot_springs[i]
+			sp.vsx -= 2.2
+			sp.vsy += 2.2
+			sp.vdy += 28.0
+			queue_redraw()
+			return true
+	return false
+
+
 func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
 	if item_id == "revolver":
 		return WorldData.TEX_UI_REVOLVER_HD
 	if item_id == "water":
 		return WorldData.TEX_UI_WATER_HD
+	if item_id == "ammo":
+		return WorldData.TEX_UI_AMMO_HD
 	return fallback
 
 
@@ -429,6 +459,8 @@ func _hd_slices_for(item_id: String, fallback: int) -> int:
 		return 12
 	if item_id == "water":
 		return 15
+	if item_id == "ammo":
+		return 10
 	return fallback
 
 

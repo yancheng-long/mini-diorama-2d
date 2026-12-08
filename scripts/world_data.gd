@@ -39,6 +39,9 @@ const TEX_UI_OPEN_BACKPACK := preload("res://assets/sprites/ui_open_backpack_sta
 const TEX_UI_FRONT_BACKPACK := preload("res://assets/sprites/ui_front_backpack.png")
 const TEX_UI_SMARTWATCH := preload("res://assets/sprites/ui_smartwatch_stack.png")
 const TEX_UI_DAY_NIGHT_DIAL := preload("res://assets/sprites/ui_day_night_dial.png")
+const TEX_AMMO_BOX := preload("res://assets/sprites/prop_ammo_box.png")
+const TEX_UI_AMMO_HD := preload("res://assets/sprites/ui_item_ammo_hd.png")
+const TEX_UI_REVOLVER_CYLINDER := preload("res://assets/sprites/ui_revolver_cylinder.png")
 const TEX_UI_CHARS_HD := [
 	preload("res://assets/sprites/ui_char_hd_0.png"),
 	preload("res://assets/sprites/ui_char_hd_1.png"),
@@ -86,6 +89,7 @@ var static_props: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
 var lamps: Array[Vector2] = []
 var bottles: Array[Dictionary] = []
+var ammo_pickups: Array[Dictionary] = []
 var glass_panels: Array[Dictionary] = []
 var revolver_pickup: Dictionary = {}
 var door_open: bool = false
@@ -170,8 +174,12 @@ func build_district() -> void:
 	_add_prop_box(TEX_SHELF, 22, Vector2(152, -118), Vector2(26, 6))
 	_add_prop_box(TEX_COUNTER, 15, Vector2(106, -124), Vector2(22, 8))
 
-	# Revolver placed cleanly on the open countertop next to the bottle (clear of the POS register!)
+	# Revolver & 6-round .38 ammo boxes inside the convenience store!
 	revolver_pickup = {"pos": Vector2(107, -124), "z_offset": 10.5, "collected": false}
+	ammo_pickups = [
+		{"pos": Vector2(100, -124), "z_offset": 10.5, "count": 6, "collected": false},
+		{"pos": Vector2(138, -142), "z_offset": 0.0,  "count": 6, "collected": false},
+	]
 
 	# Surrounding weathered city blocks (spaced cleanly around the larger 96x72 convenience store)
 	_add_building(TEX_BLDG_TALL, 44, Vector2(-126, -126), Vector2(40, 32))

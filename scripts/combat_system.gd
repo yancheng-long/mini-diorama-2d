@@ -26,10 +26,14 @@ const SHAKES := [1.8, 0.85, 3.0]
 const IMPULSES := [70.0, 42.0, 88.0]
 const VOLUMES := [-2.5, -4.5, -1.8]
 
+const RELOAD_PER_ROUND := 0.42
+
 var selected: int = 0
 var ammo: Array[int] = [6, 18, 5]
 var fire_delay: float = 0.0
 var reload_t: float = 0.0
+var reloading_one: bool = false
+var reload_round_t: float = 0.0
 var muzzle_flash_t: float = 0.0
 var muzzle_pos: Vector2 = Vector2.ZERO
 
@@ -63,29 +67,66 @@ func play_sfx(stream: AudioStream, vol_db: float = -4.0, jitter: float = 0.04) -
 func switch_weapon() -> void:
 	selected = (selected + 1) % 3
 	reload_t = 0.0
+	reloading_one = false
+	reload_round_t = 0.0
 
 
-func start_reload() -> void:
-	if reload_t <= 0.0 and ammo[selected] < AMMO_LIMITS[selected]:
-		reload_t = RELOAD_TIMES[selected]
-		play_sfx(SFX_RELOADS[selected], -5.0, 0.02)
+func start_reload(has_hotbar_ammo: bool = false) -> bool:
+	if reloading_one:
+		return false
+	if ammo[selected] >= AMMO_LIMITS[selected]:
+		return false
+	if not has_hotbar_ammo:
+		return false
+	reloading_one = true
+	reload_round_t = 0.0
+	return true
 
 
-func tick(delta: float) -> void:
+func load_single_round() -> bool:
+	if ammo[0] >= AMMO_LIMITS[0]:
+		return false
+	ammo[0] += 1
+	play_sfx(SFX_RELOADS[0], -5.0, 0.05)
+	return true
+
+
+func get_reload_progress() -> float:
+	if not reloading_one:
+		return 0.0
+	return clampf(reload_round_t / RELOAD_PER_ROUND, 0.0, 1.0)
+
+
+func tick(delta: float, has_hotbar_ammo: Callable = Callable(), consume_hotbar_ammo: Callable = Callable()) -> void:
 	fire_delay = maxf(0.0, fire_delay - delta)
 	muzzle_flash_t = maxf(0.0, muzzle_flash_t - delta)
-	if reload_t > 0.0:
-		reload_t -= delta
-		if reload_t <= 0.0:
-			ammo[selected] = AMMO_LIMITS[selected]
+	if reloading_one:
+		if ammo[selected] >= AMMO_LIMITS[selected] or (has_hotbar_ammo.is_valid() and not bool(has_hotbar_ammo.call())):
+			reloading_one = false
+			reload_round_t = 0.0
+		else:
+			reload_round_t += delta
+			if reload_round_t >= RELOAD_PER_ROUND:
+				reload_round_t = 0.0
+				if not consume_hotbar_ammo.is_valid() or bool(consume_hotbar_ammo.call()):
+					ammo[selected] += 1
+					play_sfx(SFX_RELOADS[selected], -5.5, 0.06)
+				if ammo[selected] >= AMMO_LIMITS[selected] or (has_hotbar_ammo.is_valid() and not bool(has_hotbar_ammo.call())):
+					reloading_one = false
 
 
 func fire(player_pos: Vector2, player_angle: float, aiming: bool) -> Dictionary:
-	if fire_delay > 0.0 or reload_t > 0.0:
+	if fire_delay > 0.0:
 		return {}
+	# NO automatic reload! Dry-fire when empty — player must manually press bullets in bag or press R with hotbar ammo!
 	if ammo[selected] <= 0:
-		start_reload()
+		fire_delay = 0.22
+		play_sfx(SFX_RELOADS[0], -14.0, 0.25)
 		return {}
+
+	# Interrupt one-by-one reload immediately if player pulls the trigger in an emergency!
+	reloading_one = false
+	reload_round_t = 0.0
 
 	ammo[selected] -= 1
 	fire_delay = FIRE_DELAYS[selected]
@@ -131,15 +172,15 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool) -> Dictionary:
 			"size": randf_range(2.2, 3.8), "col": Color(0.76, 0.75, 0.73, 0.34), "base_a": 0.34,
 		})
 
-	# 4. Ejected brass shell casing (carbine & shotgun eject shells; revolver keeps casings in cylinder)
+	# 4. Ejected physical brass shell casing dropping & bouncing onto the pavement!
 	var side := Vector2(-aim_dir.y, aim_dir.x)
-	if selected != 0:
-		_renderer.particles.append({
-			"pos": player_pos + aim_dir * 3.0,
-			"vel": side * randf_range(24.0, 44.0) + Vector2(randf_range(-8, 8), randf_range(-8, 8)),
-			"z": 16.0, "vz": randf_range(26.0, 42.0), "life": 0.65, "max_life": 0.65,
-			"size": 1.6, "col": Color("d8b256"),
-		})
+	_renderer.particles.append({
+		"pos": player_pos + aim_dir * 3.5,
+		"vel": side * randf_range(24.0, 46.0) + Vector2(randf_range(-10, 10), randf_range(-10, 10)),
+		"z": 16.0, "vz": randf_range(28.0, 46.0), "drag": 3.2, "grav": 135.0,
+		"life": 2.4, "max_life": 2.4, "base_a": 1.0,
+		"size": 1.7, "col": Color("e2be5c"),
+	})
 
 	var pellets := 5 if selected == 2 else 1
 	var spread := (0.025 if aiming else 0.075) if selected != 2 else (0.14 if aiming else 0.22)

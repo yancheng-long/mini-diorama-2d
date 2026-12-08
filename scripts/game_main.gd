@@ -139,6 +139,7 @@ func _ready() -> void:
 	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
 	hud.backpack.item_used.connect(_on_backpack_item_used)
 	hud.backpack.item_dropped_to_world.connect(_on_backpack_item_dropped)
+	hud.backpack.try_load_revolver_cb = _try_manual_load_revolver
 	hud.quick_wheel.action_triggered.connect(_on_quick_wheel_action)
 	hud.radio_menu.action_selected.connect(_on_radio_menu_action)
 
@@ -269,7 +270,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					combat.switch_weapon()
 			KEY_R:
 				if not _dead and _equipped_id() == "revolver":
-					combat.start_reload()
+					_try_start_hotbar_reload()
 			KEY_G:
 				_blur_enabled = not _blur_enabled
 				_update_lighting()
@@ -399,6 +400,25 @@ func _on_backpack_item_used(item_id: String) -> void:
 		_consume_water_anywhere()
 
 
+func _try_manual_load_revolver() -> bool:
+	if combat.load_single_round():
+		var xform := get_viewport().get_canvas_transform()
+		var up_dir := Vector2.UP.rotated(_cam_angle)
+		hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "+1 发已压入弹巢", Color("f2d272"))
+		return true
+	return false
+
+
+func _try_start_hotbar_reload() -> void:
+	var has_hb_ammo := hud.hotbar.count_item_in_hotbar("ammo") > 0
+	if not has_hb_ammo:
+		var xform := get_viewport().get_canvas_transform()
+		var up_dir := Vector2.UP.rotated(_cam_angle)
+		hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "请先将子弹拖入底部快捷栏", Color("e8846c"))
+		return
+	combat.start_reload(true)
+
+
 func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -> void:
 	var drop_dir := Vector2.RIGHT.rotated(_player_angle + randf_range(-0.55, 0.55))
 	var drop_pos := player_pos + drop_dir * randf_range(12.0, 17.0)
@@ -407,6 +427,8 @@ func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -
 	if item_id == "water":
 		bag = maxi(0, bag - count)
 		world.bottles.append({"pos": drop_pos, "z_offset": 0.0, "collected": false})
+	elif item_id == "ammo":
+		world.ammo_pickups.append({"pos": drop_pos, "z_offset": 0.0, "count": count, "collected": false})
 	elif item_id == "revolver":
 		world.revolver_pickup = {"pos": drop_pos, "z_offset": 0.0, "collected": false}
 		if hud.backpack.count_item_total("revolver") <= 0:
@@ -438,7 +460,7 @@ func _on_quick_wheel_action(action_id: String) -> void:
 			_consume_water_anywhere()
 		"reload_gun":
 			if has_revolver:
-				combat.start_reload()
+				_try_start_hotbar_reload()
 		"open_bag":
 			_toggle_backpack()
 		"equip_gun":
@@ -512,6 +534,18 @@ func do_interact(target: Dictionary) -> void:
 			hud.hotbar.fly_pickup_to_slot(start_screen, "water", "矿泉水", WorldData.TEX_BOTTLE, 5, true)
 			_spawn_grab_ripple(target_pos, start_z)
 			hud.spawn_float_toast(screen_p, "+1 矿泉水", Color("8cd8f8"))
+	elif target.kind == "ammo_box":
+		var ab: Dictionary = target.ref
+		if not ab.collected:
+			target_pos = ab.pos
+			ab.collected = true
+			var cnt: int = int(ab.get("count", 6))
+			var start_z := float(ab.get("z_offset", 0.0))
+			for _k in cnt:
+				hud.backpack.add_pouch_item("ammo", ".38 子弹", WorldData.TEX_UI_AMMO_HD, 10)
+			combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
+			_spawn_grab_ripple(target_pos, start_z)
+			hud.spawn_float_toast(screen_p, "+%d 发 .38 子弹（散落入背囊）" % cnt, Color("f0ce68"))
 
 	# Trigger expressive universal upper-body reach-and-grab animation
 	var to_t := target_pos - player_pos
@@ -599,7 +633,11 @@ func _process(delta: float) -> void:
 		if not _clock_paused:
 			_hour = fposmod(_hour + world_dt * 0.08, 24.0)
 			_update_lighting()
-		combat.tick(world_dt)
+		combat.tick(
+			world_dt,
+			func(): return hud.hotbar.count_item_in_hotbar("ammo") > 0,
+			func(): return hud.hotbar.consume_one_in_hotbar("ammo")
+		)
 		if not hud.backpack.is_open:
 			_tick_player(world_dt)
 		else:
@@ -620,6 +658,15 @@ func _process(delta: float) -> void:
 		combat.format_status(_blur_enabled, eq == "revolver"),
 		bag, false, health, prompt_txt, xform * top_p,
 		crowd.count_alive_zombies(), crowd.pending_spawn
+	)
+	hud.ammo_cylinder.set_state(
+		has_revolver and eq == "revolver",
+		combat.ammo[combat.selected],
+		CombatSystem.AMMO_LIMITS[combat.selected],
+		hud.hotbar.count_item_in_hotbar("ammo"),
+		combat.reloading_one,
+		combat.get_reload_progress(),
+		xform * top_p
 	)
 	if not _hovered_interact.is_empty():
 		var tip_world: Vector2 = _hovered_interact.pos + up_dir * float(_hovered_interact.top_z)
@@ -878,6 +925,19 @@ func _tick_interaction() -> void:
 				"pos": b.pos, "top_z": float(b.get("z_offset", 0.0)) + 6.0,
 			}
 
+	for ab in world.ammo_pickups:
+		if ab.collected:
+			continue
+		var ad := mouse_world.distance_to(ab.pos)
+		if ad < best_d:
+			best_d = ad
+			var cnt: int = int(ab.get("count", 6))
+			_hovered_interact = {
+				"kind": "ammo_box", "ref": ab, "name": ".38 子弹 ×%d" % cnt, "action": "拾取",
+				"in_range": player_pos.distance_to(ab.pos) <= 38.0,
+				"pos": ab.pos, "top_z": float(ab.get("z_offset", 0.0)) + 5.0,
+			}
+
 
 func _tick_camera(delta: float) -> void:
 	var cam_turn := 0.0
@@ -922,7 +982,7 @@ func _render_frame() -> void:
 		"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 	})
 
-	# Revolver pickup on the convenience store checkout counter
+	# Revolver & 6-round .38 ammo box pickups inside the convenience store
 	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
 		var rpos: Vector2 = world.revolver_pickup.pos
 		var roff := rpos - player_pos
@@ -933,6 +993,20 @@ func _render_frame() -> void:
 			"spacing_mul": 1.0, "flash": 0.0, "outline": rout,
 			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
 			"z_offset": float(world.revolver_pickup.z_offset), "_depth": 0.0,
+		})
+
+	for ab in world.ammo_pickups:
+		if ab.collected:
+			continue
+		var apos: Vector2 = ab.pos
+		var aoff := apos - player_pos
+		var aout := 1.0 if (aoff.length() < 52.0 and aoff.normalized().dot(facing_dir) > 0.0) else 0.0
+		_draw_items.append({
+			"tex": WorldData.TEX_AMMO_BOX, "slices": 4, "rows": 1, "row": 0,
+			"pos": apos, "rot": 0.15, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": aout,
+			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
+			"z_offset": float(ab.get("z_offset", 0.0)), "_depth": 0.0,
 		})
 
 	# Convenience store roof + Chinese 2020s signboard (smoothly fades out when player enters!)

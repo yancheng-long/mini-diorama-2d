@@ -12,7 +12,9 @@ signal item_used(item_id: String)
 signal item_dropped_to_world(item_id: String, item_name: String, count: int)
 signal hotbar_modified
 
-const MAX_CAPACITY := 8
+var try_load_revolver_cb: Callable = Callable()
+
+const MAX_CAPACITY := 10
 const BELT_SLOT := 44.0
 const BELT_GAP := 6.0
 
@@ -20,6 +22,7 @@ const BELT_GAP := 6.0
 const ITEM_SPECS := {
 	"revolver": {"vol": 2, "radius": 34.0, "hd_slices": 12, "hd_scale": 2.35, "usable": false, "name": "左轮手枪"},
 	"water":    {"vol": 1, "radius": 24.0, "hd_slices": 15, "hd_scale": 2.45, "usable": true,  "name": "矿泉水"},
+	"ammo":     {"vol": 0, "radius": 15.0, "hd_slices": 10, "hd_scale": 2.10, "usable": false, "name": ".38 子弹"},
 }
 
 # Outfit color palettes matching WorldData.TEX_OUTFITS[0..5] for the Bongo-Cat portrait!
@@ -145,6 +148,8 @@ func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
 		return WorldData.TEX_UI_REVOLVER_HD
 	if item_id == "water":
 		return WorldData.TEX_UI_WATER_HD
+	if item_id == "ammo":
+		return WorldData.TEX_UI_AMMO_HD
 	return fallback
 
 
@@ -496,9 +501,41 @@ func _try_grab() -> void:
 		_dragging = {"source": "belt", "orig_slot": bi, "orig_count": orig_cnt, "item": it, "prev_mouse": _mouse_pos}
 
 
+func _find_revolver_under(screen_pos: Vector2) -> Dictionary:
+	# Check pouch items first
+	var pouch_c := _pouch_rect.get_center()
+	for i in range(pouch_items.size() - 1, -1, -1):
+		var it := pouch_items[i]
+		if String(it.id) == "revolver" and (pouch_c + Vector2(it.pos)).distance_to(screen_pos) <= float(it.radius) * 1.25:
+			return {"where": "pouch", "idx": i}
+	# Check bottom hotbar slots!
+	var bi := _find_belt_slot_at(screen_pos)
+	if bi >= 0 and _hotbar != null and String(_hotbar.slots[bi].id) == "revolver":
+		return {"where": "belt", "idx": bi}
+	return {}
+
+
 func _try_release() -> void:
 	var it: Dictionary = _dragging.item
 	var release_vel := ((_mouse_pos - Vector2(_dragging.prev_mouse)) * 42.0).limit_length(360.0)
+
+	# 0. Manual tactical bullet loading: drop a loose ".38 ammo" directly onto a Revolver (in pouch OR hotbar)!
+	if String(it.id) == "ammo":
+		var rev_hit := _find_revolver_under(_mouse_pos)
+		if not rev_hit.is_empty() and try_load_revolver_cb.is_valid():
+			if bool(try_load_revolver_cb.call()):
+				if String(rev_hit.where) == "pouch":
+					var rev_it := pouch_items[int(rev_hit.idx)]
+					rev_it.vsx = 6.5
+					rev_it.vsy = -6.5
+				elif _hotbar != null:
+					var sp: Dictionary = _hotbar._slot_springs[int(rev_hit.idx)]
+					sp.vsx += 4.5
+					sp.vsy -= 4.5
+					sp.vdy += 42.0
+				_dragging = {}
+				_char_vbounce += 5.5
+				return
 
 	# 1. Dropped into Quick Belt slot?
 	var bi := _find_belt_slot_at(_mouse_pos)
@@ -588,7 +625,15 @@ func _draw() -> void:
 		_draw_hd_stacked_item(dit.hd_tex, int(dit.hd_slices), _mouse_pos + Vector2(10.0, 18.0), sc, float(dit.rot), Color(0.01, 0.02, 0.02, 0.42))
 		_draw_hd_stacked_item(dit.hd_tex, int(dit.hd_slices), _mouse_pos - Vector2(0.0, 12.0), sc, float(dit.rot), Color(1.0, 1.0, 1.0, 1.0))
 
-		if outside:
+		var over_rev := (String(dit.id) == "ammo") and (not _find_revolver_under(_mouse_pos).is_empty())
+		if over_rev:
+			var tip := "松手压入左轮弹巢 (+1)"
+			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 26.0, sz.x + 20.0, 22.0)
+			draw_rect(pr, Color(0.28, 0.22, 0.08, 0.94))
+			draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.92, 0.76, 0.34, 0.96))
+			draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.92, 0.72))
+		elif outside:
 			var tip := "松手丢弃到地面"
 			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
 			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 28.0, sz.x + 20.0, 22.0)

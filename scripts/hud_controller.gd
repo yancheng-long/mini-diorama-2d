@@ -10,11 +10,11 @@ signal backpack_toggled
 
 var hotbar := StackedHotbar.new()
 var day_night_dial := DayNightDialUI.new()
+var ammo_cylinder := AmmoCylinderUI.new()
 var backpack := BackpackUI.new()
 var quick_wheel := QuickWheelUI.new()
 var smartwatch := SmartwatchUI.new()
 var radio_menu := RadioMenuUI.new()
-var _status_label := Label.new()
 var _fps_label := Label.new()
 var _perf_label := Label.new()
 var _prompt_label := Label.new()
@@ -30,6 +30,7 @@ func _ready() -> void:
 
 	add_child(hotbar)
 	add_child(day_night_dial)
+	add_child(ammo_cylinder)
 	add_child(quick_wheel)
 	add_child(backpack)
 	add_child(smartwatch)
@@ -40,10 +41,6 @@ func _ready() -> void:
 	smartwatch.clock_step_requested.connect(func(h: float): clock_step_requested.emit(h))
 	day_night_dial.clock_pause_toggled.connect(func(): clock_pause_toggled.emit())
 	day_night_dial.clock_step_requested.connect(func(h: float): clock_step_requested.emit(h))
-
-	_status_label.position = Vector2(20, 16)
-	_status_label.add_theme_constant_override("outline_size", 6)
-	add_child(_status_label)
 
 	add_child(_fps_label)
 	_fps_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 20)
@@ -147,9 +144,8 @@ func update_hover_tooltip(visible_flag: bool, screen_pos: Vector2, item_name: St
 	_hover_box.position = screen_pos - Vector2(sz.x * 0.5, sz.y + 8.0)
 
 
-func update_hud(status_txt: String, _bag: int, _inv_open: bool, _health: int, prompt_txt: String, marker_screen_pos: Vector2, alive_z: int, pending_z: int) -> void:
+func update_hud(_status_txt: String, _bag: int, _inv_open: bool, _health: int, prompt_txt: String, marker_screen_pos: Vector2, alive_z: int, pending_z: int) -> void:
 	_fps_label.text = "FPS：%d" % Engine.get_frames_per_second()
-	_status_label.text = status_txt
 	_prompt_label.text = prompt_txt
 	_marker_label.visible = not (backpack.is_open or quick_wheel.is_open or radio_menu.is_open or smartwatch.expanded)
 	_marker_label.position = marker_screen_pos - Vector2(7, 20)
