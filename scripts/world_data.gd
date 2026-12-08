@@ -152,8 +152,8 @@ func build_district() -> void:
 	_add_prop_box(TEX_SHELF, 22, Vector2(152, -118), Vector2(26, 6))
 	_add_prop_box(TEX_COUNTER, 15, Vector2(106, -124), Vector2(22, 8))
 
-	# Revolver placed on the checkout counter inside the convenience store!
-	revolver_pickup = {"pos": Vector2(111, -124), "z_offset": 10.5, "collected": false}
+	# Revolver placed cleanly on the open countertop next to the bottle (clear of the POS register!)
+	revolver_pickup = {"pos": Vector2(107, -124), "z_offset": 10.5, "collected": false}
 
 	# Surrounding weathered city blocks (spaced cleanly around the larger 96x72 convenience store)
 	_add_building(TEX_BLDG_TALL, 44, Vector2(-126, -126), Vector2(40, 32))

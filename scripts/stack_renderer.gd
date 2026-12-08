@@ -79,7 +79,7 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		var p: Vector2 = item.pos
 		if absf(p.x - view_center.x) > max_dx or absf(p.y - view_center.y) > max_dy:
 			continue
-		item._depth = down_dir.dot(p) + float(item.get("depth_bias", 0.0))
+		item._depth = down_dir.dot(p) + float(item.get("depth_bias", 0.0)) + float(item.get("z_offset", 0.0)) * 0.65
 		_visible_cache.append(item)
 	_visible_cache.sort_custom(_sort_depth)
 
