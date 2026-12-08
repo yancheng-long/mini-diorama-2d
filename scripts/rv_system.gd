@@ -65,9 +65,21 @@ func setup() -> void:
 			"rv_fridge", "fridge", Vector2(26.0, -18.5), Vector2(10.0, 7.5),
 			WorldData.TEX_RV_KITCHEN, WorldData.TEX_RV_KITCHEN, WorldData.TEX_UI_FRIDGE_HD
 		),
+		SearchableContainer.create_instance(
+			"rv_storage", "fridge", Vector2(-14.0, -18.5), Vector2(14.0, 7.5),
+			WorldData.TEX_RV_KITCHEN, WorldData.TEX_RV_KITCHEN, WorldData.TEX_UI_FRIDGE_HD
+		),
 	]
 	inner_containers[0].name = "车内储物柜"
 	inner_containers[1].name = "车载小冰箱"
+	inner_containers[2].name = "房车储物橱柜"
+	for c in inner_containers:
+		c["is_rv"] = true
+	# Make the main RV storage cupboard pre-unlocked so player can immediately store & organize supplies!
+	inner_containers[2].searched_world = true
+	for z in inner_containers[2].zones:
+		z.state = "revealed"
+		z.items.clear()
 	inner_pickups = [
 		{"kind": "bottle", "name": "矿泉水", "pos": Vector2(-18.0, -16.0), "z_offset": 7.0, "collected": false},
 		{"kind": "battery", "name": "干电池", "pos": Vector2(4.0, -16.0), "z_offset": 7.0, "collected": false},

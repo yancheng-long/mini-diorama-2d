@@ -55,15 +55,15 @@ func _draw() -> void:
 	draw_rect(Rect2(cab_p - Vector2(4.0, 7.5), Vector2(8.0, 15.0)), cab_col)
 
 	# 3. Build depth-sorted draw list IDENTICAL to Convenience Store hollow walls + furniture + player!
+	# Every wall segment sorts dynamically along down_dir so Q/E camera rotation works cleanly at ALL angles (0..360 deg)!
 	var wall_top_y := center.y - fh * 0.5
 	var wall_bot_y := center.y + fh * 0.5
 	var wall_left_x := center.x - fw * 0.5
 	var draw_list: Array[Dictionary] = []
 
-	# Back/top camper wall & rear rounded wall (always behind player!)
-	draw_list.append({"kind": "back_wall", "depth": down_dir.dot(Vector2(center.x, wall_top_y)) - 8.0})
-	# Front/bottom camper wall with windows & side door cutout (sorts IN FRONT of player legs, identical to store front glass wall!)
-	draw_list.append({"kind": "front_wall", "depth": down_dir.dot(Vector2(center.x, wall_bot_y)) + 8.0})
+	draw_list.append({"kind": "wall_top", "depth": down_dir.dot(Vector2(center.x, wall_top_y))})
+	draw_list.append({"kind": "wall_bot", "depth": down_dir.dot(Vector2(center.x, wall_bot_y))})
+	draw_list.append({"kind": "wall_left", "depth": down_dir.dot(Vector2(wall_left_x, center.y))})
 
 	for pr in rv.inner_props:
 		var wp := center + Vector2(pr.pos) * sc_pop
@@ -93,10 +93,14 @@ func _draw() -> void:
 	var px_3x := (1.0 / 3.0) * sc_pop
 	for item in draw_list:
 		var k := String(item.kind)
-		if k == "back_wall":
-			_draw_camper_wall(wall_left_x, wall_top_y, fw, fh, sc_pop, alpha, true)
-		elif k == "front_wall":
-			_draw_camper_wall(wall_left_x, wall_bot_y - 2.6 * sc_pop, fw, fh, sc_pop, alpha, false)
+		if k == "wall_top":
+			_draw_camper_wall_seg(Vector2(wall_left_x, wall_top_y), Vector2(fw * 0.84, 3.0 * sc_pop), [Vector2(0.16, 0.32), Vector2(0.40, 0.56), Vector2(0.62, 0.76)], false, up_dir, down_dir.dot(Vector2(0, -1)) > 0.0, sc_pop, alpha)
+		elif k == "wall_bot":
+			# Lower wall split around the side camper doorway (0.68..0.80)
+			_draw_camper_wall_seg(Vector2(wall_left_x, wall_bot_y - 3.0 * sc_pop), Vector2(fw * 0.68, 3.0 * sc_pop), [Vector2(0.20, 0.44), Vector2(0.54, 0.82)], false, up_dir, down_dir.dot(Vector2(0, 1)) > 0.0, sc_pop, alpha)
+			_draw_camper_wall_seg(Vector2(wall_left_x + fw * 0.80, wall_bot_y - 3.0 * sc_pop), Vector2(fw * 0.04, 3.0 * sc_pop), [], false, up_dir, down_dir.dot(Vector2(0, 1)) > 0.0, sc_pop, alpha)
+		elif k == "wall_left":
+			_draw_camper_wall_seg(Vector2(wall_left_x, wall_top_y), Vector2(3.0 * sc_pop, fh), [Vector2(0.20, 0.80)], true, up_dir, down_dir.dot(Vector2(-1, 0)) > 0.0, sc_pop, alpha)
 		elif k == "prop":
 			var ptex: Texture2D = item.tex
 			var pslices: int = int(item.slices)
@@ -153,36 +157,47 @@ func _draw() -> void:
 	draw_texture_rect(glow_tex, Rect2(center - Vector2(cr, cr * 0.65), Vector2(cr * 2.0, cr * 1.3)), false, Color(1.0, 0.86, 0.56, 0.14 * alpha))
 
 
-func _draw_camper_wall(left_x: float, base_y: float, fw: float, fh: float, sc_pop: float, alpha: float, is_back: bool) -> void:
+func _draw_camper_wall_seg(origin: Vector2, size: Vector2, win_spans: Array, is_vertical: bool, up_dir: Vector2, is_front_facing: bool, sc_pop: float, alpha: float) -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	# 7-layer vintage cream/aluminum RV curved wall shell with panoramic windows & wood blinds!
-	var wall_len := fw * 0.84
-	for wl in 7:
-		var wy := base_y - float(wl) * 1.05 * sc_pop
-		var f := float(wl) / 6.0
-		var wcol := Color(0.56, 0.54, 0.48).lerp(Color(0.84, 0.82, 0.76), f)
-		wcol.a = alpha if is_back else (0.78 * alpha)
-		if is_back:
-			draw_rect(Rect2(left_x, wy, wall_len, 2.8 * sc_pop), wcol)
-			# Rear curved end wall + panoramic rear window
-			draw_rect(Rect2(left_x, wy, 2.8 * sc_pop, fh), wcol)
-			if wl >= 2 and wl <= 5:
-				draw_rect(Rect2(left_x, wy + fh * 0.22, 2.6 * sc_pop, fh * 0.56), Color(0.42, 0.58, 0.68, alpha))
-				# Side awning windows along upper wall
-				draw_rect(Rect2(left_x + fw * 0.18, wy, fw * 0.16, 2.4 * sc_pop), Color(0.42, 0.58, 0.68, alpha))
-				draw_rect(Rect2(left_x + fw * 0.42, wy, fw * 0.16, 2.4 * sc_pop), Color(0.42, 0.58, 0.68, alpha))
-				draw_rect(Rect2(left_x + fw * 0.64, wy, fw * 0.14, 2.4 * sc_pop), Color(0.42, 0.58, 0.68, alpha))
-			if wl == 6:
-				# Warm wooden Venetian blind valances above windows (matching reference photo!)
-				for bx in [0.18, 0.42, 0.64]:
-					draw_rect(Rect2(left_x + fw * bx, wy, fw * 0.15, 2.0 * sc_pop), Color(0.48, 0.30, 0.18, alpha))
+	# 20-layer true 2.5D sprite-stacked camper walls extruding strictly along up_dir (works at ALL camera angles!)
+	# Includes solid lower wainscot (0..6), real translucent panoramic glass windows (7..16), and upper valance/roof trim (17..19)!
+	var layers := 20
+	var step := 0.82 * sc_pop
+	var wall_a := (0.62 if is_front_facing else 1.0) * alpha
+	for wl in layers:
+		var off := up_dir * (float(wl) * step)
+		var f := float(wl) / float(layers - 1)
+		var wcol := Color(0.58, 0.55, 0.49).lerp(Color(0.88, 0.85, 0.78), f)
+		wcol.a = wall_a
+		var in_win_h := (wl >= 7 and wl <= 16)
+		if not in_win_h or win_spans.is_empty():
+			draw_rect(Rect2(origin + off, size), wcol)
+			# Wooden Venetian blind valence strip right above glass windows (wl == 17)
+			if wl == 17 and not win_spans.is_empty():
+				for sp in win_spans:
+					var w0 := float(sp.x)
+					var w1 := float(sp.y)
+					var r_val := Rect2(origin + off + Vector2(0.0, size.y * w0), Vector2(size.x, size.y * (w1 - w0))) if is_vertical else Rect2(origin + off + Vector2(size.x * w0, 0.0), Vector2(size.x * (w1 - w0), size.y))
+					draw_rect(r_val, Color(0.46, 0.28, 0.16, wall_a))
 		else:
-			# Front lower wall with clean doorway gap at x=69%..80% (side camper door!)
-			draw_rect(Rect2(left_x, wy, fw * 0.68, 2.6 * sc_pop), wcol)
-			draw_rect(Rect2(left_x + fw * 0.80, wy, fw * 0.04, 2.6 * sc_pop), wcol)
-			if wl >= 2 and wl <= 5:
-				draw_rect(Rect2(left_x + fw * 0.20, wy, fw * 0.18, 2.2 * sc_pop), Color(0.42, 0.58, 0.68, 0.72 * alpha))
-				draw_rect(Rect2(left_x + fw * 0.44, wy, fw * 0.18, 2.2 * sc_pop), Color(0.42, 0.58, 0.68, 0.72 * alpha))
+			# Split wall around translucent glass window panes!
+			var cur := 0.0
+			for sp in win_spans:
+				var w0 := float(sp.x)
+				var w1 := float(sp.y)
+				if w0 > cur:
+					var r_sol := Rect2(origin + off + Vector2(0.0, size.y * cur), Vector2(size.x, size.y * (w0 - cur))) if is_vertical else Rect2(origin + off + Vector2(size.x * cur, 0.0), Vector2(size.x * (w0 - cur), size.y))
+					draw_rect(r_sol, wcol)
+				# Translucent tinted panoramic RV glass pane + crisp dark aluminum frame!
+				var r_gl := Rect2(origin + off + Vector2(0.0, size.y * w0), Vector2(size.x, size.y * (w1 - w0))) if is_vertical else Rect2(origin + off + Vector2(size.x * w0, 0.0), Vector2(size.x * (w1 - w0), size.y))
+				var gl_col := Color(0.52, 0.74, 0.86, 0.42 * wall_a) if (wl == 12 or wl == 13) else Color(0.32, 0.52, 0.64, 0.34 * wall_a)
+				if wl == 7 or wl == 16:
+					gl_col = Color(0.20, 0.24, 0.28, 0.92 * wall_a)
+				draw_rect(r_gl, gl_col)
+				cur = w1
+			if cur < 1.0:
+				var r_end := Rect2(origin + off + Vector2(0.0, size.y * cur), Vector2(size.x, size.y * (1.0 - cur))) if is_vertical else Rect2(origin + off + Vector2(size.x * cur, 0.0), Vector2(size.x * (1.0 - cur), size.y))
+				draw_rect(r_end, wcol)
 
 
 func _draw_refined_player(wp: Vector2, sc_pop: float, alpha: float, up_dir: Vector2) -> void:

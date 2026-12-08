@@ -1037,23 +1037,26 @@ func _process(delta: float) -> void:
 	else:
 		hud.update_hover_tooltip(false, Vector2.ZERO, "", "", false)
 
-	# World-space circular search progress ring (only triggers on first search of a container)
+	# World-space circular search progress ring (works identically in both Convenience Store AND RV interior!)
 	if not _active_search.is_empty():
 		var sc: Dictionary = _active_search.container
-		if _dead or hud.backpack.is_open or hud.radio_menu.is_open or player_pos.distance_to(sc.pos) > 48.0:
+		var is_rv_c := bool(sc.get("is_rv", false))
+		var dist_p := rv.inner_player_pos.distance_to(Vector2(sc.pos)) if is_rv_c else player_pos.distance_to(Vector2(sc.pos))
+		var ring_base := (rv.pos + Vector2(sc.pos)) if is_rv_c else Vector2(sc.pos)
+		if _dead or hud.backpack.is_open or hud.radio_menu.is_open or dist_p > 52.0 or (is_rv_c and not rv.in_interior):
 			_active_search = {}
 			hud.search_ring.set_search_state(false, Vector2.ZERO, 0.0)
 		else:
 			_active_search.t = float(_active_search.t) + world_dt
 			var dur: float = maxf(0.05, float(_active_search.dur))
 			var prog := clampf(float(_active_search.t) / dur, 0.0, 1.0)
-			var ring_world: Vector2 = sc.pos + up_dir * (float(sc.world_slices) * 0.55 * _renderer.layer_spacing)
+			var ring_world: Vector2 = ring_base + up_dir * (10.0 if is_rv_c else float(sc.world_slices) * 0.55 * _renderer.layer_spacing)
 			hud.search_ring.set_search_state(true, xform * ring_world, prog, "搜索中")
 			if float(_active_search.t) >= dur:
 				sc.searched_world = true
 				_active_search = {}
 				hud.search_ring.set_search_state(false, Vector2.ZERO, 0.0)
-				_spawn_grab_ripple(sc.pos, 14.0)
+				_spawn_grab_ripple(ring_base, 10.0)
 				combat.play_sfx(SFX_DOOR, -4.5, 0.08)
 				hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
 				hud.backpack.open_with_container(sc)
@@ -1295,42 +1298,45 @@ func _tick_interaction() -> void:
 
 	# When inside the 3x HD RV interior, use IDENTICAL interaction logic to the convenience store!
 	if rv.in_interior:
+		var up_rv := Vector2.UP.rotated(_cam_angle)
 		var m_loc := mouse_world - rv.pos
 		var p_loc := rv.inner_player_pos
 		for pk in rv.inner_pickups:
 			if pk.collected:
 				continue
 			var pkp: Vector2 = pk.pos
-			if m_loc.distance_to(pkp) < 12.0 and p_loc.distance_to(pkp) <= 34.0:
+			var pk_d := minf(m_loc.distance_to(pkp), m_loc.distance_to(pkp + up_rv * float(pk.z_offset)))
+			if pk_d < 13.0 and p_loc.distance_to(pkp) <= 36.0:
 				_hovered_interact = {
 					"kind": "rv_pickup", "ref": pk, "name": String(pk.name), "action": "拾取",
-					"in_range": p_loc.distance_to(pkp) <= 28.0,
+					"in_range": p_loc.distance_to(pkp) <= 30.0,
 					"pos": rv.pos + pkp, "top_z": float(pk.z_offset) + 6.0,
 				}
 				return
 		var ex_p := rv.inner_exit_pos()
-		if m_loc.distance_to(ex_p) < 15.0:
+		if m_loc.distance_to(ex_p) < 16.0:
 			_hovered_interact = {
 				"kind": "rv_exit", "name": "房车车门", "action": "离开房车",
-				"in_range": p_loc.distance_to(ex_p) <= 26.0,
+				"in_range": p_loc.distance_to(ex_p) <= 28.0,
 				"pos": rv.pos + ex_p, "top_z": 6.0,
 			}
 			return
 		var cab_p := rv.inner_cab_pos()
-		if m_loc.distance_to(cab_p) < 16.0:
+		if m_loc.distance_to(cab_p) < 18.0:
 			_hovered_interact = {
 				"kind": "rv_cab", "name": "主驾驶位", "action": "开始驾驶",
-				"in_range": p_loc.distance_to(cab_p) <= 28.0,
+				"in_range": p_loc.distance_to(cab_p) <= 32.0,
 				"pos": rv.pos + cab_p, "top_z": 8.0,
 			}
 			return
 		for rc in rv.inner_containers:
 			var rcp: Vector2 = rc.pos
-			if m_loc.distance_to(rcp) < 18.0:
-				var act := "打开" if bool(rc.get("searched_world", false)) else "搜索"
+			var rc_d := minf(m_loc.distance_to(rcp), m_loc.distance_to(rcp + up_rv * 8.0))
+			if rc_d < 20.0:
+				var act := "存取物资" if String(rc.id) == "rv_storage" else ("打开" if bool(rc.get("searched_world", false)) else "搜索")
 				_hovered_interact = {
 					"kind": "rv_container", "ref": rc, "name": String(rc.name), "action": act,
-					"in_range": p_loc.distance_to(rcp) <= 28.0,
+					"in_range": p_loc.distance_to(rcp) <= 34.0,
 					"pos": rv.pos + rcp, "top_z": 12.0,
 				}
 				return
