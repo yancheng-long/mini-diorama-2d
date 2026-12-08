@@ -14,17 +14,20 @@ signal box_tapped(opened: bool)
 signal hotbar_modified
 
 var try_load_revolver_cb: Callable = Callable()
+var try_load_battery_cb: Callable = Callable()
 
 const MAX_CAPACITY := 10
 const BELT_SLOT := 44.0
 const BELT_GAP := 6.0
 
-# 3x HD item specs (size cost, collision radius, HD texture, layers, usable)
+# 3x HD item specs (size cost, collision radius, HD texture, layers, usable, caliber)
 const ITEM_SPECS := {
-	"revolver": {"vol": 2, "radius": 34.0, "hd_slices": 12, "hd_scale": 2.35, "usable": false, "name": "左轮手枪"},
-	"water":    {"vol": 1, "radius": 24.0, "hd_slices": 15, "hd_scale": 2.45, "usable": true,  "name": "矿泉水"},
-	"ammo_box": {"vol": 1, "radius": 25.0, "hd_slices": 10, "hd_scale": 2.35, "usable": false, "name": ".38 弹药盒"},
-	"ammo":     {"vol": 0, "radius": 15.0, "hd_slices": 10, "hd_scale": 2.10, "usable": false, "name": ".38 子弹"},
+	"revolver":   {"vol": 2, "radius": 34.0, "hd_slices": 12, "hd_scale": 2.35, "usable": false, "caliber": ".38", "name": ".38 左轮手枪"},
+	"water":      {"vol": 1, "radius": 24.0, "hd_slices": 15, "hd_scale": 2.45, "usable": true,  "caliber": "",    "name": "矿泉水"},
+	"ammo_box":   {"vol": 1, "radius": 25.0, "hd_slices": 10, "hd_scale": 2.35, "usable": false, "caliber": ".38", "name": ".38 弹药盒"},
+	"ammo":       {"vol": 0, "radius": 15.0, "hd_slices": 10, "hd_scale": 2.10, "usable": false, "caliber": ".38", "name": ".38 子弹"},
+	"flashlight": {"vol": 1, "radius": 26.0, "hd_slices": 10, "hd_scale": 2.30, "usable": false, "caliber": "",    "name": "手电筒"},
+	"battery":    {"vol": 0, "radius": 15.0, "hd_slices": 10, "hd_scale": 2.05, "usable": false, "caliber": "",    "name": "干电池"},
 }
 
 # Outfit color palettes matching WorldData.TEX_OUTFITS[0..5] for the Bongo-Cat portrait!
@@ -175,6 +178,10 @@ func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
 		return WorldData.TEX_UI_AMMO_BOX_HD
 	if item_id == "ammo":
 		return WorldData.TEX_UI_AMMO_HD
+	if item_id == "flashlight":
+		return WorldData.TEX_UI_FLASHLIGHT_HD
+	if item_id == "battery":
+		return WorldData.TEX_UI_BATTERY_HD
 	return fallback
 
 
@@ -614,7 +621,23 @@ func _tap_ammo_box(it: Dictionary) -> void:
 		box_tapped.emit(true)
 
 
-func _find_revolver_under(screen_pos: Vector2) -> Dictionary:
+func _find_flashlight_under(screen_pos: Vector2) -> Dictionary:
+	var pouch_c := _pouch_rect.get_center()
+	for i in range(pouch_items.size() - 1, -1, -1):
+		var it := pouch_items[i]
+		if String(it.id) == "flashlight" and (pouch_c + Vector2(it.pos)).distance_to(screen_pos) <= float(it.radius) * 1.3:
+			return {"where": "pouch", "idx": i}
+	var bi := _find_belt_slot_at(screen_pos)
+	if bi >= 0 and _hotbar != null and String(_hotbar.slots[bi].id) == "flashlight":
+		return {"where": "belt", "idx": bi}
+	return {}
+
+
+func _find_revolver_under(screen_pos: Vector2, ammo_caliber: String = ".38") -> Dictionary:
+	# Caliber-matched loading: only accepts bullets matching the firearm's caliber!
+	var rev_spec: Dictionary = ITEM_SPECS.get("revolver", {"caliber": ".38"})
+	if String(rev_spec.get("caliber", "")) != ammo_caliber:
+		return {}
 	# 0. Magnified Side-View Revolver + Swung-Out Left Cylinder showcase!
 	if _rev_inspect_t > 0.35 and _rev_showcase_rect.grow(16.0).has_point(screen_pos):
 		return {"where": "showcase", "idx": 0}
@@ -642,9 +665,29 @@ func _try_release() -> void:
 		_tap_ammo_box(it)
 		return
 
-	# 0. Manual tactical bullet loading: drop a loose ".38 ammo" onto magnified Side-View Revolver / Cylinder / Hotbar!
+	# 0a. Battery -> Flashlight installation (in pouch OR bottom hotbar!)
+	if String(it.id) == "battery":
+		var fl_hit := _find_flashlight_under(_mouse_pos)
+		if not fl_hit.is_empty() and try_load_battery_cb.is_valid():
+			if bool(try_load_battery_cb.call()):
+				if String(fl_hit.where) == "pouch":
+					var fl_it := pouch_items[int(fl_hit.idx)]
+					fl_it.vsx = 6.5
+					fl_it.vsy = -6.5
+				elif _hotbar != null:
+					var sp: Dictionary = _hotbar._slot_springs[int(fl_hit.idx)]
+					sp.vsx += 4.5
+					sp.vsy -= 4.5
+					sp.vdy += 42.0
+				_spawn_bag_sparks(_mouse_pos, 10, Color("68e692"), 140.0)
+				_dragging = {}
+				_char_vbounce += 5.0
+				return
+
+	# 0b. Manual caliber-matched bullet loading: drop a loose ".38 ammo" onto magnified Side-View Revolver / Cylinder / Hotbar!
 	if String(it.id) == "ammo":
-		var rev_hit := _find_revolver_under(_mouse_pos)
+		var a_spec: Dictionary = ITEM_SPECS.get(String(it.id), {"caliber": ".38"})
+		var rev_hit := _find_revolver_under(_mouse_pos, String(a_spec.get("caliber", ".38")))
 		if not rev_hit.is_empty() and try_load_revolver_cb.is_valid():
 			if bool(try_load_revolver_cb.call()):
 				if String(rev_hit.where) == "pouch":
@@ -755,24 +798,34 @@ func _draw() -> void:
 		var s: float = sk.size
 		draw_rect(Rect2(Vector2(sk.pos) - Vector2(s * 0.5, s * 0.5), Vector2(s, s)), sk.col)
 
-	# === FLOATING DRAGGED ITEM + DISCARD TO MAP PROMPT ===
+	# === FLOATING DRAGGED ITEM (EXACTLY CENTERED ON MOUSE CURSOR!) + CONTEXT PROMPTS ===
 	if not _dragging.is_empty():
 		var dit: Dictionary = _dragging.item
 		var outside := (not _bag_rect.grow(10.0).has_point(_mouse_pos)) and (_find_belt_slot_at(_mouse_pos) < 0)
 		var spec: Dictionary = ITEM_SPECS.get(String(dit.id), {"hd_scale": 2.4})
-		var sc: float = float(spec.hd_scale) * 1.12
-		# Lifted shadow
-		_draw_hd_stacked_item(dit.hd_tex, int(dit.hd_slices), _mouse_pos + Vector2(10.0, 18.0), sc, float(dit.rot), Color(0.01, 0.02, 0.02, 0.42))
-		_draw_hd_stacked_item(dit.hd_tex, int(dit.hd_slices), _mouse_pos - Vector2(0.0, 12.0), sc, float(dit.rot), Color(1.0, 1.0, 1.0, 1.0))
+		var sc: float = float(spec.hd_scale) * 1.10
+		# Compensate vertical stack extrusion so the visual center of the item sits DEAD-CENTER on _mouse_pos!
+		var stack_half_h := float(int(dit.hd_slices) - 1) * 1.15 * (sc / 2.4) * 0.5
+		var draw_c := _mouse_pos + Vector2(0.0, stack_half_h)
+		_draw_hd_stacked_item(dit.hd_tex, int(dit.hd_slices), draw_c + Vector2(8.0, 14.0), sc, float(dit.rot), Color(0.01, 0.02, 0.02, 0.42))
+		_draw_hd_stacked_item(dit.hd_tex, int(dit.hd_slices), draw_c, sc, float(dit.rot), Color(1.0, 1.0, 1.0, 1.0))
 
-		var over_rev := (String(dit.id) == "ammo") and (not _find_revolver_under(_mouse_pos).is_empty())
+		var over_rev := (String(dit.id) == "ammo") and (not _find_revolver_under(_mouse_pos, ".38").is_empty())
+		var over_fl := (String(dit.id) == "battery") and (not _find_flashlight_under(_mouse_pos).is_empty())
 		if over_rev:
-			var tip := "松手压入左轮弹巢 (+1)"
+			var tip := "松手压入 .38 左轮 (+1)"
 			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
 			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 26.0, sz.x + 20.0, 22.0)
 			draw_rect(pr, Color(0.28, 0.22, 0.08, 0.94))
 			draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.92, 0.76, 0.34, 0.96))
 			draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.92, 0.72))
+		elif over_fl:
+			var tip := "松手装入电池 (100%)"
+			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 26.0, sz.x + 20.0, 22.0)
+			draw_rect(pr, Color(0.10, 0.24, 0.16, 0.94))
+			draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.38, 0.84, 0.52, 0.96))
+			draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.88, 0.98, 0.90))
 		elif outside:
 			var tip := "松手丢弃到地面"
 			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
@@ -889,7 +942,20 @@ func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
 			# Soft shadow on the dark cloth floor
 			_draw_hd_stacked_item_vec(it.hd_tex, int(it.hd_slices), wp + Vector2(5.0, 9.0), sc_vec, float(it.rot) + bag_rot, Color(0.01, 0.02, 0.02, 0.50 * content_a))
 			# Crisp 3x HD pixel-stacked item!
-			_draw_hd_stacked_item_vec(it.hd_tex, int(it.hd_slices), wp - Vector2(0.0, float(it.lift_z)), sc_vec, float(it.rot) + bag_rot, Color(1.0, 1.0, 1.0, content_a))
+			var top_p := wp - Vector2(0.0, float(it.lift_z))
+			_draw_hd_stacked_item_vec(it.hd_tex, int(it.hd_slices), top_p, sc_vec, float(it.rot) + bag_rot, Color(1.0, 1.0, 1.0, content_a))
+			# Progressive paper-tear visual on partially opened sealed ammo box (撕纸感!)
+			if String(it.id) == "ammo_box" and int(it.get("clicks_left", 3)) < 3:
+				var tear_stage := 3 - int(it.clicks_left)  # 1 or 2
+				var lid_p := top_p + Vector2(0.0, -float(int(it.hd_slices) - 1) * 1.15)
+				draw_set_transform(lid_p, float(it.rot) + bag_rot, Vector2.ONE)
+				var gap_w := 18.0 if tear_stage == 1 else 36.0
+				# Dark torn slit peeking into the cardboard box
+				draw_rect(Rect2(-18.0, -14.0, gap_w, 6.0), Color(0.07, 0.06, 0.05, 0.92 * content_a))
+				# Jagged curling pale-tan ripped paper flap peeling back!
+				draw_rect(Rect2(-18.0 + gap_w - 4.0, -21.0 - float(tear_stage) * 3.0, 14.0, 9.0), Color(0.86, 0.78, 0.58, content_a))
+				draw_rect(Rect2(-16.0 + gap_w - 2.0, -19.0 - float(tear_stage) * 3.0, 10.0, 4.0), Color(0.68, 0.22, 0.18, content_a))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 		if pouch_items.is_empty():
 			var empty_txt := "背囊空空如也 · 可将物品拖入"

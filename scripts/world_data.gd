@@ -43,6 +43,10 @@ const TEX_AMMO_BOX := preload("res://assets/sprites/prop_ammo_box.png")
 const TEX_UI_AMMO_BOX_HD := preload("res://assets/sprites/ui_item_ammo_box_hd.png")
 const TEX_UI_AMMO_HD := preload("res://assets/sprites/ui_item_ammo_hd.png")
 const TEX_UI_REVOLVER_CYLINDER := preload("res://assets/sprites/ui_revolver_cylinder.png")
+const TEX_FLASHLIGHT := preload("res://assets/sprites/prop_flashlight.png")
+const TEX_UI_FLASHLIGHT_HD := preload("res://assets/sprites/ui_item_flashlight_hd.png")
+const TEX_BATTERY := preload("res://assets/sprites/prop_battery.png")
+const TEX_UI_BATTERY_HD := preload("res://assets/sprites/ui_item_battery_hd.png")
 const TEX_UI_CHARS_HD := [
 	preload("res://assets/sprites/ui_char_hd_0.png"),
 	preload("res://assets/sprites/ui_char_hd_1.png"),
@@ -91,8 +95,10 @@ var colliders: Array[Rect2] = []
 var lamps: Array[Vector2] = []
 var bottles: Array[Dictionary] = []
 var ammo_pickups: Array[Dictionary] = []
+var battery_pickups: Array[Dictionary] = []
 var glass_panels: Array[Dictionary] = []
 var revolver_pickup: Dictionary = {}
+var flashlight_pickup: Dictionary = {}
 var door_open: bool = false
 var door_broken: bool = false
 
@@ -175,11 +181,16 @@ func build_district() -> void:
 	_add_prop_box(TEX_SHELF, 22, Vector2(152, -118), Vector2(26, 6))
 	_add_prop_box(TEX_COUNTER, 15, Vector2(106, -124), Vector2(22, 8))
 
-	# Revolver & 6-round .38 ammo boxes inside the convenience store!
+	# Revolver, Flashlight, Batteries & .38 ammo boxes inside the convenience store!
 	revolver_pickup = {"pos": Vector2(107, -124), "z_offset": 10.5, "collected": false}
+	flashlight_pickup = {"pos": Vector2(114, -124), "z_offset": 10.5, "collected": false}
 	ammo_pickups = [
 		{"pos": Vector2(100, -124), "z_offset": 10.5, "count": 6, "collected": false},
 		{"pos": Vector2(138, -142), "z_offset": 0.0,  "count": 6, "collected": false},
+	]
+	battery_pickups = [
+		{"pos": Vector2(130, -132), "z_offset": 0.0, "collected": false},
+		{"pos": Vector2(146, -126), "z_offset": 0.0, "collected": false},
 	]
 
 	# Surrounding weathered city blocks (spaced cleanly around the larger 96x72 convenience store)

@@ -369,8 +369,8 @@ func _draw() -> void:
 			var sid := String(slot.id)
 			var htex := _hd_tex_for(sid, slot.tex)
 			var hslices := _hd_slices_for(sid, int(slot.slices))
-			var base_sc := 1.15 if sid == "revolver" else 1.42
-			var sel_sc := 1.45 if sid == "revolver" else 1.78
+			var base_sc := 1.15 if sid in ["revolver", "flashlight"] else 1.42
+			var sel_sc := 1.45 if sid in ["revolver", "flashlight"] else 1.78
 			var item_px := lerpf(base_sc, sel_sc, sel_t) * minf(sp.sx, sp.sy)
 			_draw_stacked_icon(htex, hslices, top_center + Vector2(0.0, 6.0), item_px, 0.0, clampf(ga + 0.22, 0.0, 1.0))
 
@@ -449,8 +449,14 @@ func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
 		return WorldData.TEX_UI_REVOLVER_HD
 	if item_id == "water":
 		return WorldData.TEX_UI_WATER_HD
+	if item_id == "ammo_box":
+		return WorldData.TEX_UI_AMMO_BOX_HD
 	if item_id == "ammo":
 		return WorldData.TEX_UI_AMMO_HD
+	if item_id == "flashlight":
+		return WorldData.TEX_UI_FLASHLIGHT_HD
+	if item_id == "battery":
+		return WorldData.TEX_UI_BATTERY_HD
 	return fallback
 
 
@@ -459,7 +465,7 @@ func _hd_slices_for(item_id: String, fallback: int) -> int:
 		return 12
 	if item_id == "water":
 		return 15
-	if item_id == "ammo":
+	if item_id in ["ammo", "ammo_box", "flashlight", "battery"]:
 		return 10
 	return fallback
 

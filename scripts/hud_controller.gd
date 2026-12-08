@@ -11,6 +11,7 @@ signal backpack_toggled
 var hotbar := StackedHotbar.new()
 var day_night_dial := DayNightDialUI.new()
 var ammo_cylinder := AmmoCylinderUI.new()
+var flashlight_battery := FlashlightBatteryUI.new()
 var backpack := BackpackUI.new()
 var quick_wheel := QuickWheelUI.new()
 var smartwatch := SmartwatchUI.new()
@@ -30,6 +31,7 @@ func _ready() -> void:
 
 	add_child(hotbar)
 	add_child(ammo_cylinder)
+	add_child(flashlight_battery)
 	add_child(quick_wheel)
 	add_child(day_night_dial)
 	add_child(backpack)

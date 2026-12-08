@@ -65,6 +65,10 @@ var stress := 12.0
 var infection := 0.0
 var bag := 0
 var has_revolver := false
+var has_flashlight := false
+var flashlight_on := false
+var flashlight_has_battery := false
+var flashlight_battery := 0.0
 var _dead := false
 var _immunity := 0.0
 
@@ -141,6 +145,7 @@ func _ready() -> void:
 	hud.backpack.item_dropped_to_world.connect(_on_backpack_item_dropped)
 	hud.backpack.box_tapped.connect(func(opened: bool): combat.play_sfx(SFX_PICKUP, -2.5 if opened else -6.5, 0.12))
 	hud.backpack.try_load_revolver_cb = _try_manual_load_revolver
+	hud.backpack.try_load_battery_cb = _try_load_battery_into_flashlight
 	hud.quick_wheel.action_triggered.connect(_on_quick_wheel_action)
 	hud.radio_menu.action_selected.connect(_on_radio_menu_action)
 
@@ -325,9 +330,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				hud.hotbar.cycle_slot(1)
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not _dead:
-			_aiming = event.pressed
-			if _aiming:
-				_has_pointer = true
+			if _equipped_id() == "flashlight":
+				if event.pressed:
+					_toggle_flashlight()
+			else:
+				_aiming = event.pressed
+				if _aiming:
+					_has_pointer = true
 		elif event.button_index == MOUSE_BUTTON_LEFT and not _dead:
 			_has_pointer = true
 			if event.pressed:
@@ -410,6 +419,45 @@ func _try_manual_load_revolver() -> bool:
 	return false
 
 
+func _try_load_battery_into_flashlight() -> bool:
+	if flashlight_has_battery and flashlight_battery >= 99.0:
+		return false
+	flashlight_has_battery = true
+	flashlight_battery = 100.0
+	combat.play_sfx(SFX_PICKUP, -3.5, 0.06)
+	var xform := get_viewport().get_canvas_transform()
+	var up_dir := Vector2.UP.rotated(_cam_angle)
+	hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "已装入电池 (100%)", Color("6ee89a"))
+	return true
+
+
+func _toggle_flashlight() -> void:
+	if not flashlight_has_battery or flashlight_battery <= 0.0:
+		flashlight_on = false
+		combat.play_sfx(CombatSystem.SFX_RELOADS[0], -14.0, 0.25)
+		var xform := get_viewport().get_canvas_transform()
+		var up_dir := Vector2.UP.rotated(_cam_angle)
+		hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "手电筒未装电池或已耗尽", Color("e8846c"))
+		return
+	flashlight_on = not flashlight_on
+	combat.play_sfx(SFX_PICKUP, -7.0, 0.08)
+
+
+func _flashlight_active() -> bool:
+	return (not _dead) and _equipped_id() == "flashlight" and flashlight_on and flashlight_has_battery and flashlight_battery > 0.0
+
+
+func _item_detect_range(item_pos: Vector2) -> float:
+	# Without active flashlight beam: only close items reveal outline & hover interact!
+	# Inside active flashlight beam cone: items reveal from much farther away!
+	if _flashlight_active():
+		var to_item := item_pos - player_pos
+		var d := to_item.length()
+		if d > 1.0 and (to_item / d).dot(Vector2.RIGHT.rotated(_player_angle)) >= 0.76:
+			return 145.0
+	return 34.0
+
+
 func _try_start_hotbar_reload() -> void:
 	var has_hb_ammo := hud.hotbar.count_item_in_hotbar("ammo") > 0
 	if not has_hb_ammo:
@@ -432,6 +480,13 @@ func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -
 		world.ammo_pickups.append({"pos": drop_pos, "z_offset": 0.0, "count": count, "collected": false})
 	elif item_id == "ammo_box":
 		world.ammo_pickups.append({"pos": drop_pos, "z_offset": 0.0, "count": 6, "collected": false})
+	elif item_id == "flashlight":
+		world.flashlight_pickup = {"pos": drop_pos, "z_offset": 0.0, "collected": false}
+		if hud.backpack.count_item_total("flashlight") <= 0:
+			has_flashlight = false
+			flashlight_on = false
+	elif item_id == "battery":
+		world.battery_pickups.append({"pos": drop_pos, "z_offset": 0.0, "collected": false})
 	elif item_id == "revolver":
 		world.revolver_pickup = {"pos": drop_pos, "z_offset": 0.0, "collected": false}
 		if hud.backpack.count_item_total("revolver") <= 0:
@@ -548,6 +603,26 @@ func do_interact(target: Dictionary) -> void:
 			combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
 			_spawn_grab_ripple(target_pos, start_z)
 			hud.spawn_float_toast(screen_p, "获得 .38 弹药盒", Color("f0ce68"))
+	elif target.kind == "flashlight":
+		if not world.flashlight_pickup.collected:
+			target_pos = world.flashlight_pickup.pos
+			world.flashlight_pickup.collected = true
+			has_flashlight = true
+			var start_z := float(world.flashlight_pickup.z_offset)
+			var start_screen := xform * (target_pos + up_dir * start_z)
+			hud.hotbar.fly_pickup_to_slot(start_screen, "flashlight", "手电筒", WorldData.TEX_UI_FLASHLIGHT_HD, 10, false)
+			_spawn_grab_ripple(target_pos, start_z)
+			hud.spawn_float_toast(screen_p, "获得 手电筒", Color("b8d8f0"))
+	elif target.kind == "battery":
+		var bt: Dictionary = target.ref
+		if not bt.collected:
+			target_pos = bt.pos
+			bt.collected = true
+			var start_z := float(bt.get("z_offset", 0.0))
+			hud.backpack.add_pouch_item("battery", "干电池", WorldData.TEX_UI_BATTERY_HD, 10)
+			combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
+			_spawn_grab_ripple(target_pos, start_z)
+			hud.spawn_float_toast(screen_p, "获得 干电池", Color("e8a864"))
 
 	# Trigger expressive universal upper-body reach-and-grab animation
 	var to_t := target_pos - player_pos
@@ -632,6 +707,12 @@ func _process(delta: float) -> void:
 		stress = clampf(stress + stress_rate * world_dt, 0.0, 100.0)
 		if infection > 25.0:
 			infection = minf(100.0, infection + 0.35 * world_dt)
+		# Continuous battery drain while handheld flashlight is switched ON!
+		if _flashlight_active():
+			flashlight_battery = maxf(0.0, flashlight_battery - world_dt * 2.4)
+			if flashlight_battery <= 0.0:
+				flashlight_on = false
+				combat.play_sfx(CombatSystem.SFX_RELOADS[0], -12.0, 0.2)
 		if not _clock_paused:
 			_hour = fposmod(_hour + world_dt * 0.08, 24.0)
 			_update_lighting()
@@ -680,6 +761,23 @@ func _process(delta: float) -> void:
 		combat.get_reload_progress(),
 		xform * top_p,
 		cyl_anchor
+	)
+
+	# Anchor Phone-Style Battery Indicator directly ABOVE whichever hotbar slot holds the flashlight (ONLY once battery is installed!)
+	var fl_slot := -1
+	for si in hud.hotbar.slots.size():
+		if String(hud.hotbar.slots[si].id) == "flashlight":
+			fl_slot = si
+			break
+	var fl_anchor := Vector2.ZERO
+	if fl_slot >= 0:
+		var fsr := hud.hotbar.get_slot_rect(fl_slot)
+		fl_anchor = Vector2(fsr.get_center().x, fsr.position.y - 26.0)
+	hud.flashlight_battery.set_state(
+		fl_slot >= 0 and flashlight_has_battery and not hud.backpack.is_open and not hud.quick_wheel.is_open,
+		flashlight_battery,
+		_flashlight_active(),
+		fl_anchor
 	)
 	if not _hovered_interact.is_empty():
 		var tip_world: Vector2 = _hovered_interact.pos + up_dir * float(_hovered_interact.top_z)
@@ -813,7 +911,7 @@ func _tick_player(delta: float) -> void:
 		_upper_row = action_upper_override
 	elif eq_id == "revolver":
 		_upper_row = 9
-	elif eq_id == "water":
+	elif eq_id == "water" or eq_id == "flashlight":
 		_upper_row = 14
 	else:
 		_upper_row = _player_row
@@ -918,19 +1016,30 @@ func _tick_interaction() -> void:
 	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
 		var rpos: Vector2 = world.revolver_pickup.pos
 		var rd := mouse_world.distance_to(rpos)
-		if rd < best_d:
+		if rd < best_d and player_pos.distance_to(rpos) <= _item_detect_range(rpos):
 			best_d = rd
 			_hovered_interact = {
-				"kind": "revolver", "name": "左轮手枪", "action": "拾取",
+				"kind": "revolver", "name": ".38 左轮手枪", "action": "拾取",
 				"in_range": player_pos.distance_to(rpos) <= 38.0,
 				"pos": rpos, "top_z": float(world.revolver_pickup.z_offset) + 5.0,
+			}
+
+	if not world.flashlight_pickup.is_empty() and not world.flashlight_pickup.collected:
+		var fpos: Vector2 = world.flashlight_pickup.pos
+		var fd := mouse_world.distance_to(fpos)
+		if fd < best_d and player_pos.distance_to(fpos) <= _item_detect_range(fpos):
+			best_d = fd
+			_hovered_interact = {
+				"kind": "flashlight", "name": "手电筒", "action": "拾取",
+				"in_range": player_pos.distance_to(fpos) <= 38.0,
+				"pos": fpos, "top_z": float(world.flashlight_pickup.z_offset) + 5.0,
 			}
 
 	for b in world.bottles:
 		if b.collected:
 			continue
 		var bd := mouse_world.distance_to(b.pos)
-		if bd < best_d:
+		if bd < best_d and player_pos.distance_to(b.pos) <= _item_detect_range(b.pos):
 			best_d = bd
 			_hovered_interact = {
 				"kind": "bottle", "ref": b, "name": "矿泉水", "action": "拾取",
@@ -942,12 +1051,24 @@ func _tick_interaction() -> void:
 		if ab.collected:
 			continue
 		var ad := mouse_world.distance_to(ab.pos)
-		if ad < best_d:
+		if ad < best_d and player_pos.distance_to(ab.pos) <= _item_detect_range(ab.pos):
 			best_d = ad
 			_hovered_interact = {
 				"kind": "ammo_box", "ref": ab, "name": ".38 弹药盒", "action": "拾取",
 				"in_range": player_pos.distance_to(ab.pos) <= 38.0,
 				"pos": ab.pos, "top_z": float(ab.get("z_offset", 0.0)) + 5.0,
+			}
+
+	for bt in world.battery_pickups:
+		if bt.collected:
+			continue
+		var btd := mouse_world.distance_to(bt.pos)
+		if btd < best_d and player_pos.distance_to(bt.pos) <= _item_detect_range(bt.pos):
+			best_d = btd
+			_hovered_interact = {
+				"kind": "battery", "ref": bt, "name": "干电池", "action": "拾取",
+				"in_range": player_pos.distance_to(bt.pos) <= 38.0,
+				"pos": bt.pos, "top_z": float(bt.get("z_offset", 0.0)) + 5.0,
 			}
 
 
@@ -994,11 +1115,11 @@ func _render_frame() -> void:
 		"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 	})
 
-	# Revolver & 6-round .38 ammo box pickups inside the convenience store
+	# Revolver, Flashlight, Batteries & .38 ammo box pickups inside the convenience store
+	# Outline only reveals when very close (<= 34 px) OR illuminated by active handheld flashlight beam (<= 145 px)!
 	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
 		var rpos: Vector2 = world.revolver_pickup.pos
-		var roff := rpos - player_pos
-		var rout := 1.0 if (roff.length() < 52.0 and roff.normalized().dot(facing_dir) > 0.0) else 0.0
+		var rout := 1.0 if player_pos.distance_to(rpos) <= _item_detect_range(rpos) else 0.0
 		_draw_items.append({
 			"tex": WorldData.TEX_REVOLVER, "slices": 4, "rows": 1, "row": 0,
 			"pos": rpos, "rot": 0.35, "scale": Vector2.ONE,
@@ -1007,18 +1128,41 @@ func _render_frame() -> void:
 			"z_offset": float(world.revolver_pickup.z_offset), "_depth": 0.0,
 		})
 
+	if not world.flashlight_pickup.is_empty() and not world.flashlight_pickup.collected:
+		var fpos: Vector2 = world.flashlight_pickup.pos
+		var fout := 1.0 if player_pos.distance_to(fpos) <= _item_detect_range(fpos) else 0.0
+		_draw_items.append({
+			"tex": WorldData.TEX_FLASHLIGHT, "slices": 4, "rows": 1, "row": 0,
+			"pos": fpos, "rot": 0.25, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": fout,
+			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
+			"z_offset": float(world.flashlight_pickup.z_offset), "_depth": 0.0,
+		})
+
 	for ab in world.ammo_pickups:
 		if ab.collected:
 			continue
 		var apos: Vector2 = ab.pos
-		var aoff := apos - player_pos
-		var aout := 1.0 if (aoff.length() < 52.0 and aoff.normalized().dot(facing_dir) > 0.0) else 0.0
+		var aout := 1.0 if player_pos.distance_to(apos) <= _item_detect_range(apos) else 0.0
 		_draw_items.append({
 			"tex": WorldData.TEX_AMMO_BOX, "slices": 4, "rows": 1, "row": 0,
 			"pos": apos, "rot": 0.15, "scale": Vector2.ONE,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": aout,
 			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
 			"z_offset": float(ab.get("z_offset", 0.0)), "_depth": 0.0,
+		})
+
+	for bt in world.battery_pickups:
+		if bt.collected:
+			continue
+		var btpos: Vector2 = bt.pos
+		var btout := 1.0 if player_pos.distance_to(btpos) <= _item_detect_range(btpos) else 0.0
+		_draw_items.append({
+			"tex": WorldData.TEX_BATTERY, "slices": 4, "rows": 1, "row": 0,
+			"pos": btpos, "rot": 0.4, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": btout,
+			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
+			"z_offset": float(bt.get("z_offset", 0.0)), "_depth": 0.0,
 		})
 
 	# Convenience store roof + Chinese 2020s signboard (smoothly fades out when player enters!)
@@ -1035,8 +1179,7 @@ func _render_frame() -> void:
 	for b in world.bottles:
 		if b.collected:
 			continue
-		var boff: Vector2 = b.pos - player_pos
-		var bout := 1.0 if (boff.length() < 52.0 and boff.normalized().dot(facing_dir) > 0.0) else 0.0
+		var bout := 1.0 if player_pos.distance_to(b.pos) <= _item_detect_range(b.pos) else 0.0
 		_draw_items.append({
 			"tex": WorldData.TEX_BOTTLE, "slices": 5, "rows": 1, "row": 0,
 			"pos": b.pos, "rot": 0.0, "scale": Vector2.ONE,
@@ -1105,7 +1248,7 @@ func _render_frame() -> void:
 		"lean_vec": _player_lean, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 	})
 
-	# Render held mineral water bottle right in the character's outstretched hand when selected!
+	# Render held mineral water bottle OR handheld tactical flashlight right in the character's outstretched hand!
 	if not _dead and _equipped_id() == "water":
 		_draw_items.append({
 			"tex": WorldData.TEX_BOTTLE, "slices": 5, "rows": 1, "row": 0,
@@ -1114,10 +1257,31 @@ func _render_frame() -> void:
 			"lean_vec": _player_lean, "z_offset": 13.5, "no_shadow": true,
 			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
+	elif not _dead and _equipped_id() == "flashlight":
+		_draw_items.append({
+			"tex": WorldData.TEX_FLASHLIGHT, "slices": 4, "rows": 1, "row": 0,
+			"pos": player_pos + facing_dir * 5.8, "rot": _player_angle, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+			"lean_vec": _player_lean, "z_offset": 13.5, "no_shadow": true,
+			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		})
 
 	# Build true 3D dynamic light sources (illuminate sprite stacks, ground & cast swinging night shadows!)
 	var shader_lights: Array[Dictionary] = []
 	_light_items.clear()
+
+	# Priority 0: Handheld Tactical Flashlight Directional Spotlight (only when held, switched ON & has battery!)
+	if _flashlight_active():
+		var fl_orig := player_pos + facing_dir * 6.5
+		shader_lights.append({
+			"pos": fl_orig, "z": 15.0, "radius": 195.0,
+			"color": Color(2.3, 2.18, 1.92),
+			"cone_cos": 0.78, "dir": facing_dir,
+		})
+		_light_items.append({
+			"pos": fl_orig + facing_dir * 26.0, "z": 12.0, "radius": 58.0, "rot": _player_angle, "scale": Vector2(1.4, 0.85),
+			"color": Color(1.0, 0.94, 0.76, 0.24),
+		})
 
 	# Priority 1: Gunfire muzzle flash (illuminates nearby zombies & walls!)
 	if combat.muzzle_flash_t > 0.0:
