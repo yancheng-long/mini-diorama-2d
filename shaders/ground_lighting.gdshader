@@ -26,7 +26,8 @@ uniform vec2 u_occ_origin = vec2(0.0, 0.0);
 uniform vec2 u_occ_ax = vec2(1.0, 0.0);
 uniform vec2 u_occ_ay = vec2(0.0, 1.0);
 uniform vec2 u_occ_size = vec2(1.0, 1.0);
-uniform vec4 u_occ_params = vec4(0.0, 0.0, 2.0, 0.0); // x=floor_z, y=ceil_z, z=step_len, w=active(0/1)
+uniform vec4 u_occ_params = vec4(0.0, 0.0, 2.0, 0.0);
+uniform vec3 u_player_pos = vec3(0.0, 0.0, 0.0); // x=floor_z, y=ceil_z, z=step_len, w=active(0/1)
 
 varying vec2 v_world_pos;
 
@@ -197,6 +198,15 @@ void fragment() {
 		vec3 indirect_bounce = (u_sun_color * 0.45 + u_ambient_color * 0.55) * bounce * mix(0.18, 0.86, day_k);
 		vec3 direct_shaft = u_sun_color * (sun_ndl * 0.78 + 0.22) * sun_vis * mix(0.45, 0.96, day_k);
 		total_light = base_fill + indirect_bounce + direct_shaft;
+	}
+	// Human-Eye Dark Adaptation near-field floor visibility (< 26u around player, blocked by walls!)
+	float gp_dist = length(v_world_pos - u_player_pos.xy);
+	if (gp_dist < 26.0 && u_player_pos.z < 6.0) {
+		float g_dark = smoothstep(0.55, 0.14, dot(total_light, vec3(0.30, 0.55, 0.15)));
+		if (g_dark > 0.01) {
+			float g_wall_ok = (u_occ_params.w < 0.5 || gp_dist < 7.0 || sample_occ(mix(v_world_pos, u_player_pos.xy, 0.5)) < 0.85) ? 1.0 : 0.0;
+			total_light += vec3(0.11, 0.14, 0.19) * smoothstep(26.0, 5.0, gp_dist) * g_wall_ok * g_dark;
+		}
 	}
 	vec3 wet_spec_light = vec3(0.0);
 

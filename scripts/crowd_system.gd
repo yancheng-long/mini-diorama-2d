@@ -156,7 +156,7 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 		"apt_stage": -1, "apt_target_stage": 0, "apt_unit": 0,
 		"ai_state": "lurk", "state_t": 0.0, "last_known_pos": Vector2.ZERO,
 		"chase_mem_t": 0.0, "chain_delay": 0.0, "chain_target": Vector2.ZERO,
-		"twitch_t": randf_range(0.8, 2.6),
+		"twitch_t": randf_range(0.8, 2.6), "dark_snd_t": randf_range(0.6, 1.8),
 		"skeleton": false,
 	}
 	residents.append(actor)
@@ -327,7 +327,8 @@ func tick(
 	on_sun_burn_fx: Callable = Callable(),
 	on_destructible_hit: Callable = Callable(),
 	player_lit: bool = true,
-	on_zombie_startle: Callable = Callable()
+	on_zombie_startle: Callable = Callable(),
+	on_zombie_dark_sound: Callable = Callable()
 ) -> void:
 	# Budgeted horde spawning (zero frame spikes)
 	var budget := 4
@@ -339,7 +340,7 @@ func tick(
 		budget -= 1
 
 	_tick_traffic(delta, player_pos)
-	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx, on_destructible_hit, player_lit, on_zombie_startle)
+	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx, on_destructible_hit, player_lit, on_zombie_startle, on_zombie_dark_sound)
 	_tick_gibs(delta)
 
 
@@ -393,7 +394,8 @@ func _tick_residents(
 	on_sun_burn_fx: Callable,
 	on_destructible_hit: Callable,
 	player_lit: bool,
-	on_zombie_startle: Callable
+	on_zombie_startle: Callable,
+	on_zombie_dark_sound: Callable
 ) -> void:
 	# 1. Build O(N) spatial hash grid (cell = 16 px) for fast zombie-to-zombie separation & WWZ pile density!
 	_grid.clear()
@@ -770,6 +772,15 @@ func _tick_residents(
 				if actor.bleed_t <= 0.0 and on_blood_drip.is_valid():
 					actor.bleed_t = 0.22 if actor.crawling else 0.45
 					on_blood_drip.call(actor.pos)
+			# Periodic dark-room auditory cue (footsteps/raspy breathing when zombie is near player on same floor!)
+			if on_zombie_dark_sound.is_valid() and same_floor and dist_p < 165.0:
+				actor.dark_snd_t = float(actor.get("dark_snd_t", 1.2)) - delta
+				if float(actor.dark_snd_t) <= 0.0:
+					var frantic := (ai_st == "frenzy")
+					var moving := desired_vel.length_squared() > 64.0
+					actor.dark_snd_t = randf_range(0.42, 0.62) if frantic else (randf_range(0.75, 1.10) if moving else randf_range(1.60, 2.50))
+					if moving or ai_st == "lurk":
+						on_zombie_dark_sound.call(actor.pos, float(actor.climb_z), frantic)
 		else:
 			if actor.panic_t > 0.0:
 				desired_vel = (-to_player.normalized()) * 62.0

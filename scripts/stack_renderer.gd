@@ -18,9 +18,11 @@ var tracers: Array[Dictionary] = []
 var muzzle_flashes: Array[Dictionary] = []
 var particles: Array[Dictionary] = []
 var slashes: Array[Dictionary] = []
+var sound_ripples: Array[Dictionary] = []
 var leaves: Array[Dictionary] = []
 var blood_pools: Array[Dictionary] = []
 var active_lights: Array[Dictionary] = []
+var player_pos_3d: Vector3 = Vector3.ZERO
 
 var camera_rotation: float = 0.0
 var layer_spacing: float = 0.85
@@ -169,6 +171,7 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	_stack_mat.set_shader_parameter("u_occ_ay", occ_ay)
 	_stack_mat.set_shader_parameter("u_occ_size", occ_size)
 	_stack_mat.set_shader_parameter("u_occ_params", occ_params)
+	_stack_mat.set_shader_parameter("u_player_pos", player_pos_3d)
 
 	if ground_mat != null:
 		ground_mat.set_shader_parameter("u_sun_dir", sun_dir)
@@ -185,6 +188,7 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		ground_mat.set_shader_parameter("u_occ_ay", occ_ay)
 		ground_mat.set_shader_parameter("u_occ_size", occ_size)
 		ground_mat.set_shader_parameter("u_occ_params", occ_params)
+		ground_mat.set_shader_parameter("u_player_pos", player_pos_3d)
 
 	# Smooth dawn/dusk fade for directional Sun shadows (hidden completely at deep night -> zero GPU cost!)
 	var sun_strength := clampf(1.0 - night_mix * 1.15, 0.0, 1.0)
@@ -627,6 +631,20 @@ func _draw_fx() -> void:
 
 	for sl in slashes:
 		_fx_node.draw_arc(sl.pos + up_dir * float(sl.z), sl.radius, sl.a0, sl.a1, 10, sl.col, sl.width)
+
+	# 3. Darkness Auditory Sound-Wave Ripples (zero-cost subtle concentric rings when unseen zombies make noise!)
+	for sr in sound_ripples:
+		var k := clampf(1.0 - float(sr.life) / maxf(0.001, float(sr.max_life)), 0.0, 1.0)
+		var ease_k := 1.0 - pow(1.0 - k, 2.0)
+		var rad := lerpf(3.0, float(sr.max_r), ease_k)
+		var fade := (1.0 - k) * (1.0 - k)
+		var c: Color = sr.col
+		var col_outer := Color(c.r, c.g, c.b, c.a * fade)
+		var center := Vector2(sr.pos) + up_dir * float(sr.z)
+		_fx_node.draw_arc(center, rad, 0.0, TAU, 16, col_outer, 1.35 if bool(sr.get("loud", false)) else 1.05)
+		if bool(sr.get("loud", false)) and rad > 7.0:
+			var col_inner := Color(c.r, c.g, c.b, c.a * fade * 0.52)
+			_fx_node.draw_arc(center, rad * 0.56, 0.0, TAU, 14, col_inner, 0.95)
 
 
 func _sort_depth(a: Dictionary, b: Dictionary) -> bool:

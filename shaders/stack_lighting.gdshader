@@ -16,6 +16,7 @@ uniform vec2 u_up_dir = vec2(0.0, -1.0);
 uniform float u_wind_strength = 1.0;
 uniform vec2 u_sun_proj = vec2(0.5, 0.3);
 uniform float u_shadow_step = 0.85;
+uniform vec3 u_player_pos = vec3(0.0, 0.0, 0.0);
 
 uniform int u_light_count = 0;
 uniform vec4 u_light_pos[MAX_LIGHTS];
@@ -218,6 +219,22 @@ void fragment() {
 				vec3 indirect_bounce = (u_sun_color * 0.45 + u_ambient_color * 0.55) * bounce * mix(0.18, 0.86, day_k);
 				vec3 direct_shaft = u_sun_color * (sun_lit * 0.78 + 0.22) * sun_vis * mix(0.45, 0.96, day_k);
 				total_light = base_fill + indirect_bounce + direct_shaft;
+			}
+		}
+
+		// Human-Eye Dark Adaptation + Subtle Dark Silhouette Rim (zero extra lights, 1 midpoint wall check!):
+		// Keeps the player & immediate 1-2m surroundings readable in pitch darkness while preserving horror & flashlight need!
+		float p_dist = length(base_xy - u_player_pos.xy);
+		if (p_dist < 28.0 && abs(world_z - u_player_pos.z) < 26.0) {
+			float dark_need = smoothstep(0.62, 0.14, dot(total_light, vec3(0.30, 0.55, 0.15)));
+			if (dark_need > 0.01) {
+				float wall_ok = (!occ_vol || p_dist < 7.0 || sample_occ(mix(base_xy, u_player_pos.xy, 0.5)) < 0.85) ? 1.0 : 0.0;
+				float adapt = smoothstep(28.0, 5.0, p_dist) * wall_ok * dark_need;
+				// Subtle smartwatch/dark-adaptation near-field fill + crisp cool rim on player & close-up zombies
+				total_light += vec3(0.13, 0.16, 0.22) * adapt;
+				float rim_k = smoothstep(0.18, 0.85, edge_mag) * wall_ok * dark_need;
+				float self_boost = smoothstep(9.0, 4.0, p_dist);
+				total_light += vec3(0.18, 0.24, 0.34) * rim_k * mix(adapt * 0.85, 1.15, self_boost);
 			}
 		}
 

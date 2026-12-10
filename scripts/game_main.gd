@@ -1375,7 +1375,7 @@ func _process(delta: float) -> void:
 		if not world.shop_door.is_empty() and float(world.shop_door.hit_t) > 0.0:
 			world.shop_door.hit_t = maxf(0.0, float(world.shop_door.hit_t) - world_dt)
 		var player_lit := _flashlight_active() or light_probe.can_interact_at(player_pos, apt.player_z + 8.0)
-		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed, player_lit, _on_zombie_startle)
+		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed, player_lit, _on_zombie_startle, _on_zombie_dark_sound)
 		_tick_fx(world_dt)
 		_tick_interaction()
 
@@ -1686,6 +1686,26 @@ func _tick_player(delta: float) -> void:
 		_upper_row = _player_row
 
 
+func _spawn_sound_ripple(pos: Vector2, z_h: float, max_r: float, col: Color, dur: float = 0.44, loud: bool = false) -> void:
+	if _renderer.sound_ripples.size() >= 18:
+		_renderer.sound_ripples.pop_front()
+	_renderer.sound_ripples.append({
+		"pos": pos, "z": z_h + 6.0, "max_r": max_r, "col": col,
+		"life": dur, "max_life": dur, "loud": loud,
+	})
+
+
+func _on_zombie_dark_sound(pos: Vector2, z_h: float, frantic: bool) -> void:
+	if player_pos.distance_to(pos) >= 165.0:
+		return
+	# Show auditory sound ripple ONLY when the zombie is hidden in darkness (below interactable light threshold!)
+	if light_probe.can_interact_at(pos, z_h + 8.0):
+		return
+	var max_r := 17.0 if frantic else 11.5
+	var col := Color(0.76, 0.42, 0.38, 0.56) if frantic else Color(0.62, 0.72, 0.84, 0.44)
+	_spawn_sound_ripple(pos, z_h, max_r, col, 0.46 if frantic else 0.38, frantic)
+
+
 func _on_zombie_startle(pos: Vector2, z_h: float, is_sight: bool) -> void:
 	var dist_p := player_pos.distance_to(pos)
 	var dz := absf(z_h - (apt.player_z if apt.in_building else 0.0))
@@ -1694,6 +1714,8 @@ func _on_zombie_startle(pos: Vector2, z_h: float, is_sight: bool) -> void:
 			_startle_sfx_cd = 0.28
 			var att_db := lerpf(-2.0, -15.0, clampf(dist_p / 190.0, 0.0, 1.0))
 			combat.play_sfx(SFX_ZOMBIE_SHRIEK, att_db, 0.14)
+		if dist_p < 175.0 and not light_probe.can_interact_at(pos, z_h + 8.0):
+			_spawn_sound_ripple(pos, z_h, 24.0, Color(0.88, 0.24, 0.22, 0.74), 0.50, true)
 		if is_sight and dist_p < 120.0:
 			_shake = maxf(_shake, 1.9)
 			_shake_dir = (player_pos - pos).normalized()
@@ -1721,6 +1743,8 @@ func _on_destructible_bashed(pos: Vector2, z_h: float, broken_now: bool, braced:
 	if dist_p < 180.0:
 		var att_db := lerpf(0.0, -14.0, clampf(dist_p / 180.0, 0.0, 1.0))
 		combat.play_sfx(SFX_DOOR, (-1.0 if broken_now else -4.5) + att_db, 0.10)
+		if dist_p < 175.0 and not light_probe.can_interact_at(pos, z_h + 8.0):
+			_spawn_sound_ripple(pos, z_h, 28.0 if broken_now else 22.0, Color(0.84, 0.68, 0.44, 0.72), 0.52, true)
 		if dist_p < 110.0:
 			_shake = maxf(_shake, 3.8 if broken_now else 1.6)
 			_shake_dir = hit_dir
@@ -1809,6 +1833,12 @@ func _tick_fx(delta: float) -> void:
 			_renderer.slashes.remove_at(i)
 		else:
 			sl.col.a = clampf(sl.life / sl.max_life, 0.0, 1.0)
+
+	for i in range(_renderer.sound_ripples.size() - 1, -1, -1):
+		var sr := _renderer.sound_ripples[i]
+		sr.life = float(sr.life) - delta
+		if float(sr.life) <= 0.0:
+			_renderer.sound_ripples.remove_at(i)
 
 	for i in range(_flying_pickups.size() - 1, -1, -1):
 		var fp := _flying_pickups[i]
@@ -2592,6 +2622,7 @@ func _render_frame() -> void:
 
 	_renderer.items = _draw_items
 	_renderer.active_lights = shader_lights
+	_renderer.player_pos_3d = Vector3(player_pos.x, player_pos.y, apt.player_z if apt.in_building else 0.0)
 	_renderer.outline_color = _hover_outline_color_for(_hovered_interact)
 	_renderer.sync_and_redraw(_ground_mat)
 	light_probe.sync_from_renderer(_renderer)
