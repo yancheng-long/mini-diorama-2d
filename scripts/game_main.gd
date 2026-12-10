@@ -1377,7 +1377,7 @@ func _process(delta: float) -> void:
 		if not world.shop_door.is_empty() and float(world.shop_door.hit_t) > 0.0:
 			world.shop_door.hit_t = maxf(0.0, float(world.shop_door.hit_t) - world_dt)
 		var player_lit := _flashlight_active() or light_probe.can_interact_at(player_pos, apt.player_z + 8.0)
-		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed, player_lit, _on_zombie_startle, _on_zombie_dark_sound)
+		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed, player_lit, _on_zombie_startle, _on_zombie_dark_sound, _on_zombie_wall_slam)
 		_tick_fx(world_dt)
 		_tick_interaction()
 
@@ -1706,6 +1706,29 @@ func _on_zombie_dark_sound(pos: Vector2, z_h: float, frantic: bool) -> void:
 	var max_r := 17.0 if frantic else 11.5
 	var col := Color(0.76, 0.42, 0.38, 0.56) if frantic else Color(0.62, 0.72, 0.84, 0.44)
 	_spawn_sound_ripple(pos, z_h, max_r, col, 0.46 if frantic else 0.38, frantic)
+
+
+func _on_zombie_wall_slam(pos: Vector2, z_h: float, slam_dir: Vector2) -> void:
+	# Tactile concussion feedback when a lunging zombie smashes into a wall and gets stunned for 1.0s!
+	for _i in 6:
+		var ang := (-slam_dir).angle() + randf_range(-1.2, 1.2)
+		var spd := randf_range(10.0, 32.0)
+		_renderer.particles.append({
+			"pos": pos + slam_dir * 4.0 + Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0)),
+			"vel": Vector2(cos(ang), sin(ang)) * spd,
+			"z": z_h + randf_range(6.0, 15.0), "vz": randf_range(8.0, 24.0),
+			"drag": 4.5, "grav": 110.0, "life": 0.36, "max_life": 0.36,
+			"size": 1.8, "col": Color(0.68, 0.65, 0.60, 0.72), "base_a": 0.72,
+		})
+	var dist_p := player_pos.distance_to(pos)
+	if dist_p < 220.0:
+		var att_db := lerpf(-2.0, -16.0, clampf(dist_p / 220.0, 0.0, 1.0))
+		combat.play_sfx(SFX_DOOR_BANG, att_db, 0.16)
+		if dist_p < 175.0 and not light_probe.can_interact_at(pos, z_h + 8.0):
+			_spawn_sound_ripple(pos, z_h, 20.0, Color(0.76, 0.72, 0.66, 0.62), 0.44, true)
+		if dist_p < 95.0:
+			_shake = maxf(_shake, 1.8)
+			_shake_dir = slam_dir
 
 
 func _on_zombie_startle(pos: Vector2, z_h: float, is_sight: bool) -> void:

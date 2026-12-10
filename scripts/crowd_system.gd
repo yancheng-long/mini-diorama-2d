@@ -362,7 +362,8 @@ func tick(
 	on_destructible_hit: Callable = Callable(),
 	player_lit: bool = true,
 	on_zombie_startle: Callable = Callable(),
-	on_zombie_dark_sound: Callable = Callable()
+	on_zombie_dark_sound: Callable = Callable(),
+	on_wall_slam: Callable = Callable()
 ) -> void:
 	# Budgeted horde spawning (zero frame spikes)
 	var budget := 4
@@ -374,7 +375,7 @@ func tick(
 		budget -= 1
 
 	_tick_traffic(delta, player_pos)
-	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx, on_destructible_hit, player_lit, on_zombie_startle, on_zombie_dark_sound)
+	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx, on_destructible_hit, player_lit, on_zombie_startle, on_zombie_dark_sound, on_wall_slam)
 	_tick_gibs(delta)
 
 
@@ -429,7 +430,8 @@ func _tick_residents(
 	on_destructible_hit: Callable,
 	player_lit: bool,
 	on_zombie_startle: Callable,
-	on_zombie_dark_sound: Callable
+	on_zombie_dark_sound: Callable,
+	on_wall_slam: Callable
 ) -> void:
 	# 1. Build O(N) spatial hash grid (cell = 16 px) for fast zombie-to-zombie separation & WWZ pile density!
 	_grid.clear()
@@ -550,6 +552,12 @@ func _tick_residents(
 				ai_st = "investigate"
 				actor.ai_state = "investigate"
 				actor.state_t = 3.0
+
+			# Close-range predatory pounce-sprint surge (< 68u with clear sight): accelerates furiously to tackle & bite!
+			var is_lunging: bool = (ai_st == "frenzy" and sees_player and dist_p < 68.0 and not bool(actor.crawling))
+			actor.lunging = is_lunging
+			if is_lunging:
+				chase_spd = 86.0
 
 			if ai_st == "startle" or ai_st == "stumble":
 				actor.state_t = maxf(0.0, float(actor.state_t) - delta)
@@ -889,9 +897,28 @@ func _tick_residents(
 			if float(actor.hit_t) > 0.10:
 				desired_vel *= 0.12
 
-		# Weighty turn inertia during frenzy sprint (smooth wall-sliding on grazing contact; true head-on slam only on high perpendicular impact!)
+		# Predatory momentum drift: during close-range lunge sprint or high-speed frenzy, turning inertia is heavy (vel_rate = 2.3)
+		# so when the player sidesteps/turns, the zombie overshoots to one side, skids/decelerates, and whips back!
 		var cur_ai := String(actor.get("ai_state", "lurk"))
-		var vel_rate := 16.0 if (actor.infected and cur_ai == "startle") else (5.2 if (actor.infected and cur_ai == "frenzy") else 7.5)
+		var cur_spd := Vector2(actor.vel).length()
+		var is_lunging_now := bool(actor.get("lunging", false))
+		var skidding := false
+		var vel_rate := 7.5
+		if actor.infected and cur_ai == "startle":
+			vel_rate = 16.0
+		elif actor.infected and cur_ai == "stumble":
+			vel_rate = 4.5
+		elif actor.infected and cur_ai == "frenzy":
+			if is_lunging_now or cur_spd > 52.0:
+				vel_rate = 2.35
+				if cur_spd > 44.0 and desired_vel.length_squared() > 16.0:
+					if Vector2(actor.vel).normalized().dot(desired_vel.normalized()) < 0.35:
+						# Player sidestepped! Zombie skids/overshoots past on inertia and decelerates before turning back!
+						skidding = true
+						vel_rate = 2.15
+						desired_vel *= 0.45
+			else:
+				vel_rate = 4.6
 		actor.vel = actor.vel.lerp(desired_vel + sep, minf(1.0, delta * vel_rate))
 		var step: Vector2 = actor.vel * delta
 		var blocked_x := false
@@ -914,19 +941,22 @@ func _tick_residents(
 				impact_spd = maxf(impact_spd, absf(float(actor.vel.x)))
 			if blocked_y:
 				impact_spd = maxf(impact_spd, absf(float(actor.vel.y)))
-			# True Head-On Momentum Wall-Slam: ONLY when perpendicular impact > 46u/s (never on shallow wall-grazing slides!)
-			if actor.infected and cur_ai == "frenzy" and impact_spd > 46.0 and float(actor.get("slam_cd", 0.0)) <= 0.0 and not actor.crawling:
+			# High-Speed Wall-Slam Concussion Stun (1.0s dazed delay whenever slamming into a wall at > 42u/s perpendicular speed!)
+			if actor.infected and impact_spd > 42.0 and float(actor.get("slam_cd", 0.0)) <= 0.0 and not actor.crawling:
 				var slam_dir: Vector2 = Vector2(actor.vel).normalized()
 				actor.bash_cd = 0.0
 				if not _try_bash_blocking_destructible(actor, slam_dir, apt_st, on_destructible_hit):
 					actor.ai_state = "stumble"
-					actor.state_t = 0.42
-					actor.slam_cd = 1.8
-					actor.vel = -slam_dir * 22.0
-					actor.squash = Vector2(1.24, 0.78)
-					actor.lean = -slam_dir * 1.9
+					actor.lunging = false
+					actor.state_t = 1.0
+					actor.slam_cd = 1.6
+					actor.vel = -slam_dir * 28.0
+					actor.squash = Vector2(1.32, 0.70)
+					actor.lean = -slam_dir * 2.2
+					if on_wall_slam.is_valid():
+						on_wall_slam.call(p_pos, float(actor.climb_z), slam_dir)
 			else:
-				# Smoothly slide along walls instead of bouncing or sticking!
+				# Smoothly slide along walls on low-angle grazing contact!
 				if blocked_x:
 					actor.vel.x = 0.0
 				if blocked_y:
@@ -974,10 +1004,28 @@ func _tick_residents(
 				actor.spacing = lerpf(float(actor.spacing), 0.79, minf(1.0, delta * 24.0))
 				actor.row = (10 if actor.missing_arm else 1) if k3 > 0.45 else (9 if actor.missing_arm else 0)
 		elif actor.infected and cur_ai == "stumble":
-			# Wall-slam / overshoot stagger recovery!
+			# 1.0s Wall-Slam Concussion Stun: dazed stagger, wobbling head, hunched recovery!
+			actor.anim_t += delta * 7.5
 			actor.row = 21
 			actor.spacing = lerpf(float(actor.spacing), 0.78, minf(1.0, delta * 14.0))
-			actor.upper_angle = float(actor.angle)
+			actor.upper_angle = float(actor.angle) + sin(float(actor.anim_t) * 2.2 + float(actor.uid)) * 0.34
+		elif actor.infected and cur_ai == "frenzy" and (is_lunging_now or skidding) and not actor.crawling and spd > 12.0:
+			# Ferocious Close-Range Pounce-Bite Sprint OR High-Speed Drift-Braking Skid!
+			var vdir: Vector2 = actor.vel.normalized()
+			actor.angle = lerp_angle(float(actor.angle), vdir.angle(), minf(1.0, delta * 11.0))
+			var bite_ang := to_player.angle() if dist_p > 1.0 else vdir.angle()
+			actor.upper_angle = lerp_angle(float(actor.upper_angle), bite_ang, minf(1.0, delta * 16.0))
+			if skidding:
+				# Braking/skidding lean backward against momentum as zombie fights inertia to turn back!
+				actor.lean = actor.lean.lerp(-vdir * 1.65, minf(1.0, delta * 12.0))
+				actor.spacing = lerpf(float(actor.spacing), 0.84, minf(1.0, delta * 12.0))
+			else:
+				# Deep forward predatory pounce-bite lean (feels like it's throwing its whole body to tackle & bite!)
+				actor.lean = actor.lean.lerp(vdir * 2.35, minf(1.0, delta * 14.0))
+				actor.spacing = lerpf(float(actor.spacing), 0.79, minf(1.0, delta * 14.0))
+			actor.anim_t += delta * (6.2 + spd * 0.14)
+			var base_row := 9 if actor.missing_arm else 1
+			actor.row = base_row + (int(floor(actor.anim_t)) % 8)
 		elif actor.infected and actor.crawling:
 			# Smooth 4-frame frantic ground crawling animation (rows 17..20)!
 			if spd > 2.0:
