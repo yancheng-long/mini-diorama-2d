@@ -479,12 +479,22 @@ func _tick_residents(
 						actor.atk_cd = 1.1
 						on_player_hit.call(12)
 				elif apt_st < tgt_st:
-					# Climb UP one half-flight at a time along the exact left/right flights (stage increment handled unconditionally above!)
+					# Global Orthogonal Landing U-Turn Rule (ZERO corner snagging on central railing y=-13..+33!):
+					# Phase A: Cross landing horizontally to align with target flight lane (x=-12 or +12) at safe y (-24 or +44);
+					# Phase B: Once aligned (|x - target_x| <= 5), walk straight along the flight!
 					var wp_climb: Vector2
 					if apt_st % 2 == 0:
-						wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(-12.0, -24.0)
+						# South landing -> align to Left Flight (x = -12) at y = +44, then climb North to y = -24
+						if absf(al.x - (-12.0)) > 5.0 and al.y >= ApartmentBuildingSystem.STAIR_Y_SOUTH - 2.0:
+							wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(-12.0, 44.0)
+						else:
+							wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(-12.0, -24.0)
 					else:
-						wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(12.0, 42.0)
+						# North landing -> align to Right Flight (x = +12) at y = -24, then climb South to y = +44
+						if absf(al.x - 12.0) > 5.0 and al.y <= ApartmentBuildingSystem.STAIR_Y_NORTH + 2.0:
+							wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(12.0, -24.0)
+						else:
+							wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(12.0, 44.0)
 					desired_vel = (wp_climb - p_pos).normalized() * (18.0 if actor.crawling else 36.0)
 				else:
 					var dark_spot := _apt.get_darkest_stairwell_spot(apt_st, int(actor.uid))
