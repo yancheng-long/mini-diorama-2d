@@ -20,6 +20,10 @@ const NUM_FLOORS := 5
 const MAX_STAIR_STAGE := 10
 const STAIR_Y_NORTH := -14.0
 const STAIR_Y_SOUTH := 34.0
+const DOOR_Y_MIN := -34.0
+const DOOR_Y_MAX := -18.0
+const DOOR_ENTER_X := 25.0   # Hysteresis band [21..25] eliminates doorway seam bouncing & flicker!
+const DOOR_EXIT_X := 21.0
 
 const WING_W := 136.0
 const WING_H := 164.0
@@ -624,6 +628,15 @@ func collides(pos: Vector2, radius: float, ignore_dining_table: bool = false) ->
 	var e_open := (stair_stage % 2 == 1) and (bool(units[e_uid].door_open) or bool(units[e_uid].broken))
 
 	# Stairwell bounds (strictly driven by _has_valid_flight -> ZERO deadzone gap at top/bottom railings!)
+	# Doorway Threshold Corridor (Global Seam Rule):
+	# When crossing an open/broken doorway between stairwell & apartment (|x| in [19..29], y in [DOOR_Y_MIN..DOOR_Y_MAX]),
+	# guarantee smooth snag-free passage across the shared wall seam!
+	if local.y >= DOOR_Y_MIN and local.y <= DOOR_Y_MAX:
+		if w_open and local.x <= -19.0 and local.x >= -29.0:
+			return false
+		if e_open and local.x >= 19.0 and local.x <= 29.0:
+			return false
+
 	if absf(local.x) <= 23.0:
 		for r in _stair_colliders:
 			if r.grow(r_in).has_point(pos):
@@ -752,6 +765,15 @@ func collides_for_actor(pos: Vector2, radius: float, stage: int, unit_id: int) -
 	var e_uid := f * 100 + 2
 	var w_open := (stage % 2 == 1) and (bool(units[w_uid].door_open) or bool(units[w_uid].broken))
 	var e_open := (stage % 2 == 1) and (bool(units[e_uid].door_open) or bool(units[e_uid].broken))
+
+	# Doorway Threshold Corridor (Global Seam Rule):
+	# When crossing an open/broken doorway between stairwell & apartment (|x| in [19..29], y in [DOOR_Y_MIN..DOOR_Y_MAX]),
+	# guarantee smooth snag-free passage across the shared wall seam!
+	if local.y >= DOOR_Y_MIN and local.y <= DOOR_Y_MAX:
+		if w_open and local.x <= -19.0 and local.x >= -29.0:
+			return false
+		if e_open and local.x >= 19.0 and local.x <= 29.0:
+			return false
 
 	if absf(local.x) <= 23.0:
 		for r in _stair_colliders:

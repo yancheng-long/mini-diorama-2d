@@ -2341,7 +2341,8 @@ func _render_frame() -> void:
 		var z_apt_st := int(actor.get("apt_stage", -1))
 		var z_apt_u := int(actor.get("apt_unit", 0))
 		if z_apt_u > 0:
-			if apt.active_unit_id != z_apt_u:
+			var in_door_seam := absf(float(actor.pos.x) - ApartmentBuildingSystem.APT_POS.x) <= 30.0
+			if apt.active_unit_id != z_apt_u and not (in_door_seam and apt.in_building and apt.stair_half_alpha[clampi(z_apt_st, 0, 10)] > 0.08):
 				continue
 		elif z_apt_st >= 0:
 			if (not apt.in_building and z_apt_st >= 1) or apt.stair_half_alpha[clampi(z_apt_st, 0, 10)] <= 0.08:
