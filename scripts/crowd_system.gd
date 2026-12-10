@@ -86,18 +86,48 @@ func _find_nearest_building_shelter(p: Vector2) -> Dictionary:
 	return best
 
 
-func _steer_around_obstacles(p: Vector2, desired_dir: Vector2, rad: float = 5.5) -> Vector2:
+func _steer_around_obstacles(p: Vector2, desired_dir: Vector2, rad: float = 5.5, apt_stage: int = -1, apt_unit: int = 0) -> Vector2:
 	if desired_dir.length_squared() < 0.0001:
 		return desired_dir
 	var base := desired_dir.normalized()
-	if not _blocked_for_npc(p + base * 13.0, rad):
+	if not _blocked_for_npc(p + base * 8.5, rad, apt_stage, apt_unit) and not _blocked_for_npc(p + base * 15.0, rad, apt_stage, apt_unit):
 		return base
-	var angles := [0.55, -0.55, 1.15, -1.15, 1.75, -1.75]
+	var angles := [0.45, -0.45, 0.90, -0.90, 1.35, -1.35, 1.85, -1.85]
 	for a in angles:
 		var cand := base.rotated(float(a))
-		if not _blocked_for_npc(p + cand * 15.0, rad):
+		if not _blocked_for_npc(p + cand * 9.0, rad, apt_stage, apt_unit) and not _blocked_for_npc(p + cand * 15.5, rad, apt_stage, apt_unit):
 			return cand
 	return base
+
+
+func _apply_zombie_gait(
+	actor: Dictionary,
+	move_dir: Vector2,
+	base_spd: float,
+	p_pos: Vector2,
+	dist_to_tgt: float,
+	apt_st: int,
+	apt_u: int,
+	is_frenzy: bool
+) -> Vector2:
+	# Authentic irregular Korean-zombie locomotion:
+	# 1. Erratic surging speed (fast predatory lunges alternating with brief stumbling lulls, never robotic constant speed!)
+	# 2. Subtle organic lateral weave (suppressed in narrow doorways/stairs, close range, or beside walls so it never snags!)
+	var gt := float(actor.get("gait_t", 0.0))
+	var uid_f := float(actor.uid) * 1.37
+	var surge_wave := 0.5 + 0.5 * sin(gt * 2.5 + sin(gt * 1.15 + uid_f) * 1.35)
+	var spd_mul := lerpf(0.60, 1.24, surge_wave) if is_frenzy else lerpf(0.66, 1.18, surge_wave)
+	var final_dir := move_dir
+	var allow_weave: bool = (not bool(actor.crawling)) and dist_to_tgt > 18.0 and not (apt_st >= 0 and apt_u == 0)
+	if allow_weave and apt_u > 0:
+		# Keep straight when crossing apartment doorway seam
+		allow_weave = absf(p_pos.x - ApartmentBuildingSystem.APT_POS.x) > 30.0
+	if allow_weave:
+		var weave := sin(gt * 2.15 + uid_f) * 0.22 + sin(gt * 4.6 + uid_f * 0.5) * 0.09
+		var side := Vector2(-move_dir.y, move_dir.x)
+		if not _blocked_for_npc(p_pos + side * (signf(weave) * 9.0), 5.5, apt_st, apt_u):
+			final_dir = (move_dir + side * weave).normalized()
+	return final_dir * (base_spd * spd_mul)
 
 
 func _build_traffic() -> void:
@@ -157,6 +187,7 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 		"ai_state": "lurk", "state_t": 0.0, "last_known_pos": Vector2.ZERO,
 		"chase_mem_t": 0.0, "chain_delay": 0.0, "chain_target": Vector2.ZERO,
 		"twitch_t": randf_range(0.8, 2.6), "dark_snd_t": randf_range(0.6, 1.8),
+		"gait_t": randf_range(0.0, 20.0), "slam_cd": 0.0,
 		"skeleton": false,
 	}
 	residents.append(actor)
@@ -455,6 +486,8 @@ func _tick_residents(
 		actor.panic_t = maxf(0.0, actor.panic_t - delta)
 		actor.atk_cd = maxf(0.0, actor.atk_cd - delta)
 		actor.bash_cd = maxf(0.0, float(actor.get("bash_cd", 0.0)) - delta)
+		actor.slam_cd = maxf(0.0, float(actor.get("slam_cd", 0.0)) - delta)
+		actor.gait_t = float(actor.get("gait_t", 0.0)) + delta
 
 		var p_pos: Vector2 = actor.pos
 		var to_player: Vector2 = player_pos - p_pos
@@ -568,12 +601,13 @@ func _tick_residents(
 						if _apt.active_unit_id != apt_u and absf(al.x) > 26.0:
 							nav_tgt = Vector2(_apt.units[apt_u].door_pos)
 						var to_nav := nav_tgt - p_pos
-						if to_nav.length() > 7.0:
-							var pdir := to_nav.normalized()
+						var nav_d := to_nav.length()
+						if nav_d > 7.0:
+							var pdir := _steer_around_obstacles(p_pos, to_nav, 5.5, apt_st, apt_u)
 							if _try_bash_blocking_destructible(actor, pdir, apt_st, on_destructible_hit):
 								desired_vel = Vector2.ZERO
 							else:
-								desired_vel = pdir * pursue_spd
+								desired_vel = _apply_zombie_gait(actor, pdir, pursue_spd, p_pos, nav_d, apt_st, apt_u, ai_st == "frenzy")
 						else:
 							desired_vel = Vector2.ZERO
 							if ai_st == "investigate":
@@ -594,12 +628,13 @@ func _tick_residents(
 						if p_pos.distance_to(dp_target) > 7.0:
 							nav_tgt2 = dp_target
 					var to_nav2 := nav_tgt2 - p_pos
-					if to_nav2.length() > 7.0:
-						var pdir2 := to_nav2.normalized()
+					var nav_d2 := to_nav2.length()
+					if nav_d2 > 7.0:
+						var pdir2 := _steer_around_obstacles(p_pos, to_nav2, 5.5, apt_st, apt_u)
 						if _try_bash_blocking_destructible(actor, pdir2, apt_st, on_destructible_hit):
 							desired_vel = Vector2.ZERO
 						else:
-							desired_vel = pdir2 * pursue_spd
+							desired_vel = _apply_zombie_gait(actor, pdir2, pursue_spd, p_pos, nav_d2, apt_st, apt_u, ai_st == "frenzy")
 					else:
 						desired_vel = Vector2.ZERO
 						if ai_st == "investigate":
@@ -655,11 +690,11 @@ func _tick_residents(
 					actor.shade_target = Vector2.ZERO
 					var p_in_shade := _is_in_building_shelter(player_pos) or _world.is_in_shadow(player_pos, sun_dir, _rv)
 					if not player_dead and not player_safe_in_rv and dist_p < 110.0 and p_in_shade and _path_has_no_sun(p_pos, player_pos, sun_active, sun_dir):
-						var sdir := _steer_around_obstacles(p_pos, to_player)
+						var sdir := _steer_around_obstacles(p_pos, to_player, 5.5, apt_st, apt_u)
 						if _try_bash_blocking_destructible(actor, sdir, apt_st, on_destructible_hit):
 							desired_vel = Vector2.ZERO
 						else:
-							desired_vel = sdir * chase_spd
+							desired_vel = _apply_zombie_gait(actor, sdir, chase_spd, p_pos, dist_p, apt_st, apt_u, true)
 						if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
 							actor.atk_cd = 1.1
 							on_player_hit.call(12)
@@ -756,12 +791,13 @@ func _tick_residents(
 				if night_pursuit and not player_dead and not player_safe_in_rv:
 					var n_tgt := player_pos if sees_player else Vector2(actor.last_known_pos)
 					var to_n := n_tgt - p_pos
-					if to_n.length() > 8.0:
-						var ndir := _steer_around_obstacles(p_pos, to_n)
+					var nd_len := to_n.length()
+					if nd_len > 8.0:
+						var ndir := _steer_around_obstacles(p_pos, to_n, 5.5, apt_st, apt_u)
 						if _try_bash_blocking_destructible(actor, ndir, apt_st, on_destructible_hit):
 							desired_vel = Vector2.ZERO
 						else:
-							desired_vel = ndir * (chase_spd if ai_st == "frenzy" else invest_spd)
+							desired_vel = _apply_zombie_gait(actor, ndir, chase_spd if ai_st == "frenzy" else invest_spd, p_pos, nd_len, apt_st, apt_u, ai_st == "frenzy")
 					else:
 						desired_vel = Vector2.ZERO
 						if ai_st == "investigate":
@@ -853,35 +889,48 @@ func _tick_residents(
 			if float(actor.hit_t) > 0.10:
 				desired_vel *= 0.12
 
-		# Heavy turn inertia during high-speed frenzy sprint -> sharp dodges cause authentic overshoot wall-slams!
+		# Weighty turn inertia during frenzy sprint (smooth wall-sliding on grazing contact; true head-on slam only on high perpendicular impact!)
 		var cur_ai := String(actor.get("ai_state", "lurk"))
-		var vel_rate := 16.0 if (actor.infected and cur_ai == "startle") else (3.8 if (actor.infected and cur_ai == "frenzy") else 7.5)
+		var vel_rate := 16.0 if (actor.infected and cur_ai == "startle") else (5.2 if (actor.infected and cur_ai == "frenzy") else 7.5)
 		actor.vel = actor.vel.lerp(desired_vel + sep, minf(1.0, delta * vel_rate))
 		var step: Vector2 = actor.vel * delta
-		var blocked := false
+		var blocked_x := false
+		var blocked_y := false
 		var nx: Vector2 = p_pos + Vector2(step.x, 0.0)
 		if not _blocked_for_npc(nx, 5.5, apt_st, apt_u) and ((not keep_in_shade) or apt_st >= 0 or _is_in_building_shelter(nx) or _world.is_in_shadow(nx, sun_dir, _rv)):
 			actor.pos.x += step.x
 		else:
-			blocked = true
+			blocked_x = true
 		var ny: Vector2 = Vector2(actor.pos) + Vector2(0.0, step.y)
 		if not _blocked_for_npc(ny, 5.5, apt_st, apt_u) and ((not keep_in_shade) or apt_st >= 0 or _is_in_building_shelter(ny) or _world.is_in_shadow(ny, sun_dir, _rv)):
 			actor.pos.y += step.y
 		else:
-			blocked = true
-		if blocked:
+			blocked_y = true
+		if blocked_x or blocked_y:
 			actor.wander_dir = -actor.wander_dir
 			actor.shade_pace_dir = -Vector2(actor.shade_pace_dir)
-			# Momentum Overshoot Wall-Slam: sprinting zombie slamming into a wall/door recoils & stumbles!
-			if actor.infected and cur_ai == "frenzy" and Vector2(actor.vel).length() > 38.0 and not actor.crawling:
+			var impact_spd := 0.0
+			if blocked_x:
+				impact_spd = maxf(impact_spd, absf(float(actor.vel.x)))
+			if blocked_y:
+				impact_spd = maxf(impact_spd, absf(float(actor.vel.y)))
+			# True Head-On Momentum Wall-Slam: ONLY when perpendicular impact > 46u/s (never on shallow wall-grazing slides!)
+			if actor.infected and cur_ai == "frenzy" and impact_spd > 46.0 and float(actor.get("slam_cd", 0.0)) <= 0.0 and not actor.crawling:
 				var slam_dir: Vector2 = Vector2(actor.vel).normalized()
 				actor.bash_cd = 0.0
 				if not _try_bash_blocking_destructible(actor, slam_dir, apt_st, on_destructible_hit):
 					actor.ai_state = "stumble"
-					actor.state_t = 0.48
-					actor.vel = -slam_dir * 26.0
-					actor.squash = Vector2(1.28, 0.74)
-					actor.lean = -slam_dir * 2.1
+					actor.state_t = 0.42
+					actor.slam_cd = 1.8
+					actor.vel = -slam_dir * 22.0
+					actor.squash = Vector2(1.24, 0.78)
+					actor.lean = -slam_dir * 1.9
+			else:
+				# Smoothly slide along walls instead of bouncing or sticking!
+				if blocked_x:
+					actor.vel.x = 0.0
+				if blocked_y:
+					actor.vel.y = 0.0
 
 		var spd: float = actor.vel.length()
 		cur_ai = String(actor.get("ai_state", "lurk"))
