@@ -219,6 +219,56 @@ var revolver_pickup: Dictionary = {}
 var flashlight_pickup: Dictionary = {}
 var door_open: bool = false
 var door_broken: bool = false
+var shop_door: Dictionary = {}
+
+
+static func apply_destructible_hit(obj: Dictionary, raw_dmg: float, hit_dir: Vector2, nearby_objs: Array) -> Dictionary:
+	# Unified Destructible & Barricade Damage Formula:
+	# - If another unbroken destructible is adjacent/bracing (within 5.5px of AABB), damage is reduced by (obj.weight + other.weight)!
+	# - Doors have weight = 0.0; movable props have configurable weight (e.g., dining table = 6.0).
+	if bool(obj.get("broken", false)):
+		return {"damaged": false, "eff_dmg": 0.0, "braced": false, "broken_now": false}
+	var pos := Vector2(obj.get("pos", obj.get("door_pos", Vector2.ZERO)))
+	var half := Vector2(obj.get("half", Vector2(4.0, 7.5)))
+	var my_rect := Rect2(pos - half, half * 2.0).grow(5.5)
+	var my_w := float(obj.get("weight", 0.0))
+	var brace_red := 0.0
+	for other in nearby_objs:
+		if other == obj or bool(other.get("broken", false)):
+			continue
+		if other.has("door_open") and bool(other.door_open):
+			continue
+		var opos := Vector2(other.get("pos", other.get("door_pos", Vector2.ZERO)))
+		var ohalf := Vector2(other.get("half", Vector2(4.0, 7.5)))
+		if my_rect.intersects(Rect2(opos - ohalf, ohalf * 2.0)):
+			brace_red += my_w + float(other.get("weight", 0.0))
+	var eff_dmg := maxf(1.0, raw_dmg - brace_red)
+	obj["hp"] = maxf(0.0, float(obj.get("hp", 60.0)) - eff_dmg)
+	obj["hit_t"] = 0.42
+	obj["hit_dir"] = hit_dir.normalized() if hit_dir.length_squared() > 0.001 else Vector2.RIGHT
+	var hp_ratio := float(obj.hp) / maxf(1.0, float(obj.get("max_hp", 60.0)))
+	obj["crack_stage"] = 2 if hp_ratio <= 0.36 else (1 if hp_ratio <= 0.72 else 0)
+	var broken_now := float(obj.hp) <= 0.0
+	if broken_now:
+		obj["broken"] = true
+	return {"damaged": true, "eff_dmg": eff_dmg, "braced": brace_red > 0.01, "broken_now": broken_now}
+
+
+static func destructible_spring_fx(obj: Dictionary) -> Dictionary:
+	# Juicy Q-bouncy elastic impact tension (recoil squash + damped harmonic wobble + subtle rotational jolt!)
+	var ht := float(obj.get("hit_t", 0.0))
+	if ht <= 0.001:
+		return {"scale": Vector2.ONE, "lean": Vector2.ZERO, "rot_jolt": 0.0, "flash": 0.0}
+	var k := clampf(ht / 0.42, 0.0, 1.0)
+	var env := k * k
+	var osc := sin((1.0 - k) * TAU * 2.75) * env
+	var hdir := Vector2(obj.get("hit_dir", Vector2.RIGHT))
+	return {
+		"scale": Vector2(1.0 + osc * 0.24, 1.0 - osc * 0.18),
+		"lean": hdir * (osc * 2.6 + env * 1.1),
+		"rot_jolt": osc * 0.22,
+		"flash": env * 0.22,
+	}
 
 
 func build_district() -> void:
@@ -231,6 +281,11 @@ func build_district() -> void:
 	glass_panels.clear()
 	door_open = false
 	door_broken = false
+	shop_door = {
+		"name": "门", "pos": DOOR_POS, "door_pos": DOOR_POS, "half": Vector2(10.0, 3.0),
+		"hp": 45.0, "max_hp": 45.0, "weight": 0.0, "broken": false,
+		"hit_t": 0.0, "hit_dir": Vector2.ZERO, "crack_stage": 0, "is_shop_door": true,
+	}
 
 	# Convenience store shadow caster (roof + walls height ~36)
 	shadow_casters.append({"rect": Rect2(84, -169, 96, 70), "height": 36.0})
@@ -414,7 +469,7 @@ func collides(pos: Vector2, radius: float) -> bool:
 	for r in colliders:
 		if r.grow(radius).has_point(pos):
 			return true
-	if not door_open:
+	if not door_open and not door_broken:
 		if Rect2(DOOR_POS - Vector2(10, 3), Vector2(20, 6)).grow(radius).has_point(pos):
 			return true
 	return false

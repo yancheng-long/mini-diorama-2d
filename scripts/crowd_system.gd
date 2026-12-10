@@ -148,7 +148,7 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 		"hit_t": 0.0, "hit_dir": Vector2.ZERO, "hit_twist": 0.0, "squash": Vector2.ONE,
 		"spacing": 1.0, "flash": 0.0, "alert_t": 0.0, "panic_t": 0.0,
 		"wander_t": randf_range(0.5, 3.0), "wander_dir": Vector2.RIGHT.rotated(randf_range(-PI, PI)),
-		"anim_t": randf_range(0.0, 8.0), "row": 0, "tex": tex, "atk_cd": 0.0,
+		"anim_t": randf_range(0.0, 8.0), "row": 0, "tex": tex, "atk_cd": 0.0, "bash_cd": 0.0,
 		"climb_z": 0.0, "climb_vz": 0.0, "lean": Vector2.ZERO, "upper_angle": 0.0,
 		"sun_burn_t": 0.0, "burn_stage": 0, "burn_fx_t": 0.0, "burn_dmg_t": 0.0,
 		"shade_target": Vector2.ZERO, "shade_recalc_t": 0.0, "shade_pace_t": randf_range(0.8, 2.2),
@@ -194,6 +194,63 @@ func spawn_gib(tex: Texture2D, pos: Vector2, vel: Vector2, start_z: float) -> vo
 	})
 
 
+func _path_has_no_sun(a: Vector2, b: Vector2, sun_active: bool, sun_dir: Vector3) -> bool:
+	if not sun_active:
+		return true
+	for t in [0.25, 0.50, 0.75]:
+		var p := a.lerp(b, float(t))
+		if not _is_in_building_shelter(p) and not _world.is_in_shadow(p, sun_dir, _rv):
+			return false
+	return true
+
+
+func _try_bash_blocking_destructible(actor: Dictionary, move_dir: Vector2, apt_st: int, on_destructible_hit: Callable) -> bool:
+	if move_dir.length_squared() < 0.01:
+		return false
+	var dir := move_dir.normalized()
+	var p_pos := Vector2(actor.pos)
+	var pool: Array = []
+	if apt_st >= 1 and _apt != null:
+		var f := clampi((apt_st + 1) / 2, 1, ApartmentBuildingSystem.NUM_FLOORS)
+		pool = _apt.get_destructibles_on_floor(f)
+	elif not _world.shop_door.is_empty() and not bool(_world.shop_door.broken) and not _world.door_open:
+		if p_pos.distance_to(WorldData.DOOR_POS) <= 22.0:
+			pool = [_world.shop_door]
+	if pool.is_empty():
+		return false
+
+	var best_obj: Dictionary = {}
+	var best_d := 17.5
+	for obj in pool:
+		if bool(obj.get("broken", false)):
+			continue
+		if obj.has("door_open") and bool(obj.door_open):
+			continue
+		var opos := Vector2(obj.get("pos", obj.get("door_pos", Vector2.ZERO)))
+		var ohalf := Vector2(obj.get("half", Vector2(4.0, 7.5)))
+		var to_o := opos - p_pos
+		var d := to_o.length()
+		var reach := maxf(ohalf.x, ohalf.y) + 9.0
+		if d <= reach and d < best_d and to_o.normalized().dot(dir) > 0.25:
+			best_d = d
+			best_obj = obj
+	if best_obj.is_empty():
+		return false
+
+	actor.angle = lerp_angle(float(actor.angle), (Vector2(best_obj.get("pos", best_obj.get("door_pos", p_pos))) - p_pos).angle(), 0.25)
+	if float(actor.get("bash_cd", 0.0)) <= 0.0:
+		actor.bash_cd = 1.15
+		actor.squash = Vector2(1.22, 0.82)
+		actor.lean = dir * 1.85
+		var res := WorldData.apply_destructible_hit(best_obj, 14.0, dir, pool)
+		if bool(best_obj.get("is_shop_door", false)) and bool(res.broken_now):
+			_world.door_broken = true
+		if on_destructible_hit.is_valid():
+			var bpos := Vector2(best_obj.get("pos", best_obj.get("door_pos", p_pos)))
+			on_destructible_hit.call(bpos, float(actor.climb_z), bool(res.broken_now), bool(res.braced), dir)
+	return true
+
+
 func tick(
 	delta: float,
 	player_pos: Vector2,
@@ -203,7 +260,8 @@ func tick(
 	on_blood_drip: Callable = Callable(),
 	sun_active: bool = false,
 	sun_dir: Vector3 = Vector3(0.55, 0.35, 0.75),
-	on_sun_burn_fx: Callable = Callable()
+	on_sun_burn_fx: Callable = Callable(),
+	on_destructible_hit: Callable = Callable()
 ) -> void:
 	# Budgeted horde spawning (zero frame spikes)
 	var budget := 4
@@ -215,7 +273,7 @@ func tick(
 		budget -= 1
 
 	_tick_traffic(delta, player_pos)
-	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx)
+	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx, on_destructible_hit)
 	_tick_gibs(delta)
 
 
@@ -266,7 +324,8 @@ func _tick_residents(
 	on_blood_drip: Callable,
 	sun_active: bool,
 	sun_dir: Vector3,
-	on_sun_burn_fx: Callable
+	on_sun_burn_fx: Callable,
+	on_destructible_hit: Callable
 ) -> void:
 	# 1. Build O(N) spatial hash grid (cell = 16 px) for fast zombie-to-zombie separation & WWZ pile density!
 	_grid.clear()
@@ -322,6 +381,7 @@ func _tick_residents(
 		actor.alert_t = maxf(0.0, actor.alert_t - delta)
 		actor.panic_t = maxf(0.0, actor.panic_t - delta)
 		actor.atk_cd = maxf(0.0, actor.atk_cd - delta)
+		actor.bash_cd = maxf(0.0, float(actor.get("bash_cd", 0.0)) - delta)
 
 		var p_pos: Vector2 = actor.pos
 		var to_player: Vector2 = player_pos - p_pos
@@ -350,10 +410,10 @@ func _tick_residents(
 				elif apt_st >= 1 and apt_st % 2 == 1:
 					var f_cur := clampi((apt_st + 1) / 2, 1, ApartmentBuildingSystem.NUM_FLOORS)
 					if apt_u == 0:
-						if al.x < -23.0 and bool(_apt.units[f_cur * 100 + 1].door_open):
+						if al.x < -23.0 and (bool(_apt.units[f_cur * 100 + 1].door_open) or bool(_apt.units[f_cur * 100 + 1].broken)):
 							apt_u = f_cur * 100 + 1
 							actor.apt_unit = apt_u
-						elif al.x > 23.0 and bool(_apt.units[f_cur * 100 + 2].door_open):
+						elif al.x > 23.0 and (bool(_apt.units[f_cur * 100 + 2].door_open) or bool(_apt.units[f_cur * 100 + 2].broken)):
 							apt_u = f_cur * 100 + 2
 							actor.apt_unit = apt_u
 					elif absf(al.x) <= 23.0:
@@ -371,9 +431,13 @@ func _tick_residents(
 				var y_f := clampf((ApartmentBuildingSystem.STAIR_Y_SOUTH - al.y) / (ApartmentBuildingSystem.STAIR_Y_SOUTH - ApartmentBuildingSystem.STAIR_Y_NORTH), 0.0, 1.0)
 				var tgt_st := int(actor.apt_target_stage)
 				if apt_u > 0:
-					# Inside an open apartment unit: chase player on same floor or lurk in dark room
-					if not player_dead and same_floor and dist_p < 95.0:
-						desired_vel = to_player.normalized() * chase_spd
+					# Inside an open/breached apartment unit: chase player on same floor, bash closed room doors or movable tables!
+					if not player_dead and same_floor and dist_p < 115.0:
+						var pdir := to_player.normalized()
+						if _try_bash_blocking_destructible(actor, pdir, apt_st, on_destructible_hit):
+							desired_vel = Vector2.ZERO
+						else:
+							desired_vel = pdir * chase_spd
 						if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
 							actor.atk_cd = 1.1
 							on_player_hit.call(12)
@@ -381,8 +445,12 @@ func _tick_residents(
 						desired_vel = Vector2.ZERO
 					var f_u := int(_apt.units[apt_u].floor)
 					actor.climb_z = lerpf(float(actor.climb_z), _apt.floor_z_height(f_u, 0.85), minf(1.0, delta * 14.0))
-				elif not player_dead and same_floor and dist_p < 85.0:
-					desired_vel = to_player.normalized() * chase_spd
+				elif not player_dead and same_floor and dist_p < 115.0:
+					var pdir2 := to_player.normalized()
+					if _try_bash_blocking_destructible(actor, pdir2, apt_st, on_destructible_hit):
+						desired_vel = Vector2.ZERO
+					else:
+						desired_vel = pdir2 * chase_spd
 					if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
 						actor.atk_cd = 1.1
 						on_player_hit.call(12)
@@ -427,8 +495,12 @@ func _tick_residents(
 					actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 2.2)
 					actor.shade_target = Vector2.ZERO
 					var p_in_shade := _is_in_building_shelter(player_pos) or _world.is_in_shadow(player_pos, sun_dir, _rv)
-					if not player_dead and not player_safe_in_rv and dist_p < 70.0 and p_in_shade:
-						desired_vel = _steer_around_obstacles(p_pos, to_player) * chase_spd
+					if not player_dead and not player_safe_in_rv and dist_p < 110.0 and p_in_shade and _path_has_no_sun(p_pos, player_pos, sun_active, sun_dir):
+						var sdir := _steer_around_obstacles(p_pos, to_player)
+						if _try_bash_blocking_destructible(actor, sdir, apt_st, on_destructible_hit):
+							desired_vel = Vector2.ZERO
+						else:
+							desired_vel = sdir * chase_spd
 						if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
 							actor.atk_cd = 1.1
 							on_player_hit.call(12)
@@ -522,7 +594,11 @@ func _tick_residents(
 			else:
 				actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 3.0)
 				if not player_dead and not player_safe_in_rv and (dist_p < 130.0 or actor.alert_t > 0.0):
-					desired_vel = to_player.normalized() * chase_spd
+					var ndir := to_player.normalized()
+					if _try_bash_blocking_destructible(actor, ndir, apt_st, on_destructible_hit):
+						desired_vel = Vector2.ZERO
+					else:
+						desired_vel = ndir * chase_spd
 					if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
 						actor.atk_cd = 1.1
 						on_player_hit.call(12)

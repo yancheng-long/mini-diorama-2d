@@ -55,7 +55,10 @@ void vertex() {
 }
 
 void fragment() {
-	if (v_custom.b > 0.52 && v_custom.b < 0.85) {
+	if (v_custom.b > 0.76 && v_custom.b < 0.84) {
+		// Crisp flat dark fracture crack line pass (zero extra textures!)
+		COLOR = vec4(0.03, 0.02, 0.02, v_custom.a);
+	} else if (v_custom.b > 0.52 && v_custom.b < 0.76) {
 		// Exact 1-Pass 24-Slice Pixel-Art Shadow Union (100% identical to outdoor CanvasGroup shadow!):
 		// Zero stripes, zero overlap darkening, exact floor Z-bucket sorting, 1 draw call per indoor character!
 		float row_f = floor(v_custom.r * 25.0 + 0.5);

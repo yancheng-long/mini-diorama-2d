@@ -112,13 +112,29 @@ func setup() -> void:
 				"door_open": false,
 				"door_angle": 0.0,
 				"door_pos": Vector2(door_x, door_y),
+				"pos": Vector2(door_x, door_y),
+				"half": Vector2(3.0, 8.0),
+				"hp": 110.0,
+				"max_hp": 110.0,
+				"weight": 0.0,
+				"broken": false,
+				"hit_t": 0.0,
+				"hit_dir": Vector2.ZERO,
+				"crack_stage": 0,
 				"room_doors": _build_room_doors(is_east),
 				"dining_table": {
 					"pos": _wing_local_to_world(is_east, 80.5, 35.5),
 					"half": Vector2(8.5, 8.5),
 					"unit_id": uid,
 					"floor": f,
-					"name": "木餐桌",
+					"name": "桌子",
+					"hp": 90.0,
+					"max_hp": 90.0,
+					"weight": 6.0,
+					"broken": false,
+					"hit_t": 0.0,
+					"hit_dir": Vector2.ZERO,
+					"crack_stage": 0,
 				},
 				"containers": _build_unit_containers(uid, f, is_east),
 			}
@@ -138,6 +154,7 @@ func _build_room_doors(is_east: bool) -> Array[Dictionary]:
 	]
 	var out: Array[Dictionary] = []
 	for sp in specs:
+		var dp := _wing_local_to_world(is_east, float(sp.lx), float(sp.ly))
 		out.append({
 			"name": String(sp.name),
 			"room": String(sp.room),
@@ -145,7 +162,16 @@ func _build_room_doors(is_east: bool) -> Array[Dictionary]:
 			"is_room_door": true,
 			"door_open": false,
 			"door_angle": 0.0,
-			"door_pos": _wing_local_to_world(is_east, float(sp.lx), float(sp.ly)),
+			"door_pos": dp,
+			"pos": dp,
+			"half": Vector2(2.5, 7.0),
+			"hp": 60.0,
+			"max_hp": 60.0,
+			"weight": 0.0,
+			"broken": false,
+			"hit_t": 0.0,
+			"hit_dir": Vector2.ZERO,
+			"crack_stage": 0,
 		})
 	return out
 
@@ -451,10 +477,10 @@ func update(player_pos: Vector2, dt: float, layer_spacing: float = 0.85) -> void
 				var f := (stair_stage + 1) / 2
 				var w_uid := f * 100 + 1
 				var e_uid := f * 100 + 2
-				if inside_west_xy and bool(units[w_uid].door_open):
+				if inside_west_xy and (bool(units[w_uid].door_open) or bool(units[w_uid].broken)):
 					active_unit_id = w_uid
 					current_floor = f
-				elif inside_east_xy and bool(units[e_uid].door_open):
+				elif inside_east_xy and (bool(units[e_uid].door_open) or bool(units[e_uid].broken)):
 					active_unit_id = e_uid
 					current_floor = f
 
@@ -502,15 +528,22 @@ func update(player_pos: Vector2, dt: float, layer_spacing: float = 0.85) -> void
 
 	player_z = lerpf(player_z, target_z, 1.0 - exp(-dt * 18.0))
 
-	# 3. Animate hinged apartment doors + active unit's 4 interior room doors
+	# 3. Animate hinged apartment doors + active unit's 4 interior room doors + elastic impact springs!
 	for uid in units.keys():
 		var u: Dictionary = units[uid]
 		var target_ang := (-1.65 if bool(u.is_east) else 1.65) if bool(u.door_open) else 0.0
 		u.door_angle = lerpf(float(u.door_angle), target_ang, 1.0 - exp(-dt * 12.0))
-	if active_unit_id > 0 and units.has(active_unit_id):
-		for rd in units[active_unit_id].room_doors:
-			var r_ang := (-1.65 if bool(rd.is_east) else 1.65) if bool(rd.door_open) else 0.0
-			rd.door_angle = lerpf(float(rd.door_angle), r_ang, 1.0 - exp(-dt * 12.0))
+		if float(u.hit_t) > 0.0:
+			u.hit_t = maxf(0.0, float(u.hit_t) - dt)
+		var dtb: Dictionary = u.dining_table
+		if float(dtb.hit_t) > 0.0:
+			dtb.hit_t = maxf(0.0, float(dtb.hit_t) - dt)
+		for rd in u.room_doors:
+			if float(rd.hit_t) > 0.0:
+				rd.hit_t = maxf(0.0, float(rd.hit_t) - dt)
+			if active_unit_id == uid:
+				var r_ang := (-1.65 if bool(rd.is_east) else 1.65) if bool(rd.door_open) else 0.0
+				rd.door_angle = lerpf(float(rd.door_angle), r_ang, 1.0 - exp(-dt * 12.0))
 
 	# 4. Smooth per-floor & per-HALF-STORY stairwell cutaway alphas!
 	# On the rooftop: show the full flat roof & all 5 floors beneath!
@@ -587,8 +620,8 @@ func collides(pos: Vector2, radius: float, ignore_dining_table: bool = false) ->
 	var f := clampi(current_floor, 1, NUM_FLOORS)
 	var w_uid := f * 100 + 1
 	var e_uid := f * 100 + 2
-	var w_open := (stair_stage % 2 == 1) and bool(units[w_uid].door_open)
-	var e_open := (stair_stage % 2 == 1) and bool(units[e_uid].door_open)
+	var w_open := (stair_stage % 2 == 1) and (bool(units[w_uid].door_open) or bool(units[w_uid].broken))
+	var e_open := (stair_stage % 2 == 1) and (bool(units[e_uid].door_open) or bool(units[e_uid].broken))
 
 	# Stairwell bounds (strictly driven by _has_valid_flight -> ZERO deadzone gap at top/bottom railings!)
 	if absf(local.x) <= 23.0:
@@ -621,18 +654,19 @@ func collides(pos: Vector2, radius: float, ignore_dining_table: bool = false) ->
 		for r in ucols:
 			if (r as Rect2).grow(r_in).has_point(pos):
 				return true
-		# Closed interior room doors & movable dining table block movement!
+		# Closed unbroken interior room doors & unbroken movable dining table block movement!
 		if units.has(check_uid):
 			for rd in units[check_uid].room_doors:
-				if not bool(rd.door_open):
+				if not bool(rd.door_open) and not bool(rd.broken):
 					var dp := Vector2(rd.door_pos)
 					if Rect2(dp - Vector2(2.2, 7.0), Vector2(4.4, 14.0)).grow(r_in).has_point(pos):
 						return true
 			if not ignore_dining_table:
 				var dtb: Dictionary = units[check_uid].dining_table
-				var th: Vector2 = dtb.half
-				if Rect2(Vector2(dtb.pos) - th, th * 2.0).grow(r_in).has_point(pos):
-					return true
+				if not bool(dtb.broken):
+					var th: Vector2 = dtb.half
+					if Rect2(Vector2(dtb.pos) - th, th * 2.0).grow(r_in).has_point(pos):
+						return true
 		return false
 
 	return true
@@ -657,6 +691,27 @@ func get_darkest_stairwell_spot(stage: int, uid: int) -> Vector2:
 	if stage % 2 == 1:
 		return APT_POS + Vector2(side_x, -42.0 + float((uid / 2) % 3) * 6.0)
 	return APT_POS + Vector2(side_x, 42.0 + float((uid / 2) % 2) * 5.0)
+
+
+func get_destructibles_on_floor(floor_num: int) -> Array:
+	# Returns all unbroken destructible doors & movable props on this floor (for bracing weight-sum & zombie bashing!)
+	var out: Array = []
+	if floor_num < 1 or floor_num > NUM_FLOORS:
+		return out
+	for side in 2:
+		var uid := floor_num * 100 + (2 if side == 1 else 1)
+		if not units.has(uid):
+			continue
+		var u: Dictionary = units[uid]
+		if not bool(u.broken):
+			out.append(u)
+		var dtb: Dictionary = u.dining_table
+		if not bool(dtb.broken):
+			out.append(dtb)
+		for rd in u.room_doors:
+			if not bool(rd.broken):
+				out.append(rd)
+	return out
 
 
 func collides_dining_table(cand_pos: Vector2, uid: int) -> bool:
@@ -695,8 +750,8 @@ func collides_for_actor(pos: Vector2, radius: float, stage: int, unit_id: int) -
 	var f := clampi((stage + 1) / 2, 1, NUM_FLOORS) if stage > 0 else 1
 	var w_uid := f * 100 + 1
 	var e_uid := f * 100 + 2
-	var w_open := (stage % 2 == 1) and bool(units[w_uid].door_open)
-	var e_open := (stage % 2 == 1) and bool(units[e_uid].door_open)
+	var w_open := (stage % 2 == 1) and (bool(units[w_uid].door_open) or bool(units[w_uid].broken))
+	var e_open := (stage % 2 == 1) and (bool(units[e_uid].door_open) or bool(units[e_uid].broken))
 
 	if absf(local.x) <= 23.0:
 		for r in _stair_colliders:
@@ -727,14 +782,15 @@ func collides_for_actor(pos: Vector2, radius: float, stage: int, unit_id: int) -
 				return true
 		if units.has(check_uid):
 			for rd in units[check_uid].room_doors:
-				if not bool(rd.door_open):
+				if not bool(rd.door_open) and not bool(rd.broken):
 					var dp := Vector2(rd.door_pos)
 					if Rect2(dp - Vector2(2.2, 7.0), Vector2(4.4, 14.0)).grow(r_in).has_point(pos):
 						return true
 			var dtb: Dictionary = units[check_uid].dining_table
-			var th: Vector2 = dtb.half
-			if Rect2(Vector2(dtb.pos) - th, th * 2.0).grow(r_in).has_point(pos):
-				return true
+			if not bool(dtb.broken):
+				var th: Vector2 = dtb.half
+				if Rect2(Vector2(dtb.pos) - th, th * 2.0).grow(r_in).has_point(pos):
+					return true
 		return false
 	return true
 
@@ -788,6 +844,8 @@ func get_interactable_candidates(player_pos: Vector2, layer_spacing: float = 0.8
 		for side in 2:
 			var uid := current_floor * 100 + (2 if side == 1 else 1)
 			var u: Dictionary = units[uid]
+			if bool(u.broken):
+				continue
 			var can_see_door := (active_unit_id == 0 and stair_stage % 2 == 1) or (active_unit_id == uid and active_room == "living")
 			if not can_see_door:
 				continue
@@ -815,6 +873,8 @@ func get_interactable_candidates(player_pos: Vector2, layer_spacing: float = 0.8
 		var u_rd: Dictionary = units[active_unit_id]
 		var z_rd := floor_z_height(int(u_rd.floor), layer_spacing) + z_step * 2.0
 		for rd in u_rd.room_doors:
+			if bool(rd.broken):
+				continue
 			var r_key := String(rd.room)
 			if active_room != "living" and active_room != r_key:
 				continue
@@ -841,22 +901,23 @@ func get_interactable_candidates(player_pos: Vector2, layer_spacing: float = 0.8
 	if active_unit_id > 0 and units.has(active_unit_id) and active_room == "living":
 		var u_tb: Dictionary = units[active_unit_id]
 		var dtb: Dictionary = u_tb.dining_table
-		var tpos := Vector2(dtb.pos)
-		if _has_unit_wall_los(active_unit_id, player_pos, tpos):
-			out.append({
-				"kind": "apt_dining_table",
-				"ref": dtb,
-				"pos": tpos,
-				"interact_pos": tpos,
-				"rot": 0.0,
-				"tex": WorldData.TEX_APT_DINING_TABLE,
-				"slices": 9,
-				"spacing_mul": APT_SP_MUL,
-				"z_offset": floor_z_height(int(u_tb.floor), layer_spacing) + z_step * 2.0,
-				"in_range": player_pos.distance_to(tpos) <= 44.0,
-				"name": "桌子",
-				"action": "推动",
-			})
+		if not bool(dtb.broken):
+			var tpos := Vector2(dtb.pos)
+			if _has_unit_wall_los(active_unit_id, player_pos, tpos):
+				out.append({
+					"kind": "apt_dining_table",
+					"ref": dtb,
+					"pos": tpos,
+					"interact_pos": tpos,
+					"rot": 0.0,
+					"tex": WorldData.TEX_APT_DINING_TABLE,
+					"slices": 9,
+					"spacing_mul": APT_SP_MUL,
+					"z_offset": floor_z_height(int(u_tb.floor), layer_spacing) + z_step * 2.0,
+					"in_range": player_pos.distance_to(tpos) <= 44.0,
+					"name": "桌子",
+					"action": "推动",
+				})
 
 	# 2. Searchable furniture containers: STRICTLY same room + clear wall LOS (NEVER through walls!)
 	if active_unit_id > 0 and units.has(active_unit_id):
@@ -994,19 +1055,23 @@ func append_draw_items(
 			"z_offset": z_off, "opacity": fa, "no_shadow": (f > 1), "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 
-		# Interactive Hinged Security Doors on this floor
+		# Interactive Hinged Security Doors on this floor (with Q-bouncy impact spring & progressive cracks!)
 		if in_building and stair_half_alpha[low_idx] > 0.15:
 			for uid in [w_uid, e_uid]:
 				var u: Dictionary = units[uid]
+				if bool(u.broken):
+					continue
+				var sfx := WorldData.destructible_spring_fx(u)
 				var is_hov: bool = (String(hovered_interact.get("kind", "")) == "apt_door" and hovered_interact.get("ref") == u)
 				var dp: Vector2 = u.door_pos
-				var d_ang := float(u.door_angle)
+				var d_ang := float(u.door_angle) + float(sfx.rot_jolt)
 				var hinge := dp + Vector2(0.0, -7.5)
 				var d_center := hinge + Vector2(0.0, 7.5).rotated(d_ang)
 				draw_items.append({
 					"tex": WorldData.TEX_APT_DOOR, "slices": 24, "rows": 1, "row": 0,
-					"pos": d_center, "rot": d_ang, "scale": Vector2.ONE,
-					"spacing_mul": APT_SP_MUL, "flash": 0.0, "outline": 1.0 if is_hov else 0.0, "lean_vec": Vector2.ZERO,
+					"pos": d_center, "rot": d_ang, "scale": Vector2(sfx.scale),
+					"spacing_mul": APT_SP_MUL, "flash": float(sfx.flash), "outline": 1.0 if is_hov else 0.0, "lean_vec": Vector2(sfx.lean),
+					"crack_stage": int(u.crack_stage),
 					"z_offset": z_off + z_step * 1.0, "opacity": stair_half_alpha[low_idx], "no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 				})
 
@@ -1059,28 +1124,35 @@ func append_draw_items(
 
 		var z_off := z_floor + z_step * 2.0
 		var h_kind := String(hovered_interact.get("kind", ""))
-		# Render all 4 interactive wooden interior room doors (flush at z_floor + 1 slice -> zero bottom light gap!)
+		# Render all 4 interactive wooden interior room doors (flush at z_floor + 1 slice + Q-bouncy impact spring & cracks!)
 		for rd in u.room_doors:
+			if bool(rd.broken):
+				continue
+			var rfx := WorldData.destructible_spring_fx(rd)
 			var is_rd_hov: bool = (h_kind == "apt_door" and hovered_interact.get("ref") == rd)
 			var dp := Vector2(rd.door_pos)
-			var d_ang := float(rd.door_angle)
+			var d_ang := float(rd.door_angle) + float(rfx.rot_jolt)
 			var hinge := dp + Vector2(0.0, -6.5)
 			var d_center := hinge + Vector2(0.0, 6.5).rotated(d_ang)
 			draw_items.append({
 				"tex": WorldData.TEX_APT_ROOM_DOOR, "slices": 22, "rows": 1, "row": 0,
-				"pos": d_center, "rot": d_ang, "scale": Vector2.ONE,
-				"spacing_mul": APT_SP_MUL, "flash": 0.0, "outline": 1.0 if is_rd_hov else 0.0, "lean_vec": Vector2.ZERO,
+				"pos": d_center, "rot": d_ang, "scale": Vector2(rfx.scale),
+				"spacing_mul": APT_SP_MUL, "flash": float(rfx.flash), "outline": 1.0 if is_rd_hov else 0.0, "lean_vec": Vector2(rfx.lean),
+				"crack_stage": int(rd.crack_stage),
 				"z_offset": z_floor + z_step * 1.0, "opacity": 1.0, "no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 			})
-		# Render movable wooden dining table at its persisted world position (1:1 exact outer outline!)
+		# Render movable wooden dining table at its persisted world position (1:1 exact outer outline + spring & cracks!)
 		var dtb: Dictionary = u.dining_table
-		var is_tb_hov: bool = (h_kind == "apt_dining_table" and hovered_interact.get("ref") == dtb)
-		draw_items.append({
-			"tex": WorldData.TEX_APT_DINING_TABLE, "slices": 9, "rows": 1, "row": 0,
-			"pos": Vector2(dtb.pos), "rot": 0.0, "scale": Vector2.ONE,
-			"spacing_mul": APT_SP_MUL, "flash": 0.0, "outline": 1.0 if is_tb_hov else 0.0, "lean_vec": Vector2.ZERO,
-			"z_offset": z_off, "opacity": 1.0, "no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
-		})
+		if not bool(dtb.broken):
+			var tfx := WorldData.destructible_spring_fx(dtb)
+			var is_tb_hov: bool = (h_kind == "apt_dining_table" and hovered_interact.get("ref") == dtb)
+			draw_items.append({
+				"tex": WorldData.TEX_APT_DINING_TABLE, "slices": 9, "rows": 1, "row": 0,
+				"pos": Vector2(dtb.pos), "rot": float(tfx.rot_jolt) * 0.45, "scale": Vector2(tfx.scale),
+				"spacing_mul": APT_SP_MUL, "flash": float(tfx.flash), "outline": 1.0 if is_tb_hov else 0.0, "lean_vec": Vector2(tfx.lean),
+				"crack_stage": int(dtb.crack_stage),
+				"z_offset": z_off, "opacity": 1.0, "no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			})
 		for cont in u.containers:
 			var is_hov: bool = (h_kind == "container" and hovered_interact.get("ref") == cont)
 			var is_searching: bool = (not active_search.is_empty() and active_search.get("container") == cont)

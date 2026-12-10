@@ -508,6 +508,18 @@ func _draw() -> void:
 			var enc := Color(clampf(z_h / 256.0, 0.0, 1.0), float(m.flash), b_enc, opacity)
 			draw_set_transform(layer_pos, ang_use, sc)
 			draw_texture_rect_region(tex, dst, src, enc)
+			# Progressive dark fracture cracks on damaged destructible doors & movable props (zero extra textures!)
+			var c_stage: int = int(item.get("crack_stage", 0))
+			if c_stage >= 1 and (i == int(item.slices) - 1 or i == int(item.slices) / 2):
+				var cr_col := Color(0.0, 0.0, 0.80, 0.82 * opacity)
+				var hw := minf(sub.size.x, 14.0) * 0.38
+				var hh := minf(sub.size.y, 14.0) * 0.38
+				draw_line(Vector2(-hw, -hh * 0.5), Vector2(0.0, 0.2), cr_col, 1.1)
+				draw_line(Vector2(0.0, 0.2), Vector2(hw * 0.8, hh * 0.7), cr_col, 1.1)
+				if c_stage >= 2:
+					draw_line(Vector2(hw * 0.7, -hh * 0.7), Vector2(-0.5, 0.5), cr_col, 1.2)
+					draw_line(Vector2(-0.5, 0.5), Vector2(-hw * 0.6, hh * 0.8), cr_col, 1.2)
+					draw_line(Vector2(-hw * 0.2, -hh), Vector2(hw * 0.2, hh), cr_col, 1.0)
 
 
 func _draw_outlines() -> void:

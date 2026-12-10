@@ -1365,7 +1365,9 @@ func _process(delta: float) -> void:
 			_player_angle = lerp_angle(_player_angle, _lower_angle + rummage_sway, minf(1.0, delta * 14.0))
 			_player_lean = _player_lean.lerp(fwd * 1.35, minf(1.0, delta * 10.0))
 		var sun_active := (_hour >= 6.0 and _hour < 18.0)
-		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx)
+		if not world.shop_door.is_empty() and float(world.shop_door.hit_t) > 0.0:
+			world.shop_door.hit_t = maxf(0.0, float(world.shop_door.hit_t) - world_dt)
+		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed)
 		_tick_fx(world_dt)
 		_tick_interaction()
 
@@ -1564,10 +1566,12 @@ func _tick_player(delta: float) -> void:
 			_action_name = ""
 
 	if not _drag_table.is_empty():
-		if _dead or apt.active_unit_id != int(_drag_table.get("unit_id", -1)):
+		if _dead or bool(_drag_table.get("broken", false)) or apt.active_unit_id != int(_drag_table.get("unit_id", -1)):
 			_release_drag_table(false)
 		else:
-			target_vel *= 0.50
+			# Heavier movable props move proportionally slower (mathematical weight-drag curve!)
+			var prop_w := float(_drag_table.get("weight", 6.0))
+			target_vel *= clampf(1.0 / (1.0 + prop_w * 0.16), 0.22, 0.78)
 
 	_player_vel = _player_vel.lerp(target_vel, minf(1.0, delta * 14.0))
 	var step := _player_vel * delta
@@ -1661,6 +1665,31 @@ func _tick_player(delta: float) -> void:
 		_upper_row = 14
 	else:
 		_upper_row = _player_row
+
+
+func _on_destructible_bashed(pos: Vector2, z_h: float, broken_now: bool, braced: bool, hit_dir: Vector2) -> void:
+	# Juicy wood/metal impact splinters + heavy thud/shatter SFX + nearby camera micro-shake!
+	var cnt := 16 if broken_now else (5 if braced else 8)
+	for i in cnt:
+		var ang := hit_dir.angle() + randf_range(-1.3, 1.3)
+		var spd := randf_range(22.0, 68.0) if broken_now else randf_range(12.0, 38.0)
+		var col := Color(0.56, 0.40, 0.26, 0.95) if (i % 2 == 0) else Color(0.36, 0.26, 0.18, 0.92)
+		_renderer.particles.append({
+			"pos": pos + Vector2(randf_range(-3.0, 3.0), randf_range(-3.0, 3.0)),
+			"vel": Vector2(cos(ang), sin(ang)) * spd,
+			"z": z_h + randf_range(4.0, 16.0), "vz": randf_range(14.0, 48.0),
+			"drag": 4.2, "grav": 130.0,
+			"life": randf_range(0.32, 0.68), "max_life": 0.68,
+			"size": randf_range(1.6, 2.8) if broken_now else randf_range(1.2, 2.0),
+			"col": col, "base_a": col.a,
+		})
+	var dist_p := player_pos.distance_to(pos)
+	if dist_p < 180.0:
+		var att_db := lerpf(0.0, -14.0, clampf(dist_p / 180.0, 0.0, 1.0))
+		combat.play_sfx(SFX_DOOR, (-1.0 if broken_now else -4.5) + att_db, 0.10)
+		if dist_p < 110.0:
+			_shake = maxf(_shake, 3.8 if broken_now else 1.6)
+			_shake_dir = hit_dir
 
 
 func _on_zombie_blood_drip(pos: Vector2) -> void:
@@ -2175,12 +2204,14 @@ func _render_frame() -> void:
 		})
 
 	var door_out := 1.0 if (String(_hovered_interact.get("kind", "")) == "door") else 0.0
+	var s_fx := WorldData.destructible_spring_fx(world.shop_door) if not world.shop_door.is_empty() else {"scale": Vector2.ONE, "lean": Vector2.ZERO, "rot_jolt": 0.0, "flash": 0.0}
 	_draw_items.append({
 		"tex": WorldData.TEX_DOOR_BROKEN if world.door_broken else WorldData.TEX_DOOR,
 		"slices": 26, "rows": 1, "row": 0,
-		"pos": WorldData.DOOR_POS, "rot": _door_angle, "scale": Vector2.ONE,
-		"spacing_mul": 1.0, "flash": 0.0, "outline": door_out,
-		"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		"pos": WorldData.DOOR_POS, "rot": _door_angle + float(s_fx.rot_jolt), "scale": Vector2(s_fx.scale),
+		"spacing_mul": 1.0, "flash": float(s_fx.flash), "outline": door_out,
+		"lean_vec": Vector2(s_fx.lean), "crack_stage": int(world.shop_door.get("crack_stage", 0)),
+		"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 	})
 
 	# Revolver, Flashlight, Batteries & .38 ammo box pickups (outer contour outline ONLY when mouse hovers inside their silhouette!)
