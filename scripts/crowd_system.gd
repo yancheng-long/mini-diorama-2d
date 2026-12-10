@@ -227,11 +227,14 @@ func _can_zombie_see_player(actor: Dictionary, player_pos: Vector2, player_lit: 
 
 func _trigger_startle(actor: Dictionary, target_pos: Vector2, is_sight: bool, on_zombie_startle: Callable) -> void:
 	actor.ai_state = "startle"
-	actor.state_t = randf_range(0.44, 0.50)
+	var dur := randf_range(0.44, 0.50)
+	actor.state_t = dur
+	actor.state_dur = dur
+	actor.startle_side = 1.0 if ((int(actor.uid) + randi()) % 2 == 0) else -1.0
 	actor.last_known_pos = target_pos
 	actor.chase_mem_t = 5.8 if is_sight else 4.2
 	actor.chain_delay = 0.0
-	actor.squash = Vector2(1.18, 0.84)
+	actor.squash = Vector2(0.92, 1.12)
 	if on_zombie_startle.is_valid():
 		on_zombie_startle.call(actor.pos, float(actor.climb_z), is_sight)
 	# Domino-effect horde chain awakening: shriek wakes nearby lurking zombies with staggered 0.15..0.42s delays!
@@ -518,8 +521,16 @@ func _tick_residents(
 			if ai_st == "startle" or ai_st == "stumble":
 				actor.state_t = maxf(0.0, float(actor.state_t) - delta)
 				if float(actor.state_t) <= 0.0:
+					var was_startle := (ai_st == "startle")
 					ai_st = "frenzy" if (sees_player or float(actor.chase_mem_t) > 1.2) else "investigate"
 					actor.ai_state = ai_st
+					if was_startle and ai_st == "frenzy" and not actor.crawling:
+						# Explosive Korean-cinema launch burst right out of the crouched shriek!
+						var launch_v := (Vector2(actor.last_known_pos) - p_pos)
+						var launch_dir := launch_v.normalized() if launch_v.length_squared() > 1.0 else Vector2.RIGHT.rotated(float(actor.angle))
+						actor.vel = launch_dir * 48.0
+						actor.squash = Vector2(0.84, 1.20)
+						actor.lean = launch_dir * 2.2
 					if ai_st == "investigate":
 						actor.state_t = 3.2
 
@@ -844,7 +855,7 @@ func _tick_residents(
 
 		# Heavy turn inertia during high-speed frenzy sprint -> sharp dodges cause authentic overshoot wall-slams!
 		var cur_ai := String(actor.get("ai_state", "lurk"))
-		var vel_rate := 3.8 if (actor.infected and cur_ai == "frenzy") else 7.5
+		var vel_rate := 16.0 if (actor.infected and cur_ai == "startle") else (3.8 if (actor.infected and cur_ai == "frenzy") else 7.5)
 		actor.vel = actor.vel.lerp(desired_vel + sep, minf(1.0, delta * vel_rate))
 		var step: Vector2 = actor.vel * delta
 		var blocked := false
@@ -875,15 +886,44 @@ func _tick_residents(
 		var spd: float = actor.vel.length()
 		cur_ai = String(actor.get("ai_state", "lurk"))
 		if actor.infected and cur_ai == "startle":
-			# Signature 0.45..0.50s Korean-cinema startle convulsion: frozen feet, violent head snap & torso tremor!
-			var tgt_ang := (Vector2(actor.last_known_pos) - p_pos).angle() if Vector2(actor.last_known_pos).distance_squared_to(p_pos) > 1.0 else float(actor.angle)
-			actor.angle = lerp_angle(float(actor.angle), tgt_ang, minf(1.0, delta * 18.0))
-			actor.anim_t += delta * 28.0
-			var j := sin(float(actor.anim_t) * 1.9 + float(actor.uid))
-			actor.upper_angle = tgt_ang + j * 0.42
-			actor.spacing = lerpf(float(actor.spacing), 0.88 + absf(j) * 0.12, minf(1.0, delta * 20.0))
-			actor.lean = Vector2.RIGHT.rotated(tgt_ang + 1.57) * (j * 1.15)
-			actor.row = 0
+			# Authentic 3-Phase Korean-Cinema Spotting Reaction (Train to Busan / Kingdom):
+			# NO cartoonish sinusoidal wobble — discrete horror beat -> bone-snap arch-back shriek -> coiled lunge!
+			var tgt_vec := Vector2(actor.last_known_pos) - p_pos
+			var tgt_ang := tgt_vec.angle() if tgt_vec.length_squared() > 1.0 else float(actor.angle)
+			var tgt_dir := Vector2.RIGHT.rotated(tgt_ang)
+			var side_dir := Vector2(-tgt_dir.y, tgt_dir.x)
+			var sd := float(actor.get("startle_side", 1.0))
+			var dur := maxf(0.1, float(actor.get("state_dur", 0.48)))
+			var p := clampf(1.0 - float(actor.state_t) / dur, 0.0, 1.0)
+			if p < 0.24:
+				# Phase 1 (0.00..0.24): Dead-stop freeze! Feet stay planted at old angle while upper torso/head SNAPS to lock onto player!
+				var k1 := clampf(p / 0.14, 0.0, 1.0)
+				var snap_over := sin(k1 * PI) * 0.22 * sd
+				actor.upper_angle = tgt_ang + snap_over
+				actor.spacing = lerpf(float(actor.spacing), 1.05, minf(1.0, delta * 26.0))
+				actor.lean = side_dir * (0.48 * sd * k1)
+				actor.row = 9 if actor.missing_arm else 0
+			elif p < 0.72:
+				# Phase 2 (0.24..0.72): Bone-cracking stepped contortion + arched-back feral shriek!
+				var k2 := (p - 0.24) / 0.48
+				actor.angle = lerp_angle(float(actor.angle), tgt_ang, minf(1.0, delta * 9.0))
+				# Discrete 3-step jagged neck/shoulder crack (NOT smooth sine!)
+				var step_idx := int(floor(k2 * 3.0))
+				var crack_ang := (0.28 * sd) if (step_idx == 0) else ((-0.24 * sd) if (step_idx == 1) else (0.14 * sd))
+				actor.upper_angle = tgt_ang + crack_ang
+				# Arch backward while screaming, then compress height into predator coil
+				var arch_back := sin(k2 * PI) * 1.75
+				actor.lean = -tgt_dir * arch_back + side_dir * (crack_ang * 2.2)
+				actor.spacing = lerpf(float(actor.spacing), lerpf(1.04, 0.78, k2), minf(1.0, delta * 22.0))
+				actor.row = 9 if actor.missing_arm else 0
+			else:
+				# Phase 3 (0.72..1.00): Violent forward crouch-coil leaning into the explosive sprint lunge!
+				var k3 := (p - 0.72) / 0.28
+				actor.angle = lerp_angle(float(actor.angle), tgt_ang, minf(1.0, delta * 22.0))
+				actor.upper_angle = tgt_ang
+				actor.lean = tgt_dir * lerpf(-0.3, 2.25, k3 * k3)
+				actor.spacing = lerpf(float(actor.spacing), 0.79, minf(1.0, delta * 24.0))
+				actor.row = (10 if actor.missing_arm else 1) if k3 > 0.45 else (9 if actor.missing_arm else 0)
 		elif actor.infected and cur_ai == "stumble":
 			# Wall-slam / overshoot stagger recovery!
 			actor.row = 21
