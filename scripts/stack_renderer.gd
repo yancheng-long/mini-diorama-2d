@@ -19,6 +19,7 @@ var muzzle_flashes: Array[Dictionary] = []
 var particles: Array[Dictionary] = []
 var slashes: Array[Dictionary] = []
 var sound_ripples: Array[Dictionary] = []
+var dark_eyes: Array[Dictionary] = []
 var leaves: Array[Dictionary] = []
 var blood_pools: Array[Dictionary] = []
 var active_lights: Array[Dictionary] = []
@@ -645,6 +646,33 @@ func _draw_fx() -> void:
 		if bool(sr.get("loud", false)) and rad > 7.0:
 			var col_inner := Color(c.r, c.g, c.b, c.a * fade * 0.52)
 			_fx_node.draw_arc(center, rad * 0.56, 0.0, TAU, 14, col_inner, 0.95)
+
+	# 4. Dark-Environment Zombie Glowing Red Eyes + Subtle Forward Gaze Glow Cone (shows position & facing in pitch black!)
+	for de in dark_eyes:
+		var a := float(de.alpha)
+		if a <= 0.02:
+			continue
+		var head_p := Vector2(de.pos) + up_dir * float(de.z)
+		var fwd := Vector2.RIGHT.rotated(float(de.angle))
+		var side := Vector2(-fwd.y, fwd.x)
+		var eye_base := head_p + fwd * 2.1
+		var left_e := eye_base - side * 1.45
+		var right_e := eye_base + side * 1.45
+		var cone_len := float(de.cone_len)
+		var cone_w := cone_len * 0.42
+		var tip_l := eye_base + fwd * cone_len - side * cone_w
+		var tip_r := eye_base + fwd * cone_len + side * cone_w
+		# Subtle crimson forward gaze mist (fades smoothly to 0 so it hints facing direction without looking like a laser!)
+		var c_near := Color(0.95, 0.14, 0.12, 0.24 * a)
+		var c_far := Color(0.85, 0.06, 0.06, 0.0)
+		_fx_node.draw_polygon(PackedVector2Array([left_e, right_e, tip_r, tip_l]), PackedColorArray([c_near, c_near, c_far, c_far]))
+		# Soft red eye halo + crisp twin red pixel cores
+		var halo_c := Color(0.92, 0.10, 0.10, 0.36 * a)
+		var core_c := Color(1.0, 0.22, 0.18, 0.96 * a)
+		_fx_node.draw_rect(Rect2(left_e - Vector2(1.3, 1.3), Vector2(2.6, 2.6)), halo_c)
+		_fx_node.draw_rect(Rect2(right_e - Vector2(1.3, 1.3), Vector2(2.6, 2.6)), halo_c)
+		_fx_node.draw_rect(Rect2(left_e - Vector2(0.6, 0.6), Vector2(1.2, 1.2)), core_c)
+		_fx_node.draw_rect(Rect2(right_e - Vector2(0.6, 0.6), Vector2(1.2, 1.2)), core_c)
 
 
 func _sort_depth(a: Dictionary, b: Dictionary) -> bool:

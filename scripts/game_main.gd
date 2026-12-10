@@ -10,6 +10,8 @@ const SHADER_RAIN_SCREEN := preload("res://shaders/rain_screen.gdshader")
 const WEAPON_IDS := ["revolver", "pistol", "rifle", "shotgun", "smg"]
 const SFX_PICKUP := preload("res://assets/audio/pickup.wav")
 const SFX_DOOR := preload("res://assets/audio/door_open.wav")
+const SFX_DOOR_BANG := preload("res://assets/audio/door_bang.wav")
+const SFX_DOOR_BREAK := preload("res://assets/audio/door_break.wav")
 const SFX_ZOMBIE_SHRIEK := preload("res://assets/audio/zombie_shriek.wav")
 
 static var peaceful_reset := false
@@ -1740,10 +1742,10 @@ func _on_destructible_bashed(pos: Vector2, z_h: float, broken_now: bool, braced:
 			"col": col, "base_a": col.a,
 		})
 	var dist_p := player_pos.distance_to(pos)
-	if dist_p < 180.0:
-		var att_db := lerpf(0.0, -14.0, clampf(dist_p / 180.0, 0.0, 1.0))
-		combat.play_sfx(SFX_DOOR, (-1.0 if broken_now else -4.5) + att_db, 0.10)
-		if dist_p < 175.0 and not light_probe.can_interact_at(pos, z_h + 8.0):
+	if dist_p < 260.0:
+		var att_db := lerpf(0.0, -15.0, clampf(dist_p / 260.0, 0.0, 1.0))
+		combat.play_sfx(SFX_DOOR_BREAK if broken_now else SFX_DOOR_BANG, (1.5 if broken_now else 0.5) + att_db, 0.12)
+		if dist_p < 195.0 and not light_probe.can_interact_at(pos, z_h + 8.0):
 			_spawn_sound_ripple(pos, z_h, 28.0 if broken_now else 22.0, Color(0.84, 0.68, 0.44, 0.72), 0.52, true)
 		if dist_p < 110.0:
 			_shake = maxf(_shake, 3.8 if broken_now else 1.6)
@@ -2401,6 +2403,7 @@ func _render_frame() -> void:
 		})
 
 	# Always render full continuous slices (lod_step = 1) so hordes NEVER develop horizontal gaps!
+	var dark_eyes_list: Array[Dictionary] = []
 	for actor in crowd.residents:
 		var z_apt_st := int(actor.get("apt_stage", -1))
 		var z_apt_u := int(actor.get("apt_unit", 0))
@@ -2429,6 +2432,27 @@ func _render_frame() -> void:
 			"indoor_shadow": (not flat_corpse) and (z_apt_st >= 0),
 			"shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 		})
+		# Dark-environment glowing red zombie eyes + subtle forward gaze glow cone!
+		if actor.infected and not actor.fallen and not actor.head_blown and not bool(actor.get("skeleton", false)):
+			var room_visible := true
+			if z_apt_u > 0 and apt.active_unit_id == z_apt_u and apt.units.has(z_apt_u):
+				var z_room: String = apt._room_at_world(bool(apt.units[z_apt_u].is_east), actor.pos)
+				if z_room != "" and float(apt.room_cap_alpha.get(z_room, 1.0)) >= 0.72:
+					room_visible = false
+			if room_visible:
+				var lum := light_probe.sample_luminance(actor.pos, float(actor.climb_z) + 12.0)
+				if lum < LightingProbe.MIN_INTERACT_LUMINANCE:
+					var dark_k := clampf((LightingProbe.MIN_INTERACT_LUMINANCE - lum) / 0.12, 0.0, 1.0)
+					var ai_st := String(actor.get("ai_state", "lurk"))
+					var alert_k := 1.0 if (ai_st == "frenzy" or ai_st == "startle") else 0.74
+					var head_z := float(actor.climb_z) + (4.5 if actor.crawling else 18.8 * float(actor.spacing) * _renderer.layer_spacing)
+					dark_eyes_list.append({
+						"pos": Vector2(actor.pos) + Vector2(actor.lean) * 1.15,
+						"z": head_z,
+						"angle": u_ang,
+						"alpha": dark_k * alert_k,
+						"cone_len": 20.0 if alert_k > 0.9 else 15.0,
+					})
 
 	# Hollow Cutaway 3x HD Class-C Motorhome (EXACT same world-space logic as Convenience Store!)
 	_rv_floor.position = rv.pos
@@ -2621,6 +2645,7 @@ func _render_frame() -> void:
 		})
 
 	_renderer.items = _draw_items
+	_renderer.dark_eyes = dark_eyes_list
 	_renderer.active_lights = shader_lights
 	_renderer.player_pos_3d = Vector3(player_pos.x, player_pos.y, apt.player_z if apt.in_building else 0.0)
 	_renderer.outline_color = _hover_outline_color_for(_hovered_interact)
