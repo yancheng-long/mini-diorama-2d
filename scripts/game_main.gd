@@ -10,6 +10,7 @@ const SHADER_RAIN_SCREEN := preload("res://shaders/rain_screen.gdshader")
 const WEAPON_IDS := ["revolver", "pistol", "rifle", "shotgun", "smg"]
 const SFX_PICKUP := preload("res://assets/audio/pickup.wav")
 const SFX_DOOR := preload("res://assets/audio/door_open.wav")
+const SFX_ZOMBIE_SHRIEK := preload("res://assets/audio/zombie_shriek.wav")
 
 static var peaceful_reset := false
 static var saved_view := {}
@@ -75,6 +76,9 @@ var _interact_t := 0.0         # Universal upper-body interact reach timer
 var _interact_angle := 0.0     # Target angle during interact reach
 var _drag_table: Dictionary = {}  # Active movable furniture being dragged by the player
 var _drag_sfx_t := 0.0
+var _step_noise_t := 0.0
+var _stealth_crouch := false
+var _startle_sfx_cd := 0.0
 var _bag_open_delay := 0.0     # Pre-open character rummaging animation timer
 var _player_lean := Vector2.ZERO
 var _player_squash := Vector2.ONE
@@ -976,10 +980,12 @@ func do_interact(target: Dictionary) -> void:
 		target_pos = WorldData.DOOR_POS
 		world.door_open = not world.door_open
 		combat.play_sfx(SFX_DOOR, -4.0, 0.05)
+		crowd.emit_noise(target_pos, 75.0, 0.0, false)
 	elif target.kind == "apt_door":
 		var u: Dictionary = target.ref
 		apt.toggle_door(u)
 		combat.play_sfx(SFX_DOOR, -4.0, 0.06)
+		crowd.emit_noise(Vector2(u.door_pos), 75.0, apt.player_z, false)
 		var xp := get_viewport().get_canvas_transform() * (Vector2(u.door_pos) + Vector2.UP.rotated(_cam_angle) * (apt.player_z + 18.0))
 		hud.spawn_float_toast(xp, "%s · %s" % [String(u.name), "已推开" if bool(u.door_open) else "已关闭"], Color("f4d474"))
 		return
@@ -1365,9 +1371,11 @@ func _process(delta: float) -> void:
 			_player_angle = lerp_angle(_player_angle, _lower_angle + rummage_sway, minf(1.0, delta * 14.0))
 			_player_lean = _player_lean.lerp(fwd * 1.35, minf(1.0, delta * 10.0))
 		var sun_active := (_hour >= 6.0 and _hour < 18.0)
+		_startle_sfx_cd = maxf(0.0, _startle_sfx_cd - world_dt)
 		if not world.shop_door.is_empty() and float(world.shop_door.hit_t) > 0.0:
 			world.shop_door.hit_t = maxf(0.0, float(world.shop_door.hit_t) - world_dt)
-		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed)
+		var player_lit := _flashlight_active() or light_probe.can_interact_at(player_pos, apt.player_z + 8.0)
+		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed, player_lit, _on_zombie_startle)
 		_tick_fx(world_dt)
 		_tick_interaction()
 
@@ -1493,7 +1501,9 @@ func _tick_player(delta: float) -> void:
 	_player_spacing = lerpf(_player_spacing, 1.0, minf(1.0, delta * 10.0))
 
 	var raw := Vector2(Input.get_axis("walk_left", "walk_right"), Input.get_axis("walk_up", "walk_down"))
-	var mode := 3 if Input.is_physical_key_pressed(KEY_SHIFT) else (0 if Input.is_physical_key_pressed(KEY_ALT) else _speed_mode)
+	_stealth_crouch = (not _dead) and _drag_table.is_empty() and (Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_ALT))
+	var sprinting := (not _stealth_crouch) and Input.is_physical_key_pressed(KEY_SHIFT)
+	var mode := 3 if sprinting else (0 if _stealth_crouch else _speed_mode)
 	# Smooth ease-out aiming focus (120 deg -> 45 deg) + curved movement deceleration while aiming any weapon!
 	var weapon_aim := _aiming and _is_weapon_equipped() and not _dead
 	if not _is_weapon_equipped():
@@ -1611,6 +1621,7 @@ func _tick_player(delta: float) -> void:
 			if _drag_sfx_t <= 0.0:
 				_drag_sfx_t = 0.28
 				combat.play_sfx(SFX_PICKUP, -11.5, 0.14)
+				crowd.emit_noise(tpos, 85.0, apt.player_z, false)
 				_spawn_dust(tpos, 2)
 		else:
 			_lower_angle = lerp_angle(_lower_angle, grip_ang, minf(1.0, delta * 12.0))
@@ -1638,6 +1649,8 @@ func _tick_player(delta: float) -> void:
 		_player_angle = lerp_angle(_player_angle, _player_vel.angle(), minf(1.0, delta * 16.0))
 
 	var spd := _player_vel.length()
+	var target_sp := 0.87 if _stealth_crouch else 1.0
+	_player_spacing = lerpf(_player_spacing, target_sp, minf(1.0, delta * 12.0))
 	if spd > 8.0:
 		if action_lower_override < 0:
 			_lower_angle = lerp_angle(_lower_angle, _player_vel.angle(), minf(1.0, delta * 16.0))
@@ -1646,6 +1659,12 @@ func _tick_player(delta: float) -> void:
 		_player_lean = _player_lean.lerp(_player_vel.normalized() * clampf(spd / 75.0, 0.0, 1.4), minf(1.0, delta * 10.0))
 		if randf() < delta * 10.0:
 			_spawn_dust(player_pos, 1)
+		# Periodic footstep noise emission: Ctrl stealth = almost silent (12u), normal walk = 42u, Shift sprint = loud (95u)!
+		_step_noise_t -= delta
+		if _step_noise_t <= 0.0:
+			_step_noise_t = 0.26 if sprinting else (0.55 if _stealth_crouch else 0.42)
+			var n_rad := 95.0 if sprinting else (12.0 if _stealth_crouch else 42.0)
+			crowd.emit_noise(player_pos, n_rad, apt.player_z if apt.in_building else 0.0, false)
 	else:
 		_lower_angle = lerp_angle(_lower_angle, _player_angle, minf(1.0, delta * 12.0))
 		_player_row = 0
@@ -1667,7 +1686,22 @@ func _tick_player(delta: float) -> void:
 		_upper_row = _player_row
 
 
+func _on_zombie_startle(pos: Vector2, z_h: float, is_sight: bool) -> void:
+	var dist_p := player_pos.distance_to(pos)
+	var dz := absf(z_h - (apt.player_z if apt.in_building else 0.0))
+	if dist_p < 190.0 and dz < 42.0:
+		if _startle_sfx_cd <= 0.0:
+			_startle_sfx_cd = 0.28
+			var att_db := lerpf(-2.0, -15.0, clampf(dist_p / 190.0, 0.0, 1.0))
+			combat.play_sfx(SFX_ZOMBIE_SHRIEK, att_db, 0.14)
+		if is_sight and dist_p < 120.0:
+			_shake = maxf(_shake, 1.9)
+			_shake_dir = (player_pos - pos).normalized()
+			stress = minf(100.0, stress + 4.5)
+
+
 func _on_destructible_bashed(pos: Vector2, z_h: float, broken_now: bool, braced: bool, hit_dir: Vector2) -> void:
+	crowd.emit_noise(pos, 110.0 if broken_now else 85.0, z_h, broken_now)
 	# Juicy wood/metal impact splinters + heavy thud/shatter SFX + nearby camera micro-shake!
 	var cnt := 16 if broken_now else (5 if braced else 8)
 	for i in cnt:

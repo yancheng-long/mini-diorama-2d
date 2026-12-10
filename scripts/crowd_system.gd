@@ -154,6 +154,9 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 		"shade_target": Vector2.ZERO, "shade_recalc_t": 0.0, "shade_pace_t": randf_range(0.8, 2.2),
 		"shade_pace_dir": Vector2.RIGHT.rotated(randf_range(-PI, PI)), "shade_pause": false,
 		"apt_stage": -1, "apt_target_stage": 0, "apt_unit": 0,
+		"ai_state": "lurk", "state_t": 0.0, "last_known_pos": Vector2.ZERO,
+		"chase_mem_t": 0.0, "chain_delay": 0.0, "chain_target": Vector2.ZERO,
+		"twitch_t": randf_range(0.8, 2.6),
 		"skeleton": false,
 	}
 	residents.append(actor)
@@ -173,16 +176,77 @@ func count_alive_zombies() -> int:
 	return total
 
 
+func emit_noise(center: Vector2, radius: float, source_z: float = 0.0, loud: bool = false) -> void:
+	# Unified Cinematic Sensory Noise Event:
+	# Alerts nearby zombies to investigate the exact last-heard position (NEVER omnisciently locks onto hidden player!).
+	var r2 := radius * radius
+	var max_dz := 180.0 if loud else 48.0
+	for actor in residents:
+		if actor.fallen or not actor.infected:
+			continue
+		if absf(float(actor.climb_z) - source_z) > max_dz:
+			continue
+		var d2: float = Vector2(actor.pos).distance_squared_to(center)
+		if d2 <= r2:
+			actor.alert_t = maxf(float(actor.alert_t), 12.0 if loud else 6.0)
+			actor.last_known_pos = center
+			actor.chase_mem_t = maxf(float(actor.chase_mem_t), 6.0 if loud else 4.2)
+			var st := String(actor.get("ai_state", "lurk"))
+			if st == "lurk":
+				# Staggered organic reaction delay based on distance (domino wave!)
+				var dist_k := clampf(sqrt(d2) / maxf(1.0, radius), 0.0, 1.0)
+				actor.chain_delay = randf_range(0.05, 0.24) + dist_k * 0.22
+				actor.chain_target = center
+			elif st == "investigate":
+				actor.state_t = 3.2
+
+
 func alert(center: Vector2, radius: float, hostile_noise: bool) -> void:
+	emit_noise(center, radius, _apt.player_z if (_apt != null and _apt.in_building) else 0.0, hostile_noise)
 	var r2 := radius * radius
 	for actor in residents:
 		if actor.fallen:
 			continue
-		if actor.pos.distance_squared_to(center) <= r2:
-			if actor.infected:
-				actor.alert_t = 14.0
-			elif hostile_noise:
-				actor.panic_t = 6.5
+		if actor.pos.distance_squared_to(center) <= r2 and not actor.infected and hostile_noise:
+			actor.panic_t = 6.5
+
+
+func _can_zombie_see_player(actor: Dictionary, player_pos: Vector2, player_lit: bool, apt_st: int, apt_u: int) -> bool:
+	var p_pos := Vector2(actor.pos)
+	var to_p := player_pos - p_pos
+	var d := to_p.length()
+	var max_sight := 120.0 if player_lit else 26.0
+	if d > max_sight:
+		return false
+	if d > 20.0:
+		var fwd := Vector2.RIGHT.rotated(float(actor.angle))
+		if (to_p / d).dot(fwd) < 0.12:
+			return false
+	return _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u)
+
+
+func _trigger_startle(actor: Dictionary, target_pos: Vector2, is_sight: bool, on_zombie_startle: Callable) -> void:
+	actor.ai_state = "startle"
+	actor.state_t = randf_range(0.44, 0.50)
+	actor.last_known_pos = target_pos
+	actor.chase_mem_t = 5.8 if is_sight else 4.2
+	actor.chain_delay = 0.0
+	actor.squash = Vector2(1.18, 0.84)
+	if on_zombie_startle.is_valid():
+		on_zombie_startle.call(actor.pos, float(actor.climb_z), is_sight)
+	# Domino-effect horde chain awakening: shriek wakes nearby lurking zombies with staggered 0.15..0.42s delays!
+	if is_sight:
+		var z_h := float(actor.climb_z)
+		for other in residents:
+			if other == actor or other.fallen or not other.infected:
+				continue
+			if String(other.get("ai_state", "lurk")) != "lurk" or float(other.get("chain_delay", 0.0)) > 0.0:
+				continue
+			if absf(float(other.climb_z) - z_h) > 22.0:
+				continue
+			if other.pos.distance_squared_to(actor.pos) <= 4624.0:  # 68u chain shriek radius
+				other.chain_delay = randf_range(0.15, 0.42)
+				other.chain_target = target_pos
 
 
 func spawn_gib(tex: Texture2D, pos: Vector2, vel: Vector2, start_z: float) -> void:
@@ -261,7 +325,9 @@ func tick(
 	sun_active: bool = false,
 	sun_dir: Vector3 = Vector3(0.55, 0.35, 0.75),
 	on_sun_burn_fx: Callable = Callable(),
-	on_destructible_hit: Callable = Callable()
+	on_destructible_hit: Callable = Callable(),
+	player_lit: bool = true,
+	on_zombie_startle: Callable = Callable()
 ) -> void:
 	# Budgeted horde spawning (zero frame spikes)
 	var budget := 4
@@ -273,7 +339,7 @@ func tick(
 		budget -= 1
 
 	_tick_traffic(delta, player_pos)
-	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx, on_destructible_hit)
+	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx, on_destructible_hit, player_lit, on_zombie_startle)
 	_tick_gibs(delta)
 
 
@@ -325,7 +391,9 @@ func _tick_residents(
 	sun_active: bool,
 	sun_dir: Vector3,
 	on_sun_burn_fx: Callable,
-	on_destructible_hit: Callable
+	on_destructible_hit: Callable,
+	player_lit: bool,
+	on_zombie_startle: Callable
 ) -> void:
 	# 1. Build O(N) spatial hash grid (cell = 16 px) for fast zombie-to-zombie separation & WWZ pile density!
 	_grid.clear()
@@ -421,9 +489,42 @@ func _tick_residents(
 						apt_u = 0
 						actor.apt_unit = 0
 
-			var chase_spd := 20.0 if actor.crawling else 48.0
+			var chase_spd := 22.0 if actor.crawling else 62.0  # Feral Korean-cinema sprint burst!
+			var invest_spd := 16.0 if actor.crawling else 40.0
 			var player_safe_in_rv := (_rv != null and _rv.is_point_inside(player_pos))
-			if apt_st >= 0 and _apt != null:
+			# Update sensory FSM timers (domino chain awakening, startle/stumble/investigate timers, memory decay!)
+			actor.chase_mem_t = maxf(0.0, float(actor.get("chase_mem_t", 0.0)) - delta)
+			var ai_st := String(actor.get("ai_state", "lurk"))
+			if float(actor.get("chain_delay", 0.0)) > 0.0:
+				actor.chain_delay = float(actor.chain_delay) - delta
+				if float(actor.chain_delay) <= 0.0 and ai_st == "lurk":
+					_trigger_startle(actor, Vector2(actor.chain_target), false, on_zombie_startle)
+					ai_st = "startle"
+			var sees_player := (not player_dead and not player_safe_in_rv and same_floor and _can_zombie_see_player(actor, player_pos, player_lit, apt_st, apt_u))
+			if sees_player:
+				actor.last_known_pos = player_pos
+				actor.chase_mem_t = 5.8
+				if ai_st == "lurk" or ai_st == "investigate":
+					_trigger_startle(actor, player_pos, true, on_zombie_startle)
+					ai_st = "startle"
+			elif ai_st == "frenzy" and float(actor.chase_mem_t) <= 0.0:
+				# Lost sight & heard no noise after memory expired -> transition to anxious investigation then calm down!
+				ai_st = "investigate"
+				actor.ai_state = "investigate"
+				actor.state_t = 3.0
+
+			if ai_st == "startle" or ai_st == "stumble":
+				actor.state_t = maxf(0.0, float(actor.state_t) - delta)
+				if float(actor.state_t) <= 0.0:
+					ai_st = "frenzy" if (sees_player or float(actor.chase_mem_t) > 1.2) else "investigate"
+					actor.ai_state = ai_st
+					if ai_st == "investigate":
+						actor.state_t = 3.2
+
+			if ai_st == "startle" or ai_st == "stumble":
+				# Frozen in 0.48s convulsive scream windup OR wall-slam recoil stumble!
+				desired_vel = Vector2.ZERO
+			elif apt_st >= 0 and _apt != null:
 				# Inside Apartment Building (Stairwell OR Open Apartment): exact player-identical stage transitions & elevation!
 				keep_in_shade = sun_active
 				actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 2.5)
@@ -445,37 +546,54 @@ func _tick_residents(
 							apt_st = maxi(0, apt_st - 1)
 						actor.apt_stage = apt_st
 				var tgt_st := int(actor.apt_target_stage)
+				var active_pursuit := (ai_st == "frenzy" or ai_st == "investigate") and float(actor.chase_mem_t) > 0.0
+				var pursue_pos := player_pos if sees_player else Vector2(actor.last_known_pos)
+				var pursue_spd := chase_spd if ai_st == "frenzy" else invest_spd
 				if apt_u > 0:
-					# Inside an open/breached apartment unit: chase player on same floor, route cleanly through doorway if player is in stairwell!
-					if not player_dead and same_floor and dist_p < 115.0:
-						var nav_tgt := player_pos
+					if active_pursuit and same_floor and p_pos.distance_to(pursue_pos) < 130.0:
+						var nav_tgt := pursue_pos
 						if _apt.active_unit_id != apt_u and absf(al.x) > 26.0:
 							nav_tgt = Vector2(_apt.units[apt_u].door_pos)
-						var pdir := (nav_tgt - p_pos).normalized() if nav_tgt.distance_squared_to(p_pos) > 4.0 else to_player.normalized()
-						if _try_bash_blocking_destructible(actor, pdir, apt_st, on_destructible_hit):
-							desired_vel = Vector2.ZERO
+						var to_nav := nav_tgt - p_pos
+						if to_nav.length() > 7.0:
+							var pdir := to_nav.normalized()
+							if _try_bash_blocking_destructible(actor, pdir, apt_st, on_destructible_hit):
+								desired_vel = Vector2.ZERO
+							else:
+								desired_vel = pdir * pursue_spd
 						else:
-							desired_vel = pdir * chase_spd
-						if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
+							desired_vel = Vector2.ZERO
+							if ai_st == "investigate":
+								actor.state_t = maxf(0.0, float(actor.state_t) - delta)
+								if float(actor.state_t) <= 0.0:
+									actor.ai_state = "lurk"
+						if sees_player and dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
 							actor.atk_cd = 1.1
 							on_player_hit.call(12)
 					else:
 						desired_vel = Vector2.ZERO
 					var f_u := int(_apt.units[apt_u].floor)
 					actor.climb_z = lerpf(float(actor.climb_z), _apt.floor_z_height(f_u, 0.85), minf(1.0, delta * 14.0))
-				elif not player_dead and same_floor and dist_p < 115.0:
-					# In stairwell chasing same-floor player: funnel cleanly through the doorway center if player is inside an apartment!
-					var nav_tgt2 := player_pos
+				elif active_pursuit and same_floor and p_pos.distance_to(pursue_pos) < 130.0:
+					var nav_tgt2 := pursue_pos
 					if _apt.active_unit_id > 0 and _apt.units.has(_apt.active_unit_id) and absf(al.x) < 24.0:
 						var dp_target := Vector2(_apt.units[_apt.active_unit_id].door_pos)
 						if p_pos.distance_to(dp_target) > 7.0:
 							nav_tgt2 = dp_target
-					var pdir2 := (nav_tgt2 - p_pos).normalized() if nav_tgt2.distance_squared_to(p_pos) > 4.0 else to_player.normalized()
-					if _try_bash_blocking_destructible(actor, pdir2, apt_st, on_destructible_hit):
-						desired_vel = Vector2.ZERO
+					var to_nav2 := nav_tgt2 - p_pos
+					if to_nav2.length() > 7.0:
+						var pdir2 := to_nav2.normalized()
+						if _try_bash_blocking_destructible(actor, pdir2, apt_st, on_destructible_hit):
+							desired_vel = Vector2.ZERO
+						else:
+							desired_vel = pdir2 * pursue_spd
 					else:
-						desired_vel = pdir2 * chase_spd
-					if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
+						desired_vel = Vector2.ZERO
+						if ai_st == "investigate":
+							actor.state_t = maxf(0.0, float(actor.state_t) - delta)
+							if float(actor.state_t) <= 0.0:
+								actor.ai_state = "lurk"
+					if sees_player and dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
 						actor.atk_cd = 1.1
 						on_player_hit.call(12)
 				elif apt_st < tgt_st:
@@ -621,13 +739,23 @@ func _tick_residents(
 						continue
 			else:
 				actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 3.0)
-				if not player_dead and not player_safe_in_rv and (dist_p < 130.0 or actor.alert_t > 0.0):
-					var ndir := to_player.normalized()
-					if _try_bash_blocking_destructible(actor, ndir, apt_st, on_destructible_hit):
-						desired_vel = Vector2.ZERO
+				var night_pursuit := (ai_st == "frenzy" or ai_st == "investigate") and float(actor.chase_mem_t) > 0.0
+				if night_pursuit and not player_dead and not player_safe_in_rv:
+					var n_tgt := player_pos if sees_player else Vector2(actor.last_known_pos)
+					var to_n := n_tgt - p_pos
+					if to_n.length() > 8.0:
+						var ndir := _steer_around_obstacles(p_pos, to_n)
+						if _try_bash_blocking_destructible(actor, ndir, apt_st, on_destructible_hit):
+							desired_vel = Vector2.ZERO
+						else:
+							desired_vel = ndir * (chase_spd if ai_st == "frenzy" else invest_spd)
 					else:
-						desired_vel = ndir * chase_spd
-					if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
+						desired_vel = Vector2.ZERO
+						if ai_st == "investigate":
+							actor.state_t = maxf(0.0, float(actor.state_t) - delta)
+							if float(actor.state_t) <= 0.0:
+								actor.ai_state = "lurk"
+					if sees_player and dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
 						actor.atk_cd = 1.1
 						on_player_hit.call(12)
 				else:
@@ -635,7 +763,7 @@ func _tick_residents(
 					if actor.wander_t <= 0.0:
 						actor.wander_t = randf_range(1.4, 3.8)
 						actor.wander_dir = Vector2.RIGHT.rotated(randf_range(-PI, PI))
-					desired_vel = actor.wander_dir * (10.0 if actor.crawling else 16.0)
+					desired_vel = actor.wander_dir * (10.0 if actor.crawling else 14.0)
 			# Crawling or dismembered zombies leave a continuous bloody trail!
 			if actor.crawling or actor.missing_arm:
 				actor.bleed_t -= delta
@@ -703,7 +831,10 @@ func _tick_residents(
 			if float(actor.hit_t) > 0.10:
 				desired_vel *= 0.12
 
-		actor.vel = actor.vel.lerp(desired_vel + sep, minf(1.0, delta * 7.5))
+		# Heavy turn inertia during high-speed frenzy sprint -> sharp dodges cause authentic overshoot wall-slams!
+		var cur_ai := String(actor.get("ai_state", "lurk"))
+		var vel_rate := 3.8 if (actor.infected and cur_ai == "frenzy") else 7.5
+		actor.vel = actor.vel.lerp(desired_vel + sep, minf(1.0, delta * vel_rate))
 		var step: Vector2 = actor.vel * delta
 		var blocked := false
 		var nx: Vector2 = p_pos + Vector2(step.x, 0.0)
@@ -719,9 +850,35 @@ func _tick_residents(
 		if blocked:
 			actor.wander_dir = -actor.wander_dir
 			actor.shade_pace_dir = -Vector2(actor.shade_pace_dir)
+			# Momentum Overshoot Wall-Slam: sprinting zombie slamming into a wall/door recoils & stumbles!
+			if actor.infected and cur_ai == "frenzy" and Vector2(actor.vel).length() > 38.0 and not actor.crawling:
+				var slam_dir: Vector2 = Vector2(actor.vel).normalized()
+				actor.bash_cd = 0.0
+				if not _try_bash_blocking_destructible(actor, slam_dir, apt_st, on_destructible_hit):
+					actor.ai_state = "stumble"
+					actor.state_t = 0.48
+					actor.vel = -slam_dir * 26.0
+					actor.squash = Vector2(1.28, 0.74)
+					actor.lean = -slam_dir * 2.1
 
 		var spd: float = actor.vel.length()
-		if actor.infected and actor.crawling:
+		cur_ai = String(actor.get("ai_state", "lurk"))
+		if actor.infected and cur_ai == "startle":
+			# Signature 0.45..0.50s Korean-cinema startle convulsion: frozen feet, violent head snap & torso tremor!
+			var tgt_ang := (Vector2(actor.last_known_pos) - p_pos).angle() if Vector2(actor.last_known_pos).distance_squared_to(p_pos) > 1.0 else float(actor.angle)
+			actor.angle = lerp_angle(float(actor.angle), tgt_ang, minf(1.0, delta * 18.0))
+			actor.anim_t += delta * 28.0
+			var j := sin(float(actor.anim_t) * 1.9 + float(actor.uid))
+			actor.upper_angle = tgt_ang + j * 0.42
+			actor.spacing = lerpf(float(actor.spacing), 0.88 + absf(j) * 0.12, minf(1.0, delta * 20.0))
+			actor.lean = Vector2.RIGHT.rotated(tgt_ang + 1.57) * (j * 1.15)
+			actor.row = 0
+		elif actor.infected and cur_ai == "stumble":
+			# Wall-slam / overshoot stagger recovery!
+			actor.row = 21
+			actor.spacing = lerpf(float(actor.spacing), 0.78, minf(1.0, delta * 14.0))
+			actor.upper_angle = float(actor.angle)
+		elif actor.infected and actor.crawling:
 			# Smooth 4-frame frantic ground crawling animation (rows 17..20)!
 			if spd > 2.0:
 				actor.angle = lerp_angle(actor.angle, actor.vel.angle(), minf(1.0, delta * 9.0))
