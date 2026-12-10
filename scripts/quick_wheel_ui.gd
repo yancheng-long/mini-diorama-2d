@@ -17,6 +17,10 @@ var _open_vel: float = 0.0
 var _sector_push: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _sector_vpush: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _sector_rot: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _nb_rect: Rect2 = Rect2()
+var _nb_hovered: bool = false
+var _nb_hover_t: float = 0.0
+var _watch_hovered: bool = false
 var _mouse_pos: Vector2 = Vector2.ZERO
 var _font: Font
 
@@ -49,9 +53,14 @@ func get_center_pos() -> Vector2:
 	return get_viewport_rect().size * 0.5
 
 
+func get_notebook_dock_pos() -> Vector2:
+	# Fixed directly ABOVE the circular Tab wheel!
+	return get_center_pos() + Vector2(0.0, -234.0)
+
+
 func get_watch_dock_pos() -> Vector2:
-	# Fixed at the top-left of the circular Tab wheel!
-	return get_center_pos() + Vector2(-186.0, -126.0)
+	# Fixed directly on the RIGHT side of the circular Tab wheel!
+	return get_center_pos() + Vector2(236.0, 0.0)
 
 
 func open_wheel(_center_screen: Vector2, water_count: int, ammo_cur: int, has_gun: bool) -> void:
@@ -68,6 +77,8 @@ func open_wheel(_center_screen: Vector2, water_count: int, ammo_cur: int, has_gu
 	visible = true
 	_mouse_pos = get_viewport().get_mouse_position()
 	selected_idx = -1
+	_nb_hovered = false
+	_watch_hovered = false
 	_open_vel = 4.6
 	queue_redraw()
 
@@ -76,11 +87,33 @@ func release_and_close() -> void:
 	if not is_open:
 		return
 	var chosen := selected_idx
+	var nb_hit := _nb_hovered
+	var watch_hit := _watch_hovered
 	is_open = false
 	selected_idx = -1
-	if chosen >= 0 and chosen < entries.size():
+	_nb_hovered = false
+	_watch_hovered = false
+	if nb_hit:
+		action_triggered.emit("open_notebook")
+	elif watch_hit:
+		action_triggered.emit("open_watch")
+	elif chosen >= 0 and chosen < entries.size():
 		action_triggered.emit(String(entries[chosen].id))
 	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if not is_open or _open_t < 0.35:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if _nb_rect.has_point(event.position):
+			is_open = false
+			selected_idx = -1
+			_nb_hovered = false
+			_watch_hovered = false
+			action_triggered.emit("open_notebook")
+			get_viewport().set_input_as_handled()
+			queue_redraw()
 
 
 func get_open_progress() -> float:
@@ -101,21 +134,36 @@ func _process(delta: float) -> void:
 		return
 
 	var center := get_center_pos()
+	var nb_c := get_notebook_dock_pos()
+	_nb_rect = Rect2(nb_c.x - 44.0, nb_c.y - 44.0, 88.0, 96.0)
+	var wc := get_watch_dock_pos()
+	var watch_r := Rect2(wc.x - 40.0, wc.y - 48.0, 80.0, 96.0)
+
 	if is_open:
 		_mouse_pos = get_viewport().get_mouse_position()
-		var diff := _mouse_pos - center
-		if diff.length() > 46.0:
-			var ang := diff.angle()
-			var best := -1
-			var best_d := 99.0
-			for i in entries.size():
-				var da := absf(angle_difference(ang, float(entries[i].angle)))
-				if da < best_d:
-					best_d = da
-					best = i
-			selected_idx = best
-		else:
+		_nb_hovered = _nb_rect.has_point(_mouse_pos)
+		_watch_hovered = (not _nb_hovered) and watch_r.has_point(_mouse_pos)
+		if _nb_hovered or _watch_hovered:
 			selected_idx = -1
+		else:
+			var diff := _mouse_pos - center
+			if diff.length() > 46.0:
+				var ang := diff.angle()
+				var best := -1
+				var best_d := 99.0
+				for i in entries.size():
+					var da := absf(angle_difference(ang, float(entries[i].angle)))
+					if da < best_d:
+						best_d = da
+						best = i
+				selected_idx = best
+			else:
+				selected_idx = -1
+	else:
+		_nb_hovered = false
+		_watch_hovered = false
+
+	_nb_hover_t = lerpf(_nb_hover_t, 1.0 if _nb_hovered else 0.0, minf(1.0, dt * 14.0))
 
 	# Silky 2nd-order damped spring expansion + smooth item rotation on hovered sector!
 	for i in entries.size():
@@ -215,6 +263,29 @@ func _draw() -> void:
 		var lbl_y := item_c.y + 20.0 + 3.0 * push
 		draw_string(_font, Vector2(item_c.x - nsz.x * 0.5, lbl_y), name_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, f_sz, Color(0.94, 0.95, 0.96, alpha))
 		draw_string(_font, Vector2(item_c.x - ssz.x * 0.5, lbl_y + 12.0), sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.76, 0.78, 0.72, 0.92 * alpha))
+
+	# Fixed TOP Dock: 3D Pixel-Stacked Survival Pocket Notebook (always accessible above the Tab wheel!)
+	var nb_pos := center.lerp(get_notebook_dock_pos(), clampf(prog, 0.0, 1.12)) + Vector2(0.0, -5.0 * _nb_hover_t)
+	var nb_w := 80.0 * lerpf(0.72, 1.0, clampf(prog, 0.0, 1.0)) * (1.0 + 0.06 * _nb_hover_t)
+	var nb_h := 80.0 * lerpf(0.72, 1.0, clampf(prog, 0.0, 1.0)) * (1.0 + 0.06 * _nb_hover_t)
+	draw_rect(Rect2(nb_pos.x - nb_w * 0.5 + 2.0, nb_pos.y - nb_h * 0.5 + 6.0, nb_w, nb_h), Color(0.01, 0.02, 0.03, 0.42 * alpha))
+	for nl in 3:
+		var nly := nb_pos.y - float(nl) * 2.2
+		var nr := Rect2(nb_pos.x - nb_w * 0.5, nly - nb_h * 0.5, nb_w, nb_h)
+		var nf := float(nl) / 2.0
+		var ncol := Color(0.11, 0.13, 0.16).lerp(Color(0.22, 0.26, 0.31), nf)
+		ncol.a = (0.64 + 0.24 * nf + 0.10 * _nb_hover_t) * alpha
+		draw_rect(nr, ncol)
+	var nb_top := Rect2(nb_pos.x - nb_w * 0.5, nb_pos.y - 4.4 - nb_h * 0.5, nb_w, nb_h)
+	draw_rect(nb_top, Color(0.62, 0.72, 0.84, (0.48 + 0.42 * _nb_hover_t) * alpha), false, 2.0)
+	var nb_tex: Texture2D = WorldData.TEX_UI_MANUAL_HD
+	if nb_tex != null:
+		var nb_sc := lerpf(1.62, 1.98, _nb_hover_t) * clampf(prog, 0.45, 1.0)
+		_draw_stacked_icon(nb_tex, 10, nb_pos + Vector2(0.0, -4.0), nb_sc, -0.06 + 0.12 * _nb_hover_t, alpha)
+	var nb_lbl := "生存笔记本"
+	var nb_fsz := 12 if _nb_hover_t > 0.35 else 11
+	var nb_lsz := _font.get_string_size(nb_lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, nb_fsz)
+	draw_string(_font, Vector2(nb_pos.x - nb_lsz.x * 0.5, nb_top.end.y + 13.0), nb_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, nb_fsz, Color(0.95, 0.94, 0.88, alpha))
 
 
 func _draw_stacked_icon(tex: Texture2D, slices: int, pos: Vector2, px_scale: float, rot: float, alpha: float) -> void:

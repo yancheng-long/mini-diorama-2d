@@ -24,13 +24,22 @@ func run() -> void:
 	assert(origin.distance_to(game.player_pos) > 5.0, "Player did not move")
 	assert(game.crowd.cars.size() == 6, "Expected 6 cars")
 	assert(car_starts != game.crowd.cars.map(func(c): return c.pos), "Cars did not move")
-	assert(game.crowd.residents.size() == 72, "Expected 54 citizens + 18 zombies")
+	assert(game.crowd.residents.size() == 18, "Expected 18 zombies (0 citizens)")
 
 	key(KEY_M)
 	assert(game.model_index == 1, "Outfit did not switch")
 
+	var hr_before: float = game._hour
 	key(KEY_SPACE)
-	assert(is_equal_approx(game._hour, 22.5), "Clock did not toggle to night")
+	assert(absf(game._hour - hr_before) < 0.05, "Space must NOT skip time")
+
+	# Verify RV rain-collector blueprint installation & automatic rain harvesting
+	assert(not game.rv.has_rain_collector, "RV should not have rain collector before blueprint")
+	assert(game.rv.install_rain_collector(), "Blueprint installation failed")
+	assert(game.rv.has_rain_collector, "RV rain collector flag not set")
+	var w0: float = game.rv.rain_water
+	game.rv.tick_rain_and_water(2.0, 1.0)
+	assert(game.rv.rain_water > w0 + 4.0, "Rainwater did not accumulate while raining")
 
 	game.do_interact({"kind": "door"})
 	assert(game.world.door_open, "Door did not open")
@@ -56,8 +65,15 @@ func run() -> void:
 	game.hud.hotbar.select_slot(rev_slot)
 	game.player_pos = Vector2(106, -86)
 	game._player_angle = -PI * 0.5
+	# Must NOT fire with LMB alone when not holding RMB to aim!
+	game._aiming = false
 	game.try_fire()
-	assert(game.combat.ammo[0] == 5, "Revolver did not consume ammo")
+	assert(game.combat.ammo[0] == 6, "Should not fire without holding RMB to aim")
+	# Holding RMB to aim allows firing and shatters glass
+	game._aiming = true
+	game.try_fire()
+	game._aiming = false
+	assert(game.combat.ammo[0] == 5, "Revolver did not consume ammo while aiming")
 	var broken_count: int = game.world.glass_panels.filter(func(p): return p.broken).size()
 	assert(broken_count >= 1, "Expected convenience store glass to shatter on shot")
 
@@ -68,13 +84,13 @@ func run() -> void:
 	key(KEY_U)
 	while game.crowd.pending_spawn > 0:
 		await process_frame
-	assert(game.crowd.residents.size() == 88, "Horde did not spawn +16 zombies")
+	assert(game.crowd.residents.size() == 34, "Horde did not spawn +16 zombies")
 
 	key(KEY_G)
 	assert(not game._blur_enabled, "Tilt-shift toggle failed")
 
 	key(KEY_N)
 	await scene_changed
-	assert(current_scene.bag == 0 and current_scene.crowd.residents.size() == 54, "Peaceful reset failed")
+	assert(current_scene.bag == 0 and current_scene.crowd.residents.size() == 0, "Peaceful reset failed")
 	print("PASS modular_mini_diorama_2d all systems verified")
 	quit()

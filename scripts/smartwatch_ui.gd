@@ -163,7 +163,7 @@ func _draw() -> void:
 	if ease_t > 0.02:
 		draw_rect(Rect2(Vector2.ZERO, vp), Color(0.02, 0.03, 0.04, 0.56 * ease_t))
 
-	var compact_sc := 1.06 * (0.78 + 0.22 * _dock_alpha)
+	var compact_sc := 1.22 * (0.78 + 0.22 * _dock_alpha)
 	var sc := lerpf(compact_sc, 5.8, et) + _hover_t * 0.14
 	var center := _cur_dock.lerp(vp * 0.5, ease_t) + Vector2(0.0, -5.5 * _hover_t)
 	var rot := lerpf(0.0, 0.0, ease_t) + _hover_t * 0.04

@@ -10,18 +10,94 @@ var pending_spawn: int = 0
 var stress_wave: bool = false
 
 var _world: WorldData
+var _rv: RvSystem = null
+var _apt: ApartmentBuildingSystem = null
 var _next_uid: int = 0
 var _grid: Dictionary = {}  # Vector2i -> Array[int] (indices into residents)
 
 
-func setup(world_data: WorldData) -> void:
+func setup(world_data: WorldData, rv_ref: RvSystem = null, apt_ref: ApartmentBuildingSystem = null) -> void:
 	_world = world_data
+	_rv = rv_ref
+	_apt = apt_ref
 	cars.clear()
 	residents.clear()
 	gibs.clear()
 	pending_spawn = 0
 	stress_wave = false
 	_build_traffic()
+
+
+func _blocked_for_npc(p: Vector2, rad: float, apt_stage: int = -1, apt_unit: int = 0) -> bool:
+	if _world.collides(p, rad):
+		return true
+	if _rv != null and _rv.blocks_npc(p, rad):
+		return true
+	if _apt != null and _apt.collides_for_actor(p, rad, apt_stage, apt_unit):
+		return true
+	return false
+
+
+func _can_melee_hit_player(z_pos: Vector2, p_pos: Vector2, apt_stage: int, apt_unit: int) -> bool:
+	# Global Anti-Wall-Attack Rule: mathematical 3-point segment check against ALL walls, closed doors & vehicles!
+	# Guarantees zombies NEVER bite or hit the player through any wall or closed door anywhere in the world!
+	for t in [0.25, 0.50, 0.75]:
+		var mid := z_pos.lerp(p_pos, float(t))
+		if _world.collides(mid, 0.5):
+			return false
+		if _rv != null and _rv.blocks_npc(mid, 0.5):
+			return false
+		if _apt != null and _apt.collides_for_actor(mid, 0.5, apt_stage, apt_unit):
+			return false
+	return true
+
+
+func _is_in_building_shelter(p: Vector2) -> bool:
+	if WorldData.SHOP_INTERIOR_RECT.grow(-3.0).has_point(p):
+		return true
+	if _apt != null and _apt.is_point_in_ground_shelter(p):
+		return true
+	return false
+
+
+func _find_nearest_building_shelter(p: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := 290.0
+	# 1. 5-story Apartment Building Ground Lobby (always enterable through open south vestibule!)
+	if _apt != null:
+		var wp := _apt.get_ground_shelter_waypoints()
+		var d := p.distance_to(Vector2(wp.approach))
+		if d < best_d:
+			best_d = d
+			best = wp
+			best["dist"] = d
+	# 2. Convenience Store Interior (darkest back-wall corner away from bright front windows!)
+	if _world != null and (_world.door_open or _world.door_broken):
+		var shop_app := WorldData.DOOR_POS + Vector2(0.0, 14.0)
+		var d_s := p.distance_to(shop_app)
+		if d_s < best_d:
+			best_d = d_s
+			best = {
+				"approach": shop_app,
+				"door": WorldData.DOOR_POS,
+				"inside": WorldData.SHOP_POS + Vector2(-24.0, -20.0),
+				"dist": d_s,
+			}
+	return best
+
+
+func _steer_around_obstacles(p: Vector2, desired_dir: Vector2, rad: float = 5.5) -> Vector2:
+	if desired_dir.length_squared() < 0.0001:
+		return desired_dir
+	var base := desired_dir.normalized()
+	if not _blocked_for_npc(p + base * 13.0, rad):
+		return base
+	var angles := [0.55, -0.55, 1.15, -1.15, 1.75, -1.75]
+	for a in angles:
+		var cand := base.rotated(float(a))
+		if not _blocked_for_npc(p + cand * 15.0, rad):
+			return cand
+	return base
 
 
 func _build_traffic() -> void:
@@ -41,8 +117,7 @@ func _build_traffic() -> void:
 
 
 func populate_initial(player_pos: Vector2, peaceful: bool) -> void:
-	for _i in 54:
-		spawn_resident(false, false, player_pos)
+	# Citizens removed from district per request: only zombies roam the post-apocalyptic streets!
 	if not peaceful:
 		for _i in 18:
 			spawn_resident(true, false, player_pos)
@@ -59,7 +134,7 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 	else:
 		for _try in 20:
 			pos = Vector2(randf_range(-320, 320), randf_range(-320, 320))
-			if pos.distance_to(player_pos) > 42.0 and not _world.collides(pos, 6.5):
+			if pos.distance_to(player_pos) > 42.0 and not _blocked_for_npc(pos, 6.5):
 				break
 
 	var tex: Texture2D = WorldData.TEX_ZOMBIES[randi() % WorldData.TEX_ZOMBIES.size()] if infected else WorldData.TEX_OUTFITS[randi() % WorldData.TEX_OUTFITS.size()]
@@ -74,7 +149,12 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 		"spacing": 1.0, "flash": 0.0, "alert_t": 0.0, "panic_t": 0.0,
 		"wander_t": randf_range(0.5, 3.0), "wander_dir": Vector2.RIGHT.rotated(randf_range(-PI, PI)),
 		"anim_t": randf_range(0.0, 8.0), "row": 0, "tex": tex, "atk_cd": 0.0,
-		"climb_z": 0.0, "climb_vz": 0.0, "lean": Vector2.ZERO,
+		"climb_z": 0.0, "climb_vz": 0.0, "lean": Vector2.ZERO, "upper_angle": 0.0,
+		"sun_burn_t": 0.0, "burn_stage": 0, "burn_fx_t": 0.0, "burn_dmg_t": 0.0,
+		"shade_target": Vector2.ZERO, "shade_recalc_t": 0.0, "shade_pace_t": randf_range(0.8, 2.2),
+		"shade_pace_dir": Vector2.RIGHT.rotated(randf_range(-PI, PI)), "shade_pause": false,
+		"apt_stage": -1, "apt_target_stage": 0, "apt_unit": 0,
+		"skeleton": false,
 	}
 	residents.append(actor)
 	return actor
@@ -114,7 +194,17 @@ func spawn_gib(tex: Texture2D, pos: Vector2, vel: Vector2, start_z: float) -> vo
 	})
 
 
-func tick(delta: float, player_pos: Vector2, player_dead: bool, player_immune: bool, on_player_hit: Callable, on_blood_drip: Callable = Callable()) -> void:
+func tick(
+	delta: float,
+	player_pos: Vector2,
+	player_dead: bool,
+	player_immune: bool,
+	on_player_hit: Callable,
+	on_blood_drip: Callable = Callable(),
+	sun_active: bool = false,
+	sun_dir: Vector3 = Vector3(0.55, 0.35, 0.75),
+	on_sun_burn_fx: Callable = Callable()
+) -> void:
 	# Budgeted horde spawning (zero frame spikes)
 	var budget := 4
 	while pending_spawn > 0 and budget > 0:
@@ -125,7 +215,7 @@ func tick(delta: float, player_pos: Vector2, player_dead: bool, player_immune: b
 		budget -= 1
 
 	_tick_traffic(delta, player_pos)
-	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip)
+	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx)
 	_tick_gibs(delta)
 
 
@@ -167,7 +257,17 @@ func _tick_traffic(delta: float, player_pos: Vector2) -> void:
 		elif car.pos.y < -460.0: car.pos.y = 460.0
 
 
-func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, player_immune: bool, on_player_hit: Callable, on_blood_drip: Callable) -> void:
+func _tick_residents(
+	delta: float,
+	player_pos: Vector2,
+	player_dead: bool,
+	player_immune: bool,
+	on_player_hit: Callable,
+	on_blood_drip: Callable,
+	sun_active: bool,
+	sun_dir: Vector3,
+	on_sun_burn_fx: Callable
+) -> void:
 	# 1. Build O(N) spatial hash grid (cell = 16 px) for fast zombie-to-zombie separation & WWZ pile density!
 	_grid.clear()
 	const CELL := 16.0
@@ -190,13 +290,15 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 			# Phase 1 (0..0.16s): brief stumble/topple; Phase 2 (>=0.16s): true flat 3D corpse lying flush on ground!
 			actor.fall_t = float(actor.fall_t) + delta
 			actor.vel = actor.vel.lerp(Vector2.ZERO, minf(1.0, delta * 8.5))
-			if actor.climb_z > 0.0:
+			var f_apt_st := int(actor.get("apt_stage", -1))
+			var f_apt_u := int(actor.get("apt_unit", 0))
+			if f_apt_st < 0 and actor.climb_z > 0.0:
 				actor.climb_vz -= 180.0 * delta
 				actor.climb_z = maxf(0.0, actor.climb_z + actor.climb_vz * delta)
 			var fstep: Vector2 = actor.vel * delta
-			if not _world.collides(actor.pos + Vector2(fstep.x, 0.0), 5.5):
+			if not _blocked_for_npc(actor.pos + Vector2(fstep.x, 0.0), 5.5, f_apt_st, f_apt_u):
 				actor.pos.x += fstep.x
-			if not _world.collides(actor.pos + Vector2(0.0, fstep.y), 5.5):
+			if not _blocked_for_npc(actor.pos + Vector2(0.0, fstep.y), 5.5, f_apt_st, f_apt_u):
 				actor.pos.y += fstep.y
 			if actor.infected:
 				if float(actor.fall_t) < 0.16:
@@ -208,7 +310,8 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 					actor.row = 22
 					actor.spacing = 1.0
 					actor.lean = Vector2.ZERO
-					actor.climb_z = 0.0
+					if f_apt_st < 0:
+						actor.climb_z = 0.0
 					actor.angle = actor.fall_dir.angle()
 			else:
 				actor.spacing = lerpf(actor.spacing, 0.12, minf(1.0, delta * 10.0))
@@ -225,19 +328,210 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 		var dist_p := to_player.length()
 		var desired_vel := Vector2.ZERO
 
+		var keep_in_shade := false
+		var burning_in_sun := false
+		var apt_st := int(actor.get("apt_stage", -1))
+		var apt_u := int(actor.get("apt_unit", 0))
+		var player_z_cur := _apt.player_z if (_apt != null and _apt.in_building) else 0.0
+		var same_floor := absf(float(actor.climb_z) - player_z_cur) < 16.0
 		if actor.infected:
+			# Detect entering/exiting the 5-story Apartment stairwell & open apartments (identical to player!)
+			if _apt != null:
+				var al := p_pos - ApartmentBuildingSystem.APT_POS
+				if apt_st < 0 and _apt.is_point_in_ground_shelter(p_pos):
+					apt_st = 0
+					apt_u = 0
+					actor.apt_stage = 0
+					actor.apt_unit = 0
+					actor.apt_target_stage = 1 + (int(actor.uid) % 5)  # Spread across dark 1F..3F stairwell corners!
+				elif apt_st == 0 and apt_u == 0 and al.y > 60.0:
+					apt_st = -1
+					actor.apt_stage = -1
+				elif apt_st >= 1 and apt_st % 2 == 1:
+					var f_cur := clampi((apt_st + 1) / 2, 1, ApartmentBuildingSystem.NUM_FLOORS)
+					if apt_u == 0:
+						if al.x < -23.0 and bool(_apt.units[f_cur * 100 + 1].door_open):
+							apt_u = f_cur * 100 + 1
+							actor.apt_unit = apt_u
+						elif al.x > 23.0 and bool(_apt.units[f_cur * 100 + 2].door_open):
+							apt_u = f_cur * 100 + 2
+							actor.apt_unit = apt_u
+					elif absf(al.x) <= 23.0:
+						apt_u = 0
+						actor.apt_unit = 0
+
 			var chase_spd := 20.0 if actor.crawling else 48.0
-			if not player_dead and (dist_p < 130.0 or actor.alert_t > 0.0):
-				desired_vel = to_player.normalized() * chase_spd
-				if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune:
-					actor.atk_cd = 1.1
-					on_player_hit.call(12)
+			var player_safe_in_rv := (_rv != null and _rv.is_point_inside(player_pos))
+			if apt_st >= 0 and _apt != null:
+				# Inside Apartment Building (Stairwell OR Open Apartment): exact player-identical elevation & combat!
+				keep_in_shade = sun_active
+				actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 2.5)
+				var al := p_pos - ApartmentBuildingSystem.APT_POS
+				var z_step := _apt.slice_step(0.85)
+				var y_f := clampf((ApartmentBuildingSystem.STAIR_Y_SOUTH - al.y) / (ApartmentBuildingSystem.STAIR_Y_SOUTH - ApartmentBuildingSystem.STAIR_Y_NORTH), 0.0, 1.0)
+				var tgt_st := int(actor.apt_target_stage)
+				if apt_u > 0:
+					# Inside an open apartment unit: chase player on same floor or lurk in dark room
+					if not player_dead and same_floor and dist_p < 95.0:
+						desired_vel = to_player.normalized() * chase_spd
+						if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
+							actor.atk_cd = 1.1
+							on_player_hit.call(12)
+					else:
+						desired_vel = Vector2.ZERO
+					var f_u := int(_apt.units[apt_u].floor)
+					actor.climb_z = lerpf(float(actor.climb_z), _apt.floor_z_height(f_u, 0.85), minf(1.0, delta * 14.0))
+				elif not player_dead and same_floor and dist_p < 85.0:
+					desired_vel = to_player.normalized() * chase_spd
+					if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
+						actor.atk_cd = 1.1
+						on_player_hit.call(12)
+				elif apt_st < tgt_st:
+					# Climb UP one half-flight at a time along the exact left/right flights!
+					var wp_climb: Vector2
+					if apt_st % 2 == 0:
+						wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(-12.0, -24.0)
+						if al.y <= ApartmentBuildingSystem.STAIR_Y_NORTH:
+							apt_st += 1
+							actor.apt_stage = apt_st
+					else:
+						wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(12.0, 42.0)
+						if al.y >= ApartmentBuildingSystem.STAIR_Y_SOUTH:
+							apt_st += 1
+							actor.apt_stage = apt_st
+					desired_vel = (wp_climb - p_pos).normalized() * (18.0 if actor.crawling else 36.0)
+				else:
+					var dark_spot := _apt.get_darkest_stairwell_spot(apt_st, int(actor.uid))
+					var to_dark := dark_spot - p_pos
+					desired_vel = to_dark.normalized() * 18.0 if to_dark.length() > 6.0 else Vector2.ZERO
+
+				if apt_u == 0:
+					# Exact player-identical staircase Z elevation (never falls through floors!)
+					var z_goal := float(apt_st * ApartmentBuildingSystem.HALF_SLICES) * z_step
+					if al.y > ApartmentBuildingSystem.STAIR_Y_NORTH and al.y < ApartmentBuildingSystem.STAIR_Y_SOUTH:
+						var on_l := al.x < 0.0
+						if _apt._has_valid_flight(apt_st, on_l):
+							if on_l:
+								var bs := apt_st if (apt_st % 2 == 0) else (apt_st - 1)
+								z_goal = lerpf(float(bs * 16) * z_step, float((bs + 1) * 16) * z_step, y_f)
+							else:
+								var bs := apt_st if (apt_st % 2 == 1) else (apt_st - 1)
+								z_goal = lerpf(float(bs * 16) * z_step, float((bs + 1) * 16) * z_step, 1.0 - y_f)
+					actor.climb_z = lerpf(float(actor.climb_z), z_goal, minf(1.0, delta * 14.0))
+			elif sun_active:
+				var in_bldg := _is_in_building_shelter(p_pos)
+				var in_shade := in_bldg or _world.is_in_shadow(p_pos, sun_dir, _rv)
+				if in_shade:
+					# Safely hiding inside building or shadow: cool down, REFUSE to step into sunlight, STARE at player & prowl restlessly!
+					keep_in_shade = true
+					actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 2.2)
+					actor.shade_target = Vector2.ZERO
+					var p_in_shade := _is_in_building_shelter(player_pos) or _world.is_in_shadow(player_pos, sun_dir, _rv)
+					if not player_dead and not player_safe_in_rv and dist_p < 70.0 and p_in_shade:
+						desired_vel = _steer_around_obstacles(p_pos, to_player) * chase_spd
+						if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
+							actor.atk_cd = 1.1
+							on_player_hit.call(12)
+					else:
+						# Creepy shadow-stalking behavior: alternates between slow restless pacing inside the shadow/building
+						# and ominous twitchy swaying pauses while staring dead at the player!
+						actor.shade_pace_t = float(actor.shade_pace_t) - delta
+						if float(actor.shade_pace_t) <= 0.0:
+							actor.shade_pause = not bool(actor.shade_pause)
+							if bool(actor.shade_pause):
+								actor.shade_pace_t = randf_range(0.9, 1.8)
+							else:
+								actor.shade_pace_t = randf_range(1.2, 2.5)
+								actor.shade_pace_dir = Vector2.RIGHT.rotated(randf_range(-PI, PI))
+						if bool(actor.shade_pause):
+							desired_vel = Vector2.ZERO
+						else:
+							desired_vel = Vector2(actor.shade_pace_dir) * (8.0 if actor.crawling else 14.0)
+				else:
+					# Exposed to daytime sunlight: PRIORITY 1 -> route into nearest enterable building shelter;
+					# PRIORITY 2 (fallback) -> sprint to nearest outdoor shadow!
+					burning_in_sun = true
+					actor.shade_recalc_t = float(actor.shade_recalc_t) - delta
+					if float(actor.shade_recalc_t) <= 0.0 or Vector2(actor.shade_target) == Vector2.ZERO:
+						actor.shade_recalc_t = 0.45
+						var sh := _find_nearest_building_shelter(p_pos)
+						if not sh.is_empty():
+							var app_p := Vector2(sh.approach)
+							var door_p := Vector2(sh.door)
+							var in_p := Vector2(sh.inside) + Vector2(float((int(actor.uid) % 5) - 2) * 3.0, float(((int(actor.uid) / 5) % 3) - 1) * 3.5)
+							if p_pos.distance_to(door_p) <= 22.0 or (absf(p_pos.x - door_p.x) <= 16.0 and p_pos.y <= app_p.y + 4.0 and p_pos.y >= in_p.y):
+								actor.shade_target = in_p
+							elif p_pos.distance_to(app_p) <= 20.0:
+								actor.shade_target = door_p
+							else:
+								actor.shade_target = app_p
+						else:
+							actor.shade_target = _world.find_nearest_shadow_spot(p_pos, sun_dir, _rv)
+					var to_shade := Vector2(actor.shade_target) - p_pos
+					var raw_dir := to_shade.normalized() if to_shade.length_squared() > 16.0 else Vector2(actor.wander_dir)
+					var run_dir := _steer_around_obstacles(p_pos, raw_dir, 5.5)
+					# Erratic agonized stumble zig-zag while running & burning!
+					var perp := Vector2(-run_dir.y, run_dir.x)
+					var agony_sway := sin(float(actor.anim_t) * 2.4 + float(actor.uid)) * 16.0
+					desired_vel = run_dir * (28.0 if actor.crawling else 66.0) + perp * agony_sway
+
+					# 10-second progressive sulfuric-acid solar corrosion (Stage 0 -> 1 -> 2 -> White Skeleton)!
+					actor.sun_burn_t = float(actor.sun_burn_t) + delta
+					actor.burn_fx_t = float(actor.burn_fx_t) - delta
+					actor.burn_dmg_t = float(actor.burn_dmg_t) - delta
+					var burn_k := clampf(float(actor.sun_burn_t) / 10.0, 0.0, 1.0)
+					if float(actor.burn_fx_t) <= 0.0:
+						actor.burn_fx_t = lerpf(0.20, 0.06, burn_k)
+						if on_sun_burn_fx.is_valid():
+							on_sun_burn_fx.call(p_pos, false)
+					if float(actor.burn_dmg_t) <= 0.0:
+						actor.burn_dmg_t = 1.6
+						actor.flash = 0.48
+						actor.squash = Vector2(1.22, 0.80)
+
+					# Stage 1 (~3.3s): skin blistering & first ribs/jawbone corroding through
+					if int(actor.burn_stage) < 1 and float(actor.sun_burn_t) >= 3.3:
+						actor.burn_stage = 1
+						actor.tex = WorldData.TEX_ZOMBIE_BURN_1
+						actor.flash = 0.72
+						actor.squash = Vector2(1.26, 0.78)
+						if on_sun_burn_fx.is_valid():
+							on_sun_burn_fx.call(p_pos, false)
+					# Stage 2 (~6.6s): heavy acid dissolution, skull & ribcage mostly exposed
+					elif int(actor.burn_stage) < 2 and float(actor.sun_burn_t) >= 6.6:
+						actor.burn_stage = 2
+						actor.tex = WorldData.TEX_ZOMBIE_BURN_2
+						actor.flash = 0.82
+						actor.squash = Vector2(1.28, 0.75)
+						if on_sun_burn_fx.is_valid():
+							on_sun_burn_fx.call(p_pos, false)
+					# Stage 3 (10.0s): flesh completely melted away -> collapses as bleached WHITE SKELETON!
+					elif float(actor.sun_burn_t) >= 10.0:
+						actor.burn_stage = 3
+						actor.skeleton = true
+						actor.tex = WorldData.TEX_ZOMBIE_SKELETON
+						actor.hp = 0
+						actor.fallen = true
+						actor.fall_t = 0.0
+						actor.fall_dir = Vector2.RIGHT.rotated(actor.angle)
+						actor.flash = 1.0
+						actor.squash = Vector2(1.30, 0.72)
+						if on_sun_burn_fx.is_valid():
+							on_sun_burn_fx.call(p_pos, true)
+						continue
 			else:
-				actor.wander_t -= delta
-				if actor.wander_t <= 0.0:
-					actor.wander_t = randf_range(1.4, 3.8)
-					actor.wander_dir = Vector2.RIGHT.rotated(randf_range(-PI, PI))
-				desired_vel = actor.wander_dir * (10.0 if actor.crawling else 16.0)
+				actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 3.0)
+				if not player_dead and not player_safe_in_rv and (dist_p < 130.0 or actor.alert_t > 0.0):
+					desired_vel = to_player.normalized() * chase_spd
+					if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
+						actor.atk_cd = 1.1
+						on_player_hit.call(12)
+				else:
+					actor.wander_t -= delta
+					if actor.wander_t <= 0.0:
+						actor.wander_t = randf_range(1.4, 3.8)
+						actor.wander_dir = Vector2.RIGHT.rotated(randf_range(-PI, PI))
+					desired_vel = actor.wander_dir * (10.0 if actor.crawling else 16.0)
 			# Crawling or dismembered zombies leave a continuous bloody trail!
 			if actor.crawling or actor.missing_arm:
 				actor.bleed_t -= delta
@@ -281,9 +575,11 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 						var climb_slack := 0.55 if (actor.infected and local_zombies >= 3 and actor.climb_z > 4.0) else 1.0
 						sep += (diff / d) * (push * 125.0 * climb_slack)
 
-		# 3. World War Z Vertical Zombie-Pile / Climbing (upright zombies only!)
+		# 3. World War Z Vertical Zombie-Pile / Climbing (outdoor upright zombies only; apartment zombies use staircase Z!)
 		var scrambling := false
-		if actor.infected and not actor.crawling and local_zombies >= 3:
+		if apt_st >= 0:
+			actor.lean = actor.lean.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))
+		elif actor.infected and not actor.crawling and local_zombies >= 3:
 			scrambling = true
 			var tier := float(actor.uid % 3)
 			var pile_intensity := clampf(float(local_zombies - 2) / 5.0, 0.25, 1.0)
@@ -306,16 +602,19 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 		actor.vel = actor.vel.lerp(desired_vel + sep, minf(1.0, delta * 7.5))
 		var step: Vector2 = actor.vel * delta
 		var blocked := false
-		if not _world.collides(actor.pos + Vector2(step.x, 0.0), 5.5):
+		var nx: Vector2 = p_pos + Vector2(step.x, 0.0)
+		if not _blocked_for_npc(nx, 5.5, apt_st, apt_u) and ((not keep_in_shade) or apt_st >= 0 or _is_in_building_shelter(nx) or _world.is_in_shadow(nx, sun_dir, _rv)):
 			actor.pos.x += step.x
 		else:
 			blocked = true
-		if not _world.collides(actor.pos + Vector2(0.0, step.y), 5.5):
+		var ny: Vector2 = Vector2(actor.pos) + Vector2(0.0, step.y)
+		if not _blocked_for_npc(ny, 5.5, apt_st, apt_u) and ((not keep_in_shade) or apt_st >= 0 or _is_in_building_shelter(ny) or _world.is_in_shadow(ny, sun_dir, _rv)):
 			actor.pos.y += step.y
 		else:
 			blocked = true
 		if blocked:
 			actor.wander_dir = -actor.wander_dir
+			actor.shade_pace_dir = -Vector2(actor.shade_pace_dir)
 
 		var spd: float = actor.vel.length()
 		if actor.infected and actor.crawling:
@@ -323,13 +622,50 @@ func _tick_residents(delta: float, player_pos: Vector2, player_dead: bool, playe
 			if spd > 2.0:
 				actor.angle = lerp_angle(actor.angle, actor.vel.angle(), minf(1.0, delta * 9.0))
 				actor.anim_t += delta * (4.2 + spd * 0.16)
+			actor.upper_angle = actor.angle
 			actor.row = 17 + (int(floor(actor.anim_t)) % 4)
+		elif burning_in_sun:
+			# Agonized, convulsive running & writhing while acid-burning in sunlight!
+			var face_dir: Vector2 = actor.vel if spd > 2.0 else Vector2.RIGHT.rotated(actor.angle)
+			actor.angle = lerp_angle(actor.angle, face_dir.angle(), minf(1.0, delta * 12.0))
+			actor.anim_t += delta * (7.5 + spd * 0.14)
+			var agony_t: float = float(actor.anim_t) + float(actor.uid) * 1.3
+			actor.upper_angle = float(actor.angle) + sin(agony_t * 3.2) * 0.52
+			actor.spacing = lerpf(float(actor.spacing), 0.87 + 0.06 * sin(agony_t * 4.5), minf(1.0, delta * 12.0))
+			var writhing_lean := Vector2(-face_dir.y, face_dir.x).normalized() * (sin(agony_t * 2.8) * 1.45)
+			actor.lean = actor.lean.lerp(writhing_lean + face_dir.normalized() * 0.85, minf(1.0, delta * 12.0))
+			var base_row := 9 if actor.missing_arm else 1
+			actor.row = base_row + (int(floor(actor.anim_t)) % 8)
+		elif keep_in_shade:
+			# Creepy shadow-stalking idle & pacing: locks gaze dead onto the player with eerie head-twitching!
+			var gaze_ang := to_player.angle() if dist_p > 1.0 else float(actor.angle)
+			actor.anim_t += delta * (3.2 + spd * 0.14)
+			var tt := float(actor.anim_t) + float(actor.uid) * 2.1
+			# Periodic sudden spasmodic horror head-twitch while staring at the player!
+			var twitch_burst := pow(maxf(0.0, sin(tt * 0.7)), 6.0)
+			var head_jitter := sin(tt * 24.0) * 0.24 * twitch_burst + sin(tt * 1.6) * 0.09
+			actor.upper_angle = lerp_angle(float(actor.upper_angle), gaze_ang + head_jitter, minf(1.0, delta * 14.0))
+			actor.spacing = lerpf(float(actor.spacing), 0.94 + 0.03 * sin(tt * 2.0), minf(1.0, delta * 8.0))
+			var stalk_dir := to_player.normalized() if dist_p > 1.0 else Vector2.RIGHT.rotated(actor.angle)
+			actor.lean = actor.lean.lerp(stalk_dir * (0.65 + 0.35 * sin(tt * 1.8)), minf(1.0, delta * 8.0))
+			if spd > 4.0:
+				actor.angle = lerp_angle(actor.angle, actor.vel.angle(), minf(1.0, delta * 8.0))
+				var base_row := 9 if actor.missing_arm else 1
+				actor.row = base_row + (int(floor(actor.anim_t)) % 8)
+			else:
+				actor.angle = lerp_angle(actor.angle, gaze_ang, minf(1.0, delta * 6.0))
+				# Subtle restless horror sway between idle and step frames instead of frozen statue!
+				actor.row = (9 if actor.missing_arm else 0) if (int(floor(tt * 1.2)) % 3 != 0) else (10 if actor.missing_arm else 1)
 		elif spd > 5.0 or scrambling:
 			var face_dir: Vector2 = to_player if (scrambling and dist_p > 1.0) else actor.vel
 			actor.angle = lerp_angle(actor.angle, face_dir.angle(), minf(1.0, delta * 10.0))
+			actor.upper_angle = actor.angle
+			actor.spacing = lerpf(float(actor.spacing), 1.0, minf(1.0, delta * 8.0))
 			var anim_mult := 1.65 if scrambling else 1.0
 			actor.anim_t += delta * (4.8 + spd * 0.11) * anim_mult
 			var base_row := 9 if (actor.infected and actor.missing_arm) else 1
 			actor.row = base_row + (int(floor(actor.anim_t)) % 8)
 		else:
+			actor.upper_angle = actor.angle
+			actor.spacing = lerpf(float(actor.spacing), 1.0, minf(1.0, delta * 8.0))
 			actor.row = 9 if (actor.infected and actor.missing_arm) else 0

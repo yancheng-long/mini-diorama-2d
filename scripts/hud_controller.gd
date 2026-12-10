@@ -17,6 +17,10 @@ var quick_wheel := QuickWheelUI.new()
 var smartwatch := SmartwatchUI.new()
 var radio_menu := RadioMenuUI.new()
 var search_ring := SearchRingUI.new()
+var water_tank := WaterTankUI.new()
+var blueprint_build := BlueprintBuildUI.new()
+var manual_paper := ManualPaperUI.new()
+var item_inspect := ItemInspectUI.new()
 var hand_cursor := HandCursorUI.new()
 var _fps_label := Label.new()
 var _perf_label := Label.new()
@@ -34,14 +38,23 @@ func _ready() -> void:
 	# Add slot-popup indicators BEFORE hotbar so they physically pop UP out from behind the selected slot!
 	add_child(ammo_cylinder)
 	add_child(flashlight_battery)
+	# Backpack BEFORE hotbar so Backpack's dim veil NEVER dims the interactive hotbar,
+	# while Backpack's _overlay_canvas (z_index = 2) still floats dragged items cleanly ON TOP of hotbar!
+	add_child(backpack)
 	add_child(hotbar)
 	add_child(quick_wheel)
 	add_child(day_night_dial)
-	add_child(backpack)
 	add_child(smartwatch)
 	add_child(radio_menu)
 	add_child(search_ring)
+	add_child(water_tank)
+	add_child(blueprint_build)
+	blueprint_build.z_index = 1
+	add_child(manual_paper)
+	add_child(item_inspect)
+	item_inspect.z_index = 6
 	add_child(hand_cursor)
+	hand_cursor.z_index = 10
 	backpack.bind_hotbar(hotbar)
 	quick_wheel.configure_icons(WorldData.TEX_UI_WATER_HD, WorldData.TEX_UI_REVOLVER_HD)
 	smartwatch.clock_pause_toggled.connect(func(): clock_pause_toggled.emit())
@@ -157,11 +170,20 @@ func update_hud(_status_txt: String, _bag: int, _inv_open: bool, _health: int, p
 	_marker_label.visible = not (backpack.is_open or quick_wheel.is_open or radio_menu.is_open or smartwatch.expanded)
 	_marker_label.position = marker_screen_pos - Vector2(7, 20)
 
-	# Time dial is locked permanently in the exact center of the Tab Circular Wheel!
-	day_night_dial.set_reveal(quick_wheel.get_open_progress())
+	# Strict modal input gating: higher overlays block interaction with Backpack & Hotbar underneath!
+	var upper_modal := item_inspect.is_open or manual_paper.is_open or water_tank.is_open or radio_menu.is_open or smartwatch.expanded
+	backpack.input_blocked = upper_modal
+	hotbar.input_blocked = upper_modal
 
-	# Smartwatch is permanently docked in Box 3 on the far right of the bottom hotbar (clickable anytime to zoom!)
-	smartwatch.set_dock_state(not radio_menu.is_open, backpack.is_open, hotbar.get_watch_dock_pos())
+	# Hotbar enlarges & brightens (undimmed) when Backpack is open so player can directly interact with it!
+	hotbar.set_backpack_mode(backpack.is_open and not upper_modal)
+
+	# Time dial is locked permanently in the exact center of the Tab Circular Wheel!
+	var tab_prog := quick_wheel.get_open_progress()
+	day_night_dial.set_reveal(tab_prog)
+
+	# Smartwatch is permanently docked on the RIGHT side of the Tab Circular Wheel!
+	smartwatch.set_dock_state(tab_prog > 0.05 and not radio_menu.is_open, false, quick_wheel.get_watch_dock_pos())
 
 	if _perf_label.visible:
 		_perf_label.text = "丧尸 %d    待加入 %d    绘制调用 %d" % [

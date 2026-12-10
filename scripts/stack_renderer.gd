@@ -8,7 +8,10 @@ extends Node2D
 # - Frustum culling & adaptive horde LOD
 
 const SHADER_STACK := preload("res://shaders/stack_lighting.gdshader")
+const SHADER_OUTLINE := preload("res://shaders/stack_outline.gdshader")
 const MAX_LIGHTS := 16
+const Z_BUCKETS := 460
+const Z_BUCKET_SCALE := 2.0  # 0.5 world-unit height resolution (covers z = 0..229.5 for true-scale 5-story buildings!)
 
 var items: Array[Dictionary] = []
 var tracers: Array[Dictionary] = []
@@ -25,14 +28,29 @@ var sun_dir: Vector3 = Vector3(0.55, 0.35, 0.75)
 var sun_color: Color = Color(1.05, 0.88, 0.70)
 var ambient_color: Color = Color(0.36, 0.38, 0.44)
 var night_mix: float = 0.0
+var wind_time: float = 0.0
+var wind_strength: float = 1.0
+var outline_color: Color = Color(0.95, 0.96, 0.98, 0.96)
+var occ_tex: Texture2D = null
+var occ_origin: Vector2 = Vector2.ZERO
+var occ_ax: Vector2 = Vector2.RIGHT
+var occ_ay: Vector2 = Vector2.DOWN
+var occ_size: Vector2 = Vector2.ONE
+var occ_params: Vector4 = Vector4(0.0, 0.0, 2.0, 0.0) # floor_z, ceil_z, step_len, active
 var view_center: Vector2 = Vector2.ZERO
 var view_half_extents: Vector2 = Vector2(360.0, 220.0)
 
 var _stack_mat := ShaderMaterial.new()
+var _outline_mat := ShaderMaterial.new()
 var _visible_cache: Array[Dictionary] = []
+var _z_buckets: Array = []
 var _blood_node := Node2D.new()
+var _sun_shadow_group := CanvasGroup.new()
+var _sun_shadow_node := Node2D.new()
 var _shadow_group := CanvasGroup.new()
 var _shadow_node := Node2D.new()
+var _outline_group := CanvasGroup.new()
+var _outline_node := Node2D.new()
 var _fx_node := Node2D.new()
 
 var _u_pos: Array[Vector4] = []
@@ -52,20 +70,46 @@ func _ready() -> void:
 		_u_col[i] = Vector4.ZERO
 		_u_dir[i] = Vector2.RIGHT
 
+	_z_buckets.resize(Z_BUCKETS)
+	for b in Z_BUCKETS:
+		_z_buckets[b] = []
+
 	_blood_node.z_index = -8
 	_blood_node.use_parent_material = false
 	_blood_node.draw.connect(_draw_blood_pools)
 	add_child(_blood_node)
 
-	# CanvasGroup flattens all dense opaque shadow slices into ONE clean, uniform-alpha silhouette!
+	# Dedicated CanvasGroup for directional Sun shadows -> smooth dawn/dusk fade-in/out with ZERO night overhead!
+	_sun_shadow_group.z_index = -6
+	_sun_shadow_group.use_parent_material = false
+	_sun_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, 0.34)
+	add_child(_sun_shadow_group)
+
+	_sun_shadow_node.use_parent_material = false
+	_sun_shadow_node.draw.connect(_draw_sun_shadows)
+	_sun_shadow_group.add_child(_sun_shadow_node)
+
+	# Dedicated CanvasGroup for dynamic point-light & spotlight shadows -> smooth distance/cone fade-in/out!
 	_shadow_group.z_index = -5
 	_shadow_group.use_parent_material = false
-	_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, 0.34)
+	_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, 0.44)
 	add_child(_shadow_group)
 
 	_shadow_node.use_parent_material = false
-	_shadow_node.draw.connect(_draw_shadows)
+	_shadow_node.draw.connect(_draw_light_shadows)
 	_shadow_group.add_child(_shadow_node)
+
+	# Flattened CanvasGroup for pure outer-contour-only silhouette outlines (zero internal slice lines!)
+	_outline_mat.shader = SHADER_OUTLINE
+	_outline_group.z_index = 2
+	_outline_group.use_parent_material = false
+	_outline_group.material = _outline_mat
+	_outline_group.fit_margin = 16.0
+	add_child(_outline_group)
+
+	_outline_node.use_parent_material = false
+	_outline_node.draw.connect(_draw_outlines)
+	_outline_group.add_child(_outline_node)
 
 	_fx_node.z_index = 10
 	_fx_node.use_parent_material = false
@@ -76,18 +120,18 @@ func _ready() -> void:
 func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	var up_dir := Vector2.UP.rotated(camera_rotation)
 	var down_dir := -up_dir
-	var max_dx := view_half_extents.x + 110.0
-	var max_dy := view_half_extents.y + 110.0
+	# Rotation-safe frustum radius so rotating the camera NEVER pops wide buildings or items near edges!
+	var view_rad := view_half_extents.length() + 340.0
 
 	_visible_cache.clear()
 	for item in items:
 		var op: float = item.get("opacity", 1.0)
-		if op <= 0.02:
+		if op <= 0.004:
 			continue
 		var p: Vector2 = item.pos
-		if absf(p.x - view_center.x) > max_dx or absf(p.y - view_center.y) > max_dy:
+		if absf(p.x - view_center.x) > view_rad or absf(p.y - view_center.y) > view_rad:
 			continue
-		item._depth = down_dir.dot(p) + float(item.get("depth_bias", 0.0)) + float(item.get("z_offset", 0.0)) * 0.65
+		item._depth = down_dir.dot(p) + float(item.get("depth_bias", 0.0))
 		_visible_cache.append(item)
 	_visible_cache.sort_custom(_sort_depth)
 
@@ -111,10 +155,20 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	_stack_mat.set_shader_parameter("u_sun_color", sun_v3)
 	_stack_mat.set_shader_parameter("u_ambient_color", amb_v3)
 	_stack_mat.set_shader_parameter("u_up_dir", up_dir)
+	_stack_mat.set_shader_parameter("u_wind_strength", wind_strength)
+	_stack_mat.set_shader_parameter("u_sun_proj", WorldData.shadow_proj_vec(sun_dir))
+	_stack_mat.set_shader_parameter("u_shadow_step", layer_spacing)
 	_stack_mat.set_shader_parameter("u_light_count", count)
 	_stack_mat.set_shader_parameter("u_light_pos", _u_pos)
 	_stack_mat.set_shader_parameter("u_light_col", _u_col)
 	_stack_mat.set_shader_parameter("u_light_dir", _u_dir)
+	if occ_tex != null:
+		_stack_mat.set_shader_parameter("u_occ_map", occ_tex)
+	_stack_mat.set_shader_parameter("u_occ_origin", occ_origin)
+	_stack_mat.set_shader_parameter("u_occ_ax", occ_ax)
+	_stack_mat.set_shader_parameter("u_occ_ay", occ_ay)
+	_stack_mat.set_shader_parameter("u_occ_size", occ_size)
+	_stack_mat.set_shader_parameter("u_occ_params", occ_params)
 
 	if ground_mat != null:
 		ground_mat.set_shader_parameter("u_sun_dir", sun_dir)
@@ -124,12 +178,32 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		ground_mat.set_shader_parameter("u_light_pos", _u_pos)
 		ground_mat.set_shader_parameter("u_light_col", _u_col)
 		ground_mat.set_shader_parameter("u_light_dir", _u_dir)
+		if occ_tex != null:
+			ground_mat.set_shader_parameter("u_occ_map", occ_tex)
+		ground_mat.set_shader_parameter("u_occ_origin", occ_origin)
+		ground_mat.set_shader_parameter("u_occ_ax", occ_ax)
+		ground_mat.set_shader_parameter("u_occ_ay", occ_ay)
+		ground_mat.set_shader_parameter("u_occ_size", occ_size)
+		ground_mat.set_shader_parameter("u_occ_params", occ_params)
 
-	# Uniform shadow opacity for CanvasGroup (slightly softer at deep night)
-	_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, lerpf(0.36, 0.28, night_mix))
+	# Smooth dawn/dusk fade for directional Sun shadows (hidden completely at deep night -> zero GPU cost!)
+	var sun_strength := clampf(1.0 - night_mix * 1.15, 0.0, 1.0)
+	var sun_fade := smoothstep(0.02, 0.42, sun_strength)
+	_sun_shadow_group.visible = sun_fade > 0.005
+	if _sun_shadow_group.visible:
+		_sun_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, 0.36 * sun_fade)
+		_sun_shadow_node.queue_redraw()
+
+	# Dynamic point/spotlight shadows (hidden when no lights are active -> zero daytime cost!)
+	_shadow_group.visible = active_lights.size() > 0
+	if _shadow_group.visible:
+		_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, lerpf(0.36, 0.48, night_mix))
+		_shadow_node.queue_redraw()
+
 	_blood_node.queue_redraw()
-	_shadow_node.queue_redraw()
 	queue_redraw()
+	_outline_mat.set_shader_parameter("outline_color", outline_color)
+	_outline_node.queue_redraw()
 	_fx_node.queue_redraw()
 
 
@@ -177,112 +251,29 @@ func _draw_blood_pools() -> void:
 				_blood_node.draw_rect(Rect2(sx, sy, sz, 1.0), dark_col)
 
 
-func _draw_shadows() -> void:
-	# All shadows are drawn as 100% opaque dark silhouettes inside _shadow_group (CanvasGroup),
-	# which composites them cleanly into ONE uniform-alpha shadow with ZERO band overlaps and ZERO gaps!
-	var sh_col := Color(0.02, 0.03, 0.05, 1.0)
-	var sun_strength := clampf(1.0 - night_mix * 1.15, 0.0, 1.0)
-
-	# 1. Daytime / Dusk Directional Sun Shadows (continuous dense slice projection!)
-	if sun_strength > 0.05:
-		var proj := Vector2(-sun_dir.x, -sun_dir.y) / maxf(sun_dir.z, 0.52)
-		if proj.length() > 1.15:
-			proj = proj.normalized() * 1.15
-
-		for item in _visible_cache:
-			if item.get("no_shadow", false) or item.get("z_offset", 0.0) > 4.0:
-				continue
-			var tex: Texture2D = item.tex
-			var slices: int = item.slices
-			var rows: int = item.rows
-			var row: int = item.row
-			var sw := float(tex.get_width()) / float(slices)
-			var sh := float(tex.get_height()) / float(rows)
-			var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
-			var sc: Vector2 = item.scale
-			var sp_mul: float = item.spacing_mul
-			var dst := Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y)
-			var step_h := layer_spacing * sp_mul * sc.y
-
-			var split_l: int = item.get("split_layer", -1)
-			var u_rot: float = item.get("upper_rot", item.rot)
-			var u_row: int = item.get("upper_row", row)
-			var stride := 2 if (slices >= 36 and item.lod_step > 1) else 1
-			var i := 0
-			while i < slices:
-				var is_up := (split_l >= 0 and i >= split_l)
-				var r_use := u_row if is_up else row
-				var ang_use := u_rot if is_up else float(item.rot)
-				var src := Rect2(i * sw + sub.position.x, r_use * sh + sub.position.y, sub.size.x, sub.size.y)
-				var off := proj * (float(i) * step_h)
-				_shadow_node.draw_set_transform(item.pos + off, ang_use, sc)
-				_shadow_node.draw_texture_rect_region(tex, dst, src, sh_col)
-				i += stride
-
-	# 2. Night / Point-Light & Directional Spotlight Swinging Shadows (flashlight & car headlights ALWAYS cast crisp shadows!)
-	_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, lerpf(0.34, 0.50, night_mix))
-	if active_lights.size() > 0:
-		for item in _visible_cache:
-			var slices: int = item.slices
-			if slices >= 30 or item.get("no_shadow", false) or item.get("z_offset", 0.0) > 4.0:
-				continue
-			var best_w := 0.0
-			var best_dir := Vector2.ZERO
-			var best_ratio := 0.85
-			var p: Vector2 = item.pos
-			for l in active_lights:
-				var is_spot: bool = float(l.get("cone_cos", -1.0)) > -0.5
-				# During daytime/dusk only strong directional spotlights (flashlight/headlights) add extra shadows
-				if sun_strength > 0.05 and not is_spot:
-					continue
-				var lp: Vector2 = l.pos
-				var rad: float = l.radius
-				var d := p.distance_to(lp)
-				if d < 5.0 or d >= rad * 0.92:
-					continue
-				if is_spot:
-					var to_p := (p - lp) / d
-					var cone: float = l.get("cone_cos", -1.0)
-					if to_p.dot(l.get("dir", Vector2.RIGHT)) < cone - 0.04:
-						continue
-				var att := 1.0 - (d / rad)
-				var col: Color = l.color
-				var w := att * att * maxf(col.r, maxf(col.g, col.b))
-				if is_spot:
-					w *= 1.45
-				if w > best_w:
-					best_w = w
-					best_dir = (p - lp) / d
-					best_ratio = clampf(d / maxf(9.0, float(l.z)), 0.55, 1.85) if is_spot else clampf(d / maxf(14.0, float(l.z)), 0.35, 1.35)
-
-			if best_w > 0.14:
-				var tex: Texture2D = item.tex
-				var rows: int = item.rows
-				var row: int = item.row
-				var sw := float(tex.get_width()) / float(slices)
-				var sh := float(tex.get_height()) / float(rows)
-				var sc: Vector2 = item.scale
-				var sp_mul: float = item.spacing_mul
-				var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
-				var step_h := layer_spacing * sp_mul * sc.y
-				var split_l: int = item.get("split_layer", -1)
-				var u_rot: float = item.get("upper_rot", item.rot)
-				var u_row: int = item.get("upper_row", row)
-				var i := 0
-				while i < slices:
-					var is_up := (split_l >= 0 and i >= split_l)
-					var r_use := u_row if is_up else row
-					var ang_use := u_rot if is_up else float(item.rot)
-					var src := Rect2(i * sw, r_use * sh, sw, sh)
-					var off := best_dir * (float(i) * step_h * best_ratio)
-					_shadow_node.draw_set_transform(p + off, ang_use, sc)
-					_shadow_node.draw_texture_rect_region(tex, dst, src, sh_col)
-					i += 1
+func _tree_wind_sample(pos: Vector2, frac: float, sway: float, trunk_frac: float) -> Vector4:
+	# Returns Vector4(dx, dy, drot, leaf_weight) — trunk stays 100% still, canopy has ultra-gentle breeze breath while leaves rustle!
+	var w := smoothstep(trunk_frac, 1.0, frac)
+	if w <= 0.001:
+		return Vector4.ZERO
+	var phase := wind_time * 1.35 + pos.x * 0.032 + pos.y * 0.021 + frac * 1.35
+	var wave := sin(phase) + 0.30 * sin(phase * 1.97 + 1.15)
+	var amp := w * sway * clampf(wind_strength, 0.5, 1.65)
+	return Vector4(wave * 0.22 * amp, cos(phase * 0.82 + 0.4) * 0.10 * amp, sin(phase * 0.75) * 0.004 * amp, w)
 
 
-func _draw() -> void:
-	var up_dir := Vector2.UP.rotated(camera_rotation)
+func _draw_sun_shadows() -> void:
+	# Directional Sun Shadows (CanvasGroup self_modulate smoothly fades them in at dawn & out at dusk!)
+	var proj := WorldData.shadow_proj_vec(sun_dir)
 	for item in _visible_cache:
+		if item.get("no_shadow", false) or item.get("z_offset", 0.0) > 4.0:
+			continue
+		var op: float = float(item.get("opacity", 1.0))
+		if op <= 0.02:
+			continue
+		# Smoothly fade shadow when an object/roof itself fades in or out!
+		var sh_a := op * op
+		var sh_col := Color(0.02, 0.03, 0.05, sh_a)
 		var tex: Texture2D = item.tex
 		var slices: int = item.slices
 		var rows: int = item.rows
@@ -292,33 +283,255 @@ func _draw() -> void:
 		var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
 		var sc: Vector2 = item.scale
 		var sp_mul: float = item.spacing_mul
-		var flash: float = item.flash
-		var outline: float = item.outline
-		var lean_vec: Vector2 = item.lean_vec
 		var dst := Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y)
+		var step_h := layer_spacing * sp_mul * sc.y
 
-		var step := layer_spacing * sp_mul * sc.y
+		var split_l: int = item.get("split_layer", -1)
+		var u_rot: float = item.get("upper_rot", item.rot)
+		var u_row: int = item.get("upper_row", row)
+		var wind_sway := float(item.get("wind_sway", 0.0))
+		var trunk_frac := float(item.get("wind_trunk_frac", 0.34))
+		var inv_max := 1.0 / float(maxi(1, slices - 1))
+		var stride := 2 if (slices >= 36 and item.lod_step > 1) else 1
+		var i := 0
+		while i < slices:
+			var is_up := (split_l >= 0 and i >= split_l)
+			var r_use := u_row if is_up else row
+			var ang_use := u_rot if is_up else float(item.rot)
+			var src := Rect2(i * sw + sub.position.x, r_use * sh + sub.position.y, sub.size.x, sub.size.y)
+			var off := proj * (float(i) * step_h)
+			var cur_stride := stride
+			if wind_sway > 0.0:
+				var frac := float(i) * inv_max
+				if frac >= trunk_frac:
+					# Project every 3rd porous canopy slice with synchronized wind sway -> moving dappled Komorebi ground shadows!
+					var ws := _tree_wind_sample(item.pos, frac, wind_sway, trunk_frac)
+					off += Vector2(ws.x, ws.y)
+					ang_use += ws.z
+					cur_stride = 3
+			_sun_shadow_node.draw_set_transform(item.pos + off, ang_use, sc)
+			_sun_shadow_node.draw_texture_rect_region(tex, dst, src, sh_col)
+			i += cur_stride
+
+
+func _draw_light_shadows() -> void:
+	# Point-Light & Spotlight Shadows with smooth continuous distance, cone-edge & intensity fade-in/out!
+	if active_lights.is_empty():
+		return
+	var sun_strength := clampf(1.0 - night_mix * 1.15, 0.0, 1.0)
+	var point_night_fade := smoothstep(0.45, 0.02, sun_strength)
+
+	for item in _visible_cache:
+		var slices: int = item.slices
+		if slices >= 30 or item.get("no_shadow", false) or item.get("z_offset", 0.0) > 4.0:
+			continue
+		var op: float = float(item.get("opacity", 1.0))
+		if op <= 0.02:
+			continue
+		var best_fade := 0.0
+		var best_dir := Vector2.ZERO
+		var best_ratio := 0.85
+		var p: Vector2 = item.pos
+		for l in active_lights:
+			var is_spot: bool = float(l.get("cone_cos", -1.0)) > -0.5
+			var time_fade := 1.0 if is_spot else point_night_fade
+			if time_fade <= 0.01:
+				continue
+			var lp: Vector2 = l.pos
+			var rad: float = l.radius
+			var d := p.distance_to(lp)
+			if d <= 2.5 or d >= rad:
+				continue
+			# Smooth fade-in near lamppost center & smooth fade-out near light radius edge (ZERO sudden pop!)
+			var dist_fade := smoothstep(2.5, 9.5, d) * smoothstep(rad, rad * 0.62, d)
+			var cone_fade := 1.0
+			if is_spot:
+				var to_p := (p - lp) / d
+				var cone: float = l.get("cone_cos", -1.0)
+				cone_fade = smoothstep(cone - 0.10, cone + 0.16, to_p.dot(l.get("dir", Vector2.RIGHT)))
+				if cone_fade <= 0.01:
+					continue
+			var att := 1.0 - (d / rad)
+			var col: Color = l.color
+			var raw_w := att * att * maxf(col.r, maxf(col.g, col.b)) * (1.45 if is_spot else 1.0)
+			var w_fade := smoothstep(0.03, 0.24, raw_w) * dist_fade * cone_fade * time_fade
+			if w_fade > best_fade:
+				best_fade = w_fade
+				best_dir = (p - lp) / d
+				best_ratio = clampf(d / maxf(9.0, float(l.z)), 0.55, 1.85) if is_spot else clampf(d / maxf(14.0, float(l.z)), 0.35, 1.35)
+
+		if best_fade > 0.015:
+			var f_comb := clampf(best_fade * op, 0.0, 1.0)
+			# Quadratic per-slice alpha + smooth length emergence so shadows glide in/out seamlessly with ZERO pop!
+			var slice_a := f_comb * f_comb
+			var len_scale := lerpf(0.28, 1.0, smoothstep(0.0, 0.55, f_comb))
+			var sh_col := Color(0.02, 0.03, 0.05, slice_a)
+			var tex: Texture2D = item.tex
+			var rows: int = item.rows
+			var row: int = item.row
+			var sw := float(tex.get_width()) / float(slices)
+			var sh := float(tex.get_height()) / float(rows)
+			var sc: Vector2 = item.scale
+			var sp_mul: float = item.spacing_mul
+			var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
+			var step_h := layer_spacing * sp_mul * sc.y
+			var split_l: int = item.get("split_layer", -1)
+			var u_rot: float = item.get("upper_rot", item.rot)
+			var u_row: int = item.get("upper_row", row)
+			var i := 0
+			while i < slices:
+				var is_up := (split_l >= 0 and i >= split_l)
+				var r_use := u_row if is_up else row
+				var ang_use := u_rot if is_up else float(item.rot)
+				var src := Rect2(i * sw, r_use * sh, sw, sh)
+				var off := best_dir * (float(i) * step_h * best_ratio * len_scale)
+				_shadow_node.draw_set_transform(p + off, ang_use, sc)
+				_shadow_node.draw_texture_rect_region(tex, dst, src, sh_col)
+				i += 1
+
+
+func _draw() -> void:
+	# Exact Global Z-Slice Painter's Algorithm:
+	# In orthographic 2.5D sprite stacking, if two pixels land on the same screen pixel,
+	# pixel A is physically closer to the camera iff z_A > z_B — regardless of object size or camera rotation!
+	# Binning all slices by world height z_h (preserving down_dir tie-breaking within each bin)
+	# completely eliminates layer jumping and tabletop item disappearing!
+	var up_dir := Vector2.UP.rotated(camera_rotation)
+
+	for b in Z_BUCKETS:
+		(_z_buckets[b] as Array).clear()
+
+	# Pre-compute per-item metadata once and push each slice into its exact height bucket
+	var meta_list: Array[Dictionary] = []
+	meta_list.resize(_visible_cache.size())
+	for idx in _visible_cache.size():
+		var item := _visible_cache[idx]
+		if bool(item.get("outline_only", false)):
+			continue
+		var tex: Texture2D = item.tex
+		var slices: int = item.slices
+		var rows: int = item.rows
+		var row: int = item.row
+		var sw := float(tex.get_width()) / float(slices)
+		var sh := float(tex.get_height()) / float(rows)
+		var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
+		var sc: Vector2 = item.scale
+		var step := layer_spacing * float(item.spacing_mul) * sc.y
 		var base_z: float = item.get("z_offset", 0.0)
-		var opacity: float = item.get("opacity", 1.0)
 		var lod_step: int = item.lod_step
 		var inv_max := 1.0 / float(maxi(1, slices - 1))
+		meta_list[idx] = {
+			"item": item, "tex": tex, "sw": sw, "sh": sh, "sub": sub,
+			"dst": Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y),
+			"sc": sc, "row": row, "flash": float(item.flash), "outline": float(item.outline),
+			"lean_vec": Vector2(item.lean_vec), "opacity": float(item.get("opacity", 1.0)),
+			"split_l": int(item.get("split_layer", -1)),
+			"u_rot": float(item.get("upper_rot", item.rot)),
+			"u_row": int(item.get("upper_row", row)),
+			"wind_sway": float(item.get("wind_sway", 0.0)),
+			"wind_trunk_frac": float(item.get("wind_trunk_frac", 0.34)),
+			"inv_max": inv_max,
+		}
+		if bool(item.get("indoor_shadow", false)):
+			# Place shadow at base_z + 1.35 -> strictly ABOVE the 2-slice floor slab (z=0..1 -> +0.89)
+			# and strictly UNDER the character's body! Works on Ground, 1F..5F, Balconies, Rooftop & RV!
+			var sh_z := base_z + 1.35
+			var sh_bin := clampi(int(round(sh_z * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
+			var sb: Array = _z_buckets[sh_bin]
+			sb.append(idx)
+			sb.append(-1)
+			sb.append(sh_z)
+		var i := 0
+		while i < slices:
+			var z_h := base_z + float(i) * step
+			var bin := clampi(int(round(z_h * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
+			var bucket: Array = _z_buckets[bin]
+			bucket.append(idx)
+			bucket.append(i)
+			bucket.append(z_h)
+			i += lod_step
 
-		# External silhouette outline pass (drawn strictly BEHIND the untouched item!)
-		if outline > 0.01:
-			var out_enc := Color(0.0, 0.0, 1.0, opacity * outline)
-			var dirs: Array[Vector2] = [Vector2(0.55, 0.0), Vector2(-0.55, 0.0), Vector2(0.0, 0.55), Vector2(0.0, -0.55)]
-			var oi := 0
-			while oi < slices:
-				var ofrac := float(oi) * inv_max
-				var oz_h := base_z + float(oi) * step
-				var obase: Vector2 = item.pos + up_dir * oz_h + lean_vec * (ofrac * 5.0)
-				var osrc := Rect2(oi * sw + sub.position.x, row * sh + sub.position.y, sub.size.x, sub.size.y)
-				for d_off in dirs:
-					draw_set_transform(obase + d_off, item.rot, sc)
-					draw_texture_rect_region(tex, dst, osrc, out_enc)
-				oi += lod_step
+	# Draw all buckets strictly from lowest Z to highest Z!
+	var sun_proj := WorldData.shadow_proj_vec(sun_dir)
+	var sun_str := clampf(1.0 - night_mix * 1.15, 0.0, 1.0)
+	var sun_fade := smoothstep(0.02, 0.42, sun_str)
+	for b in Z_BUCKETS:
+		var bucket: Array = _z_buckets[b]
+		var b_len := bucket.size()
+		if b_len == 0:
+			continue
+		var k := 0
+		while k < b_len:
+			var idx: int = bucket[k]
+			var i: int = bucket[k + 1]
+			var z_h: float = bucket[k + 2]
+			k += 3
 
-		# Normal lit pass (supports split upper/lower body rotation & animation row!)
+			var m := meta_list[idx]
+			var item: Dictionary = m.item
+			if i == -1:
+				# Exact 1-Pass 24-Slice Pixel-Art Shadow Union (100% identical to outdoor street CanvasGroup shadow!)
+				if sun_fade > 0.01:
+					var s_base: Vector2 = item.pos + up_dir * z_h
+					var s_sc: Vector2 = m.sc
+					var s_op: float = m.opacity
+					var s_tex: Texture2D = m.tex
+					var s_rows: int = int(item.rows)
+					var s_row: int = int(m.row)
+					var src0 := Rect2(0.0, float(s_row) * float(m.sh), float(m.sw), float(m.sh))
+					var q_dst := Rect2(-38.0, -38.0, 76.0, 76.0)
+					var s_enc := Color(float(s_row) / 25.0, float(s_rows) / 25.0, 0.65, 0.36 * sun_fade * s_op)
+					draw_set_transform(s_base, float(item.rot), s_sc)
+					draw_texture_rect_region(s_tex, q_dst, src0, s_enc)
+				continue
+			var tex: Texture2D = m.tex
+			var sub: Rect2 = m.sub
+			var dst: Rect2 = m.dst
+			var sc: Vector2 = m.sc
+			var opacity: float = m.opacity
+			var outline: float = m.outline
+			var frac := float(i) * float(m.inv_max)
+			var layer_pos: Vector2 = item.pos + up_dir * z_h + Vector2(m.lean_vec) * (frac * 5.0)
+			var is_up: bool = (int(m.split_l) >= 0 and i >= int(m.split_l))
+			var r_use: int = int(m.u_row) if is_up else int(m.row)
+			var ang_use: float = float(m.u_rot) if is_up else float(item.rot)
+			var b_enc: float = float(item.get("holo", 0.0))
+			var w_sway: float = float(m.wind_sway)
+			if w_sway > 0.0:
+				var ws := _tree_wind_sample(item.pos, frac, w_sway, float(m.wind_trunk_frac))
+				layer_pos += Vector2(ws.x, ws.y)
+				ang_use += ws.z
+				if b_enc < 0.5:
+					b_enc = clampf(ws.w * 0.45, 0.0, 0.45)
+			var src := Rect2(i * float(m.sw) + sub.position.x, r_use * float(m.sh) + sub.position.y, sub.size.x, sub.size.y)
+
+			var enc := Color(clampf(z_h / 256.0, 0.0, 1.0), float(m.flash), b_enc, opacity)
+			draw_set_transform(layer_pos, ang_use, sc)
+			draw_texture_rect_region(tex, dst, src, enc)
+
+
+func _draw_outlines() -> void:
+	# Draws all slices of any outlined item as a unified solid silhouette inside _outline_group;
+	# stack_outline.gdshader then extracts ONLY the crisp outermost perimeter around the entire 3D stack!
+	var up_dir := Vector2.UP.rotated(camera_rotation)
+	var sil_col := Color(1.0, 1.0, 1.0, 1.0)
+	for item in _visible_cache:
+		var outline: float = float(item.outline)
+		if outline <= 0.01:
+			continue
+		var tex: Texture2D = item.tex
+		var slices: int = item.slices
+		var rows: int = item.rows
+		var row: int = item.row
+		var sw := float(tex.get_width()) / float(slices)
+		var sh := float(tex.get_height()) / float(rows)
+		var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
+		var sc: Vector2 = item.scale
+		var step := layer_spacing * float(item.spacing_mul) * sc.y
+		var base_z: float = item.get("z_offset", 0.0)
+		var lean_vec: Vector2 = item.lean_vec
+		var dst := Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y)
+		var inv_max := 1.0 / float(maxi(1, slices - 1))
 		var split_l: int = item.get("split_layer", -1)
 		var u_rot: float = item.get("upper_rot", item.rot)
 		var u_row: int = item.get("upper_row", row)
@@ -331,10 +544,9 @@ func _draw() -> void:
 			var z_h := base_z + float(i) * step
 			var layer_pos: Vector2 = item.pos + up_dir * z_h + lean_vec * (frac * 5.0)
 			var src := Rect2(i * sw + sub.position.x, r_use * sh + sub.position.y, sub.size.x, sub.size.y)
-			var enc := Color(clampf(z_h / 64.0, 0.0, 1.0), flash, 0.0, opacity)
-			draw_set_transform(layer_pos, ang_use, sc)
-			draw_texture_rect_region(tex, dst, src, enc)
-			i += lod_step
+			_outline_node.draw_set_transform(layer_pos, ang_use, sc)
+			_outline_node.draw_texture_rect_region(tex, dst, src, sil_col)
+			i += 1
 
 
 func _draw_fx() -> void:

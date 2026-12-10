@@ -1,20 +1,25 @@
 class_name RvSystem
 extends RefCounted
 
-# Drivable & Livable Class-C Post-Apocalyptic Motorhome (RV) System:
-# - Parked centrally in the main intersection; realistic proportions (56x24 x 28 slices)
-# - Separate interactive Driver Door (enter driving mode) & Side Cabin Door (enter 3x HD interior)
-# - Heavy, tactile driving physics + visceral zombie roadkill (high-speed launch OR crimson tire-track crush!)
-# - Zero-stutter 3x HD wasteland interior exploration with searchable crates/mini-fridge & direct cab access!
+# Drivable & Enterable Class-C Motorhome (RV) System:
+# - 3D-printer-style single-stack baked hull + ALL static furniture (rv_body_baked.png, 210x90 x 48 slices):
+#   ZERO furniture-to-furniture layer jumping, ZERO clipping, and ~20x fewer draw calls!
+# - Combined with StackRenderer2D's exact Global Z-Slice Bucketing so full-size (1.0x) player &
+#   small countertop pickups sort with 100% mathematical accuracy from every 360-degree camera angle!
+# - Supports runtime 3D-printer stamping (`stamp_prop_into_body`) for adding/swapping big interior furniture.
+# - Strict zombie/NPC exclusion zone (`blocks_npc`) so zombies can never enter or spawn inside the RV.
 
-const HALF_LEN := 27.0
-const HALF_WID := 11.5
+const RV_SCALE := 0.50
+const HALF_LEN := 52.5
+const HALF_WID := 22.5
+const RV_SP_MUL := 1.15
+const INNER_PLAYER_SCALE := 1.0
 const MAX_FWD := 142.0
 const MAX_REV := -58.0
 const ACCEL := 148.0
 const BRAKE := 260.0
 
-var pos := Vector2(10.0, -14.0)
+var pos := Vector2(4.0, 4.0)
 var angle := 0.0
 var speed := 0.0
 var steer := 0.0
@@ -23,157 +28,571 @@ var suspension_lean := Vector2.ZERO
 var squash := Vector2.ONE
 
 var driving := false
-var in_interior := false
-var interior_t := 0.0
-var interior_vel := 0.0
+var door_open := false
+var door_angle := 0.0
+var roof_t := 1.0
+var roof_alpha := 1.0
+var player_scale := 1.0
+# Multiplayer-readable occupant state: "none" / "entering" / "exiting" / "sitting_in" / "seated" / "standing_out"
+var seat_state := "none"
+var seat_z_offset := 0.0
+var seat_spacing_mul := 1.0
 
-# Player local coordinates inside the 3x HD RV interior (116x72 world units -> 348x216 at 3x precision!)
-var inner_player_pos := Vector2(14.0, 14.0)
-var inner_player_vel := Vector2.ZERO
-var inner_player_angle := -PI * 0.5
-var inner_lower_angle := -PI * 0.5
-var inner_anim_t := 0.0
-var inner_row := 0
+# Runtime-editable baked body texture (initialized from TEX_RV_BODY_BAKED; supports 3D-printer stamping!)
+var _body_img: Image = null
+var _body_tex: Texture2D = null
 
-# Interior props (local coords relative to 148x54 elongated RV interior, 1/3 scale = true 3x pixel density!)
-var inner_props: Array[Dictionary] = []
-var inner_colliders: Array[Rect2] = []
+# Smooth readable interaction animations ("enter" / "exit" / "sit_in" / "sit_out" / "")
+var transit_mode := ""
+var transit_t := 0.0
+var transit_dur := 0.42
+var transit_start := Vector2.ZERO
+var transit_mid := Vector2.ZERO
+var transit_end := Vector2.ZERO
+
+var wall_colliders: Array[Rect2] = []
+var prop_colliders: Array[Rect2] = []
 var inner_containers: Array[Dictionary] = []
 var inner_pickups: Array[Dictionary] = []
 var _blood_tread_t := 0.0
 
+# Blueprint Vehicle Modifications (visible 3D sprite-stacked exterior upgrades!)
+# rain_mod_state: "none" | "blueprint" (hologram ghost awaiting repair materials) | "built" (functional wasteland rig!)
+var rain_mod_state := "none"
+var has_rain_collector := false
+var rain_build_slots := {"scrap": 0, "pcb": 0, "sponge": 0}
+const RAIN_BUILD_REQ := {"scrap": 5, "pcb": 1, "sponge": 1}
+var rain_build_clicks := 0       # Must click "待建造" 5 times after all materials are filled!
+var rain_water := 0.0            # 0.0..100.0 (represents 0.0..20.0 L)
+var sponge_durability := 100.0   # 0.0..100.0 (drains while harvesting rain; turns yellow->brown->black!)
+var sponge_depleted_alerted := false
+var water_slosh := 0.0           # Dynamic fluid slosh tilt driven by RV acceleration & turning
+var water_vslosh := 0.0
+var _prev_speed := 0.0
+
 
 func setup() -> void:
-	inner_props = [
-		{"name": "lounge", "tex": WorldData.TEX_RV_BED, "slices": 16, "pos": Vector2(-58.0, 0.0), "depth_y": -10.0},
-		{"name": "kitchen", "tex": WorldData.TEX_RV_KITCHEN, "slices": 16, "pos": Vector2(-4.0, -18.5), "depth_y": -18.5},
-		{"name": "crates", "tex": WorldData.TEX_RV_CRATES, "slices": 16, "pos": Vector2(-37.0, 19.5), "depth_y": 19.5},
-		{"name": "sofa", "tex": WorldData.TEX_RV_BENCH, "slices": 15, "pos": Vector2(4.0, 19.0), "depth_y": 19.0},
+	_body_tex = WorldData.TEX_RV_BODY_BAKED
+	# Hollow perimeter walls (105 x 45 footprint: x in [-52.5, +52.5], y in [-22.5, +22.5])
+	wall_colliders = [
+		Rect2(-52.5, -22.5, 92.0, 4.5),   # Top (driver-side) wall
+		Rect2(-52.5, 18.0, 63.0, 4.5),    # Bottom wall left of doorway (-52.5..+10.5)
+		Rect2(22.5, 18.0, 17.0, 4.5),     # Bottom wall right of doorway (+22.5..+39.5)
+		Rect2(-52.5, -22.5, 4.5, 45.0),   # Rear wall
+		Rect2(36.0, -22.5, 16.5, 45.0),   # Front cab nose & windshield
 	]
-	inner_colliders = [
-		Rect2(-72.0, -24.0, 26.5, 48.0),  # Rear U-shaped orange lounge bed
-		Rect2(-44.0, -26.0, 80.0, 14.5),  # Long upper galley kitchen + mini-fridge
-		Rect2(-44.0, 13.5, 14.5, 12.5),   # Side storage cabinet
-		Rect2(-29.0, 12.5, 66.0, 13.5),   # Long lower tufted orange leather sofa
+	# Strictly non-overlapping furniture colliders matching rv_body_baked.png with generous aisle clearance (zero entry snag!)
+	prop_colliders = [
+		Rect2(-48.5, -18.0, 20.5, 36.0),  # Rear master queen bed
+		Rect2(-26.5, -18.5, 27.5, 10.0),  # Galley kitchen counter
+		Rect2(1.0, -18.5, 12.5, 10.0),    # Compact 12V refrigerator
+		Rect2(19.5, -16.5, 9.5, 11.0),    # Driver captain's chair (widened aisle!)
+		Rect2(20.0, 6.0, 9.0, 11.0),      # Passenger captain's chair (leaves 11-unit wide doorway aisle!)
+		Rect2(29.0, -17.5, 8.5, 35.0),    # Automotive dashboard & steering wheel
+		Rect2(-26.5, 8.5, 12.5, 10.0),    # Pre-unlocked storage cupboard
+		Rect2(-14.0, 8.5, 23.0, 10.0),    # Tufted terracotta leather sofa (ends at x=9.0 -> wide clean entry!)
 	]
 	inner_containers = [
 		SearchableContainer.create_instance(
-			"rv_crates", "fridge", Vector2(-37.0, 19.5), Vector2(8.0, 6.5),
-			WorldData.TEX_RV_CRATES, WorldData.TEX_RV_CRATES, WorldData.TEX_UI_FRIDGE_HD
+			"rv_fridge", "rv_fridge", Vector2(7.0, -13.5), Vector2(6.0, 5.0),
+			WorldData.TEX_RV_FRIDGE, WorldData.TEX_RV_FRIDGE, WorldData.TEX_UI_RV_FRIDGE_HD
 		),
 		SearchableContainer.create_instance(
-			"rv_fridge", "fridge", Vector2(26.0, -18.5), Vector2(10.0, 7.5),
-			WorldData.TEX_RV_KITCHEN, WorldData.TEX_RV_KITCHEN, WorldData.TEX_UI_FRIDGE_HD
-		),
-		SearchableContainer.create_instance(
-			"rv_storage", "fridge", Vector2(-14.0, -18.5), Vector2(14.0, 7.5),
-			WorldData.TEX_RV_KITCHEN, WorldData.TEX_RV_KITCHEN, WorldData.TEX_UI_FRIDGE_HD
+			"rv_storage", "rv_cabinet", Vector2(-20.5, 13.5), Vector2(6.0, 5.0),
+			WorldData.TEX_RV_CABINET, WorldData.TEX_RV_CABINET, WorldData.TEX_UI_RV_CABINET_HD
 		),
 	]
-	inner_containers[0].name = "车内储物柜"
-	inner_containers[1].name = "车载小冰箱"
-	inner_containers[2].name = "房车储物橱柜"
-	for c in inner_containers:
-		c["is_rv"] = true
-	# Make the main RV storage cupboard pre-unlocked so player can immediately store & organize supplies!
-	inner_containers[2].searched_world = true
-	for z in inner_containers[2].zones:
+	inner_containers[0].name = "车载小冰箱"
+	inner_containers[0]["local_pos"] = Vector2(7.0, -13.5)
+	inner_containers[0]["world_slices"] = 36
+	# Stock a Red collectible ("足金金条") in the RV fridge FIRST shelf (zone 0) and "飞天陈酿" in the lower shelf (zone 1)!
+	if inner_containers[0].zones.size() >= 1:
+		inner_containers[0].zones[0].items.append({
+			"id": "gold_bar", "count": 1, "pos": Vector2(-18.0, 6.0),
+			"vel": Vector2.ZERO, "rot": -0.22, "vrot": 0.0,
+			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": 9,
+		})
+	if inner_containers[0].zones.size() >= 2:
+		inner_containers[0].zones[1].items.append({
+			"id": "moutai", "count": 1, "pos": Vector2(12.0, 4.0),
+			"vel": Vector2.ZERO, "rot": -0.14, "vrot": 0.0,
+			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": 9,
+			"is_fake": randf() < 0.45,
+		})
+	inner_containers[1].name = "房车储物橱柜"
+	inner_containers[1]["local_pos"] = Vector2(-20.5, 13.5)
+	inner_containers[1]["world_slices"] = 32
+	# Pre-unlock the RV storage cupboard & stock starter repair supplies (scrap x5, pcb x1, sponge x2) for blueprint building!
+	inner_containers[1].searched_world = true
+	for z in inner_containers[1].zones:
 		z.state = "revealed"
 		z.items.clear()
-	inner_pickups = [
-		{"kind": "bottle", "name": "矿泉水", "pos": Vector2(-18.0, -16.0), "z_offset": 7.0, "collected": false},
-		{"kind": "battery", "name": "干电池", "pos": Vector2(4.0, -16.0), "z_offset": 7.0, "collected": false},
+	var starter_mat := [
+		["scrap", Vector2(-60, -24)], ["scrap", Vector2(-24, -18)], ["scrap", Vector2(12, -26)],
+		["scrap", Vector2(48, -16)], ["scrap", Vector2(-42, 18)],
+		["pcb", Vector2(22, 18)], ["sponge", Vector2(-12, 16)], ["sponge", Vector2(56, 18)],
 	]
+	var nz := 1
+	for sm in starter_mat:
+		inner_containers[1].zones[0].items.append({
+			"id": String(sm[0]), "count": 1, "pos": Vector2(sm[1]),
+			"vel": Vector2.ZERO, "rot": randf_range(-0.3, 0.3), "vrot": 0.0,
+			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": nz,
+		})
+		nz += 1
+	inner_containers[1].next_z = nz
+
+	# Small dynamic countertop pickups (z_offset = 12.6 sits cleanly above kitchen counter top at z = 11.0!)
+	inner_pickups = [
+		{"kind": "bottle", "name": "矿泉水", "local_pos": Vector2(-19.5, -13.0), "z_offset": 12.6, "collected": false},
+		{"kind": "blueprint_rain", "name": "雨水收集蓝图", "local_pos": Vector2(-13.5, -13.0), "z_offset": 12.6, "collected": false},
+		{"kind": "battery", "name": "干电池", "local_pos": Vector2(-7.5, -13.0), "z_offset": 12.6, "collected": false},
+	]
+	sync_world_positions()
 
 
-func driver_door_pos() -> Vector2:
-	return pos + Vector2(14.0, -14.5).rotated(angle)
+# Runtime 3D-printer helper: stamps a furniture sprite-stack directly into the baked RV texture!
+func stamp_prop_into_body(prop_tex: Texture2D, prop_slices: int, px_x: int, px_y: int, z_start: int = 0) -> void:
+	if _body_img == null:
+		_body_img = WorldData.TEX_RV_BODY_BAKED.get_image().duplicate()
+	var p_img := prop_tex.get_image()
+	var pw := int(p_img.get_width() / prop_slices)
+	var ph := p_img.get_height()
+	for zi in prop_slices:
+		var tz := z_start + zi
+		if tz >= 0 and tz < 48:
+			_body_img.blend_rect(p_img, Rect2i(zi * pw, 0, pw, ph), Vector2i(tz * 210 + px_x, px_y))
+	if _body_tex is ImageTexture:
+		(_body_tex as ImageTexture).update(_body_img)
+	else:
+		_body_tex = ImageTexture.create_from_image(_body_img)
+
+
+func to_world(local_p: Vector2) -> Vector2:
+	return pos + local_p.rotated(angle)
+
+
+func to_local(world_p: Vector2) -> Vector2:
+	return (world_p - pos).rotated(-angle)
+
+
+func sync_world_positions() -> void:
+	for c in inner_containers:
+		c.pos = to_world(Vector2(c.local_pos))
+	for pk in inner_pickups:
+		pk["pos"] = to_world(Vector2(pk.local_pos))
+
+
+func is_point_inside(world_p: Vector2) -> bool:
+	var lp := to_local(world_p)
+	return lp.x > -49.0 and lp.x < 39.0 and absf(lp.y) < 19.5
 
 
 func cabin_door_pos() -> Vector2:
-	return pos + Vector2(-4.0, 14.5).rotated(angle)
+	return to_world(Vector2(16.5, 21.0))
 
 
-func inner_exit_pos() -> Vector2:
-	return Vector2(42.0, 22.0)
+func cab_door_pos() -> Vector2:
+	# Exterior driver-side cab door for direct board-and-drive entry!
+	return to_world(Vector2(24.0, -22.0))
 
 
-func inner_cab_pos() -> Vector2:
-	return Vector2(56.0, -9.5)
+func water_tank_pos() -> Vector2:
+	# Exterior rear-side clear rainwater tank mounted cleanly behind the entry door!
+	return to_world(Vector2(-38.0, 25.0))
 
 
-func exit_driving_to_interior() -> void:
+func place_rain_blueprint() -> bool:
+	if rain_mod_state != "none":
+		return false
+	rain_mod_state = "blueprint"
+	rain_build_slots = {"scrap": 0, "pcb": 0, "sponge": 0}
+	rain_build_clicks = 0
+	squash = Vector2(1.03, 0.97)
+	return true
+
+
+func all_rain_materials_ready() -> bool:
+	for k in RAIN_BUILD_REQ:
+		if int(rain_build_slots.get(k, 0)) < int(RAIN_BUILD_REQ[k]):
+			return false
+	return true
+
+
+func install_rain_collector() -> bool:
+	if rain_mod_state == "built":
+		return false
+	rain_mod_state = "built"
+	has_rain_collector = true
+	sponge_durability = 100.0
+	sponge_depleted_alerted = false
+	rain_water = maxf(rain_water, 18.0)
+	squash = Vector2(1.06, 0.94)
+	return true
+
+
+func replace_sponge() -> bool:
+	if rain_mod_state != "built":
+		return false
+	sponge_durability = 100.0
+	sponge_depleted_alerted = false
+	return true
+
+
+func tick_rain_and_water(dt: float, rain_intensity: float) -> bool:
+	# Returns true on the exact frame sponge durability hits 0% so caller can toast an alert!
+	var just_depleted := false
+	if has_rain_collector and rain_intensity > 0.05 and sponge_durability > 0.0:
+		rain_water = minf(100.0, rain_water + dt * 3.6 * rain_intensity)
+		sponge_durability = maxf(0.0, sponge_durability - dt * 2.2 * rain_intensity)
+		if sponge_durability <= 0.0 and not sponge_depleted_alerted:
+			sponge_depleted_alerted = true
+			just_depleted = true
+	var accel := (speed - _prev_speed) / maxf(0.008, dt)
+	_prev_speed = speed
+	var slosh_drive := clampf(accel * 0.004 + steer * clampf(absf(speed) / 80.0, 0.0, 1.0) * 0.65, -0.85, 0.85)
+	var sf := (slosh_drive - water_slosh) * 32.0 - water_vslosh * 3.4
+	water_vslosh += sf * dt
+	water_slosh = clampf(water_slosh + water_vslosh * dt, -0.75, 0.75)
+	return just_depleted
+
+
+func driver_seat_pos() -> Vector2:
+	return to_world(Vector2(23.0, -11.0))
+
+
+func is_in_transit() -> bool:
+	return not transit_mode.is_empty()
+
+
+func start_enter_transit(from_world: Vector2) -> void:
+	door_open = true
+	transit_mode = "enter"
+	seat_state = "entering"
+	transit_t = 0.0
+	transit_dur = 0.40
+	transit_start = from_world
+	transit_mid = to_world(Vector2(14.5, 20.5))
+	transit_end = to_world(Vector2(13.5, -0.5))
+
+
+func start_exit_transit(from_world: Vector2) -> void:
+	door_open = true
+	transit_mode = "exit"
+	seat_state = "exiting"
+	transit_t = 0.0
+	transit_dur = 0.38
+	transit_start = from_world
+	transit_mid = to_world(Vector2(14.5, 20.5))
+	transit_end = to_world(Vector2(14.5, 31.5))
+
+
+func start_cab_enter_transit(from_world: Vector2) -> void:
+	# Direct exterior driver-side door entry -> smoothly hops straight into driver seat & starts driving!
+	driving = false
+	door_open = false
+	transit_mode = "cab_enter"
+	seat_state = "sitting_in"
+	transit_t = 0.0
+	transit_dur = 0.44
+	transit_start = from_world
+	transit_mid = to_world(Vector2(24.0, -23.0))
+	transit_end = to_world(Vector2(24.0, -11.0))
+
+
+func start_sit_in_transit(from_world: Vector2) -> void:
+	driving = false
+	door_open = false
+	transit_mode = "sit_in"
+	seat_state = "sitting_in"
+	transit_t = 0.0
+	transit_dur = 0.44
+	transit_start = from_world
+	transit_mid = to_world(Vector2(16.5, -4.5))
+	transit_end = to_world(Vector2(24.0, -11.0))
+
+
+func start_sit_out_transit() -> void:
 	driving = false
 	speed = 0.0
-	in_interior = true
-	inner_player_pos = Vector2(46.0, -4.0)
-	inner_player_vel = Vector2.ZERO
-	inner_player_angle = PI
-	inner_lower_angle = PI
+	transit_mode = "sit_out"
+	seat_state = "standing_out"
+	transit_t = 0.0
+	transit_dur = 0.40
+	transit_start = to_world(Vector2(24.0, -11.0))
+	transit_mid = to_world(Vector2(16.5, -4.5))
+	transit_end = to_world(Vector2(16.5, 1.0))
 
 
-func collides_exterior(p: Vector2, rad: float) -> bool:
-	if driving or in_interior:
+func tick_transit(delta: float) -> Dictionary:
+	transit_t = minf(transit_dur, transit_t + delta)
+	var u := clampf(transit_t / maxf(0.01, transit_dur), 0.0, 1.0)
+	var cur_pos: Vector2
+	var move_dir: Vector2
+	if u < 0.45:
+		var k := u / 0.45
+		var s := k * k * (3.0 - 2.0 * k)
+		cur_pos = transit_start.lerp(transit_mid, s)
+		move_dir = (transit_mid - transit_start).normalized()
+	else:
+		var k := (u - 0.45) / 0.55
+		var s := k * k * (3.0 - 2.0 * k)
+		cur_pos = transit_mid.lerp(transit_end, s)
+		move_dir = (transit_end - transit_mid).normalized()
+
+	player_scale = 1.0
+	var is_sitting := false
+	if transit_mode == "enter":
+		_step_roof_fade(delta, 0.0, 2.2)
+		seat_z_offset = 0.0
+		seat_spacing_mul = 1.0
+	elif transit_mode == "exit":
+		_step_roof_fade(delta, 1.0, 2.0)
+		seat_z_offset = 0.0
+		seat_spacing_mul = 1.0
+	elif transit_mode == "sit_in" or transit_mode == "cab_enter":
+		# Step up to seat (0..0.45), then hop/settle onto captain's chair cushion & grip wheel (0.45..1.0)!
+		var sit_k := clampf((u - 0.45) / 0.55, 0.0, 1.0)
+		var sit_s := sit_k * sit_k * (3.0 - 2.0 * sit_k)
+		seat_z_offset = lerpf(0.0, 4.4, sit_s) + sin(sit_k * PI) * 2.2
+		seat_spacing_mul = lerpf(1.0, 0.76, sit_s)
+		is_sitting = sit_k > 0.35
+		_step_roof_fade(delta, 1.0 if transit_mode == "cab_enter" else 0.0, 2.2)
+	elif transit_mode == "sit_out":
+		# Stand up cleanly from captain's chair (0..0.45), then step back into central aisle (0.45..1.0)!
+		var stand_k := clampf(u / 0.45, 0.0, 1.0)
+		var stand_s := stand_k * stand_k * (3.0 - 2.0 * stand_k)
+		seat_z_offset = lerpf(4.4, 0.0, stand_s) + sin(stand_k * PI) * 1.8
+		seat_spacing_mul = lerpf(0.76, 1.0, stand_s)
+		is_sitting = stand_k < 0.55
+		_step_roof_fade(delta, 0.0, 2.2)
+
+	var done := (u >= 1.0)
+	var finished_mode := transit_mode if done else ""
+	if done:
+		if transit_mode == "enter":
+			door_open = false
+			seat_state = "none"
+		elif transit_mode == "exit":
+			seat_state = "none"
+		elif transit_mode == "sit_in" or transit_mode == "cab_enter":
+			driving = true
+			seat_state = "seated"
+			seat_z_offset = 4.4
+			seat_spacing_mul = 0.76
+			squash = Vector2(1.04, 0.96)
+		elif transit_mode == "sit_out":
+			seat_state = "none"
+			seat_z_offset = 0.0
+			seat_spacing_mul = 1.0
+		transit_mode = ""
+	return {
+		"pos": cur_pos, "dir": move_dir, "done": done,
+		"finished_mode": finished_mode, "is_sitting": is_sitting, "u": u,
+	}
+
+
+# Solid exclusion zone so zombies & citizens can NEVER enter or spawn inside the RV area!
+func blocks_npc(world_p: Vector2, rad: float) -> bool:
+	var lp := to_local(world_p)
+	return absf(lp.x) < (HALF_LEN + rad + 2.0) and absf(lp.y) < (HALF_WID + rad + 2.0)
+
+
+func collides_world(world_p: Vector2, rad: float) -> bool:
+	if driving or is_in_transit():
 		return false
-	var local := (p - pos).rotated(-angle)
-	return absf(local.x) < (HALF_LEN + rad) and absf(local.y) < (HALF_WID + rad)
-
-
-func collides_interior(lp: Vector2, rad: float) -> bool:
-	if lp.x < -70.0 + rad or lp.x > 66.0 - rad or lp.y < -24.0 + rad or lp.y > 24.0 - rad:
-		return true
-	if lp.x > 50.0 and (lp.y < -19.0 + rad or lp.y > 19.0 - rad):
-		return true
-	for r in inner_colliders:
+	var lp := to_local(world_p)
+	if absf(lp.x) > (HALF_LEN + rad + 2.0) or absf(lp.y) > (HALF_WID + rad + 2.0):
+		return false
+	for r in wall_colliders:
+		if r.grow(rad).has_point(lp):
+			return true
+	if not door_open:
+		if Rect2(10.5, 18.0, 12.0, 4.5).grow(rad).has_point(lp):
+			return true
+	for r in prop_colliders:
 		if r.grow(rad).has_point(lp):
 			return true
 	return false
 
 
 func enter_driving() -> void:
-	in_interior = false
 	driving = true
-	squash = Vector2(1.06, 0.94)
+	door_open = false
+	transit_mode = ""
+	seat_state = "seated"
+	seat_z_offset = 4.4
+	seat_spacing_mul = 0.76
+	player_scale = 1.0
+	squash = Vector2(1.04, 0.96)
 
 
-func exit_driving(world: WorldData) -> Vector2:
-	driving = false
-	speed *= 0.35
-	var exit_p := driver_door_pos() + Vector2(0.0, -6.0).rotated(angle)
-	if world.collides(exit_p, 4.5):
-		exit_p = cabin_door_pos() + Vector2(0.0, 6.0).rotated(angle)
-	return exit_p
-
-
-func enter_interior() -> void:
+func exit_driving_to_interior() -> Vector2:
 	driving = false
 	speed = 0.0
-	in_interior = true
-	inner_player_pos = Vector2(36.0, 4.0)
-	inner_player_vel = Vector2.ZERO
-	inner_player_angle = PI
-	inner_lower_angle = PI
+	seat_state = "none"
+	seat_z_offset = 0.0
+	seat_spacing_mul = 1.0
+	player_scale = 1.0
+	sync_world_positions()
+	return to_world(Vector2(16.5, 0.0))
 
 
-func exit_interior(world: WorldData) -> Vector2:
-	in_interior = false
-	var exit_p := cabin_door_pos() + Vector2(0.0, 6.0).rotated(angle)
-	if world.collides(exit_p, 4.5):
-		exit_p = driver_door_pos() + Vector2(0.0, -6.0).rotated(angle)
-	return exit_p
+func driver_seated_world_pos() -> Vector2:
+	return to_world(Vector2(24.0, -11.0))
 
 
-func tick_transition(delta: float) -> void:
+func _step_roof_fade(dt: float, goal: float, rate: float = 2.15) -> void:
+	roof_t = move_toward(roof_t, goal, dt * rate)
+	# Silky cubic smoothstep S-curve (zero abrupt pop at start or end!)
+	roof_alpha = roof_t * roof_t * (3.0 - 2.0 * roof_t)
+
+
+func tick_visuals(delta: float, player_pos: Vector2) -> void:
 	var dt := minf(delta, 0.05)
-	var goal := 1.0 if in_interior else 0.0
-	var f := (goal - interior_t) * 145.0 - interior_vel * 19.0
-	interior_vel += f * dt
-	interior_t = clampf(interior_t + interior_vel * dt, 0.0, 1.06)
-	if not in_interior and interior_t < 0.008 and absf(interior_vel) < 0.03:
-		interior_t = 0.0
-		interior_vel = 0.0
+	door_angle = lerpf(door_angle, 1.45 if door_open else 0.0, minf(1.0, dt * 8.5))
+	player_scale = 1.0
+	if not is_in_transit():
+		var inside := (not driving) and is_point_inside(player_pos)
+		_step_roof_fade(dt, 0.0 if inside else 1.0, 2.05)
 	squash = squash.lerp(Vector2.ONE, minf(1.0, dt * 11.0))
 	suspension_lean = suspension_lean.lerp(Vector2.ZERO, minf(1.0, dt * 8.0))
+	sync_world_positions()
+
+
+static func pickup_visual(kind: String) -> Dictionary:
+	match kind:
+		"bottle", "water":
+			return {"tex": WorldData.TEX_BOTTLE, "slices": 5, "ui_tex": WorldData.TEX_UI_WATER_HD, "ui_slices": 15, "id": "water", "name": "矿泉水", "stack": true, "col": Color("8cd8f8")}
+		"ammo":
+			return {"tex": WorldData.TEX_AMMO_BOX, "slices": 4, "ui_tex": WorldData.TEX_UI_AMMO_HD, "ui_slices": 10, "id": "ammo", "name": ".38 子弹", "stack": false, "col": Color("f0ce68")}
+		"ammo_box":
+			return {"tex": WorldData.TEX_AMMO_BOX, "slices": 4, "ui_tex": WorldData.TEX_UI_AMMO_BOX_HD, "ui_slices": 10, "id": "ammo_box", "name": ".38 弹药盒", "stack": false, "col": Color("f0ce68")}
+		"flashlight":
+			return {"tex": WorldData.TEX_FLASHLIGHT, "slices": 3, "ui_tex": WorldData.TEX_UI_FLASHLIGHT_HD, "ui_slices": 10, "id": "flashlight", "name": "手电筒", "stack": false, "col": Color("b8d8f0")}
+		"revolver":
+			return {"tex": WorldData.TEX_REVOLVER, "slices": 4, "ui_tex": WorldData.TEX_UI_REVOLVER_HD, "ui_slices": 12, "id": "revolver", "name": ".38 左轮手枪", "stack": false, "col": Color("f6d878")}
+		"blueprint_rain":
+			return {"tex": WorldData.TEX_BLUEPRINT, "slices": 4, "ui_tex": WorldData.TEX_UI_BLUEPRINT_HD, "ui_slices": 10, "id": "blueprint_rain", "name": "雨水收集蓝图", "stack": false, "col": Color("68b8f8")}
+		"scrap":
+			return {"tex": WorldData.TEX_SCRAP, "slices": 4, "ui_tex": WorldData.TEX_UI_SCRAP_HD, "ui_slices": 10, "id": "scrap", "name": "废料", "stack": true, "col": Color("c89872")}
+		"pcb":
+			return {"tex": WorldData.TEX_PCB, "slices": 4, "ui_tex": WorldData.TEX_UI_PCB_HD, "ui_slices": 10, "id": "pcb", "name": "电路板", "stack": false, "col": Color("62d288")}
+		"moutai":
+			return {"tex": WorldData.TEX_MOUTAI, "slices": 5, "ui_tex": WorldData.TEX_UI_MOUTAI_HD, "ui_slices": 15, "id": "moutai", "name": "飞天陈酿", "stack": false, "col": Color("f64646")}
+		"gold_bar":
+			return {"tex": WorldData.TEX_GOLD_BAR, "slices": 4, "ui_tex": WorldData.TEX_UI_GOLD_BAR_HD, "ui_slices": 12, "id": "gold_bar", "name": "足金金条", "stack": false, "col": Color("f64646")}
+		"sponge":
+			return {"tex": WorldData.TEX_SPONGE, "slices": 5, "ui_tex": WorldData.TEX_UI_SPONGE_HD, "ui_slices": 10, "id": "sponge", "name": "过滤海绵", "stack": false, "col": Color("f2dc78")}
+		"manual_water":
+			return {"tex": WorldData.TEX_MANUAL, "slices": 4, "ui_tex": WorldData.TEX_UI_MANUAL_HD, "ui_slices": 10, "id": "manual_water", "name": "蓄水说明书", "stack": false, "col": Color("e6d8b4")}
+		_:
+			return {"tex": WorldData.TEX_BATTERY, "slices": 4, "ui_tex": WorldData.TEX_UI_BATTERY_HD, "ui_slices": 10, "id": "battery", "name": "干电池", "stack": false, "col": Color("e8a864")}
+
+
+func append_draw_items(
+	draw_items: Array[Dictionary],
+	layer_spacing: float,
+	hovered_interact: Dictionary,
+	active_search: Dictionary,
+	player_pos: Vector2,
+	_cam_angle: float = 0.0
+) -> void:
+	var inside := is_point_inside(player_pos) and not driving
+
+	# 1. ONE single 3D-printer-baked RV hull + ALL static furniture (zero inter-furniture sorting bugs!)
+	draw_items.append({
+		"tex": _body_tex, "slices": 48, "rows": 1, "row": 0,
+		"pos": pos, "rot": angle, "scale": squash * RV_SCALE,
+		"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 0.0,
+		"lean_vec": suspension_lean, "shadow_slice": 2, "lod_step": 1, "_depth": 0.0,
+	})
+
+	# 2. Hinged Side Entry Door (matches exact body lean slope per height slice -> zero gap when driving!)
+	var door_hinge := Vector2(10.5, 21.0)
+	var door_local := door_hinge + Vector2(6.0, 0.0).rotated(door_angle)
+	var door_hov := (String(hovered_interact.get("kind", "")) == "rv_door")
+	draw_items.append({
+		"tex": WorldData.TEX_RV_DOOR, "slices": 40, "rows": 1, "row": 0,
+		"pos": to_world(door_local), "rot": angle + door_angle, "scale": squash * RV_SCALE,
+		"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 1.0 if door_hov else 0.0,
+		"lean_vec": suspension_lean * (40.0 / 48.0), "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+	})
+
+	# 3. Hover-ONLY highlight overlay for baked interactive furniture (clean, never clutters adjacent props!)
+	if inside:
+		var h_kind := String(hovered_interact.get("kind", ""))
+		if h_kind == "rv_driver_seat":
+			draw_items.append(_make_hover_overlay(WorldData.TEX_RV_SEAT, 32, Vector2(23.0, -11.0), 0.0))
+		else:
+			for cont in inner_containers:
+				var is_hov: bool = (h_kind == "container" and hovered_interact.get("ref") == cont)
+				var is_searching: bool = (not active_search.is_empty() and active_search.get("container") == cont)
+				if is_hov or is_searching:
+					draw_items.append(_make_hover_overlay(cont.tex_closed, int(cont.world_slices), Vector2(cont.local_pos), 0.12 if is_searching else 0.0))
+
+	# 4. Small dynamic pickups inside the RV (move with RV in local coords; hidden when roof is fully closed!)
+	if roof_alpha < 0.99:
+		for pk in inner_pickups:
+			if pk.collected:
+				continue
+			var pk_world := to_world(Vector2(pk.local_pos))
+			var is_hov_pk: bool = (String(hovered_interact.get("kind", "")) == "rv_pickup" and hovered_interact.get("ref") == pk)
+			var vis := pickup_visual(String(pk.kind))
+			draw_items.append({
+				"tex": vis.tex, "slices": int(vis.slices), "rows": 1, "row": 0,
+				"pos": pk_world, "rot": angle + 0.25, "scale": Vector2.ONE,
+				"spacing_mul": 1.0, "flash": 0.0, "outline": 1.0 if is_hov_pk else 0.0,
+				"lean_vec": Vector2.ZERO, "z_offset": float(pk.z_offset),
+				"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			})
+
+	# 5. Fading Class-C Roof + Cab-Over Bunk Overhang
+	# Anchors base to body top's exact suspension_lean offset (suspension_lean * 5.0) & flush z=47 so body+roof move as ONE rigid piece!
+	if roof_alpha > 0.004:
+		draw_items.append({
+			"tex": WorldData.TEX_RV_ROOF, "slices": 18, "rows": 1, "row": 0,
+			"pos": pos + suspension_lean * 5.0, "rot": angle, "scale": squash * RV_SCALE,
+			"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 0.0,
+			"lean_vec": suspension_lean * (18.0 / 48.0), "shadow_slice": 0, "lod_step": 1,
+			"z_offset": 47.0 * RV_SP_MUL * RV_SCALE * layer_spacing, "opacity": roof_alpha,
+			"depth_bias": 48.0, "_depth": 0.0,
+		})
+		# 5b. Blueprint Ghost OR Built Wasteland Roof Rain Catchment Gutter + Funnel!
+		if rain_mod_state != "none":
+			var is_bp := (rain_mod_state == "blueprint")
+			draw_items.append({
+				"tex": WorldData.TEX_RV_MOD_RAIN_ROOF, "slices": 12, "rows": 1, "row": 0,
+				"pos": pos + suspension_lean * 5.6, "rot": angle, "scale": squash * RV_SCALE,
+				"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 0.0,
+				"holo": 1.0 if is_bp else 0.0, "no_shadow": is_bp,
+				"lean_vec": suspension_lean * (12.0 / 48.0), "shadow_slice": 0, "lod_step": 1,
+				"z_offset": 55.0 * RV_SP_MUL * RV_SCALE * layer_spacing, "opacity": roof_alpha,
+				"depth_bias": 56.0, "_depth": 0.0,
+			})
+
+	# 6. Blueprint Ghost OR Built Wasteland External Clear Water Tank + Scrap Cradle + Brass Spigot!
+	if rain_mod_state != "none":
+		var is_bp_t := (rain_mod_state == "blueprint")
+		var hk := String(hovered_interact.get("kind", ""))
+		var tank_hov := (hk == "rv_water_tank" or hk == "rv_blueprint_site")
+		draw_items.append({
+			"tex": WorldData.TEX_RV_MOD_WATER_TANK, "slices": 36, "rows": 1, "row": 0,
+			"pos": water_tank_pos(), "rot": angle, "scale": squash * RV_SCALE,
+			"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 1.0 if tank_hov else 0.0,
+			"holo": 1.0 if is_bp_t else 0.0, "no_shadow": is_bp_t,
+			"lean_vec": suspension_lean * (36.0 / 48.0), "shadow_slice": 0 if is_bp_t else 1, "lod_step": 1,
+			"z_offset": 2.0, "_depth": 0.0,
+		})
+
+
+func _make_hover_overlay(tex: Texture2D, slices: int, local_p: Vector2, flash: float) -> Dictionary:
+	return {
+		"tex": tex, "slices": slices, "rows": 1, "row": 0,
+		"pos": to_world(local_p), "rot": angle, "scale": squash * RV_SCALE,
+		"spacing_mul": RV_SP_MUL, "flash": flash, "outline": 1.0, "outline_only": true,
+		"lean_vec": suspension_lean, "no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+	}
 
 
 func tick_driving(delta: float, world: WorldData, crowd: CrowdSystem, combat: CombatSystem, renderer: StackRenderer2D) -> Dictionary:
@@ -204,37 +623,71 @@ func tick_driving(delta: float, world: WorldData, crowd: CrowdSystem, combat: Co
 
 	steer = lerpf(steer, steer_in, minf(1.0, delta * 9.5))
 	var spd_abs := absf(speed)
-	if spd_abs > 3.0:
-		var turn_fac := clampf(spd_abs / 46.0, 0.25, 1.0) * (1.0 if speed >= 0.0 else -1.0)
+	if spd_abs > 2.5:
+		var turn_fac := clampf(spd_abs / 42.0, 0.30, 1.0) * (1.0 if speed >= 0.0 else -1.0)
 		var turn_rate := 2.35 if handbrake else 1.85
-		angle = wrapf(angle + steer * turn_rate * turn_fac * delta, -PI, PI)
+		var cand_angle := wrapf(angle + steer * turn_rate * turn_fac * delta, -PI, PI)
+		if not _hits_world(pos, cand_angle, world):
+			angle = cand_angle
+		else:
+			# Try a gentle lateral nudge away from wall so turning near curbs NEVER jams the hull!
+			var side_try := Vector2(-sin(angle), cos(angle))
+			var nudged := false
+			for sgn in [-1.0, 1.0]:
+				var np: Vector2 = pos + side_try * (float(sgn) * 2.2)
+				if not _hits_world(np, cand_angle, world):
+					pos = np
+					angle = cand_angle
+					nudged = true
+					break
+			if not nudged and _hits_world(pos, angle, world):
+				# Already overlapping: allow turning if it reduces overlap count!
+				if _overlap_score(pos, cand_angle, world) <= _overlap_score(pos, angle, world):
+					angle = cand_angle
 
 	var fwd := Vector2.RIGHT.rotated(angle)
 	var side := Vector2(-fwd.y, fwd.x)
-	# Tactile heavy-RV suspension pitch & body roll!
 	var pitch_lean := -fwd * clampf(throttle * 0.85, -0.8, 0.8)
 	var roll_lean := side * (steer * clampf(spd_abs / 85.0, 0.0, 1.0) * 1.45)
 	suspension_lean = suspension_lean.lerp(pitch_lean + roll_lean, minf(1.0, delta * 10.0))
 
-	# Move with smooth sliding against city buildings & convenience store walls
+	# Smooth anti-jam capsule sliding collision (allows sliding along walls & effortless unstuck recovery!)
 	var step := fwd * speed * delta
-	var nx := pos + Vector2(step.x, 0.0)
-	if not _hits_world(nx, world):
-		pos.x = nx.x
+	var cur_ov := _overlap_score(pos, angle, world)
+	var target_p := pos + step
+	if not _hits_world(target_p, angle, world) or (cur_ov > 0 and _overlap_score(target_p, angle, world) < cur_ov):
+		pos = target_p
 	else:
-		speed *= -0.22
-		shake = maxf(shake, 2.4)
-	var ny := pos + Vector2(0.0, step.y)
-	if not _hits_world(ny, world):
-		pos.y = ny.y
-	else:
-		speed *= -0.22
-		shake = maxf(shake, 2.4)
+		var moved := false
+		var nx := pos + Vector2(step.x, 0.0)
+		if absf(step.x) > 0.001 and (not _hits_world(nx, angle, world) or (cur_ov > 0 and _overlap_score(nx, angle, world) < cur_ov)):
+			pos.x = nx.x
+			moved = true
+		var ny := pos + Vector2(0.0, step.y)
+		if absf(step.y) > 0.001 and (not _hits_world(ny, angle, world) or (cur_ov > 0 and _overlap_score(ny, angle, world) < cur_ov)):
+			pos.y = ny.y
+			moved = true
+		if moved:
+			# Smooth wall scrape: keep most momentum so RV glides past obstacles instead of snagging!
+			speed *= 0.90
+		else:
+			# Try slight lateral slide along vehicle side axis before stopping
+			var slid := false
+			for sgn in [-1.0, 1.0]:
+				var sp: Vector2 = pos + step * 0.65 + side * (float(sgn) * 3.0)
+				if not _hits_world(sp, angle, world):
+					pos = sp
+					speed *= 0.82
+					slid = true
+					break
+			if not slid:
+				speed *= 0.25
+				if spd_abs > 18.0:
+					shake = maxf(shake, 2.2)
 
-	# Exhaust & rear tire dust puffs when accelerating or drifting
 	if spd_abs > 28.0 and randf() < delta * (26.0 if handbrake else 12.0):
-		var rear_l := pos + Vector2(-14.0, -9.0).rotated(angle)
-		var rear_r := pos + Vector2(-14.0, 9.0).rotated(angle)
+		var rear_l := pos + Vector2(-34.0, -18.0).rotated(angle)
+		var rear_r := pos + Vector2(-34.0, 18.0).rotated(angle)
 		for rp in [rear_l, rear_r]:
 			renderer.particles.append({
 				"pos": rp, "vel": -fwd * randf_range(12.0, 28.0) + Vector2(randf_range(-8, 8), randf_range(-8, 8)),
@@ -243,19 +696,17 @@ func tick_driving(delta: float, world: WorldData, crowd: CrowdSystem, combat: Co
 				"col": Color(0.58, 0.56, 0.52, 0.45), "base_a": 0.45,
 			})
 
-	# Crimson tire-track blood trail right after crushing a zombie!
 	if _blood_tread_t > 0.0 and spd_abs > 16.0:
 		_blood_tread_t -= delta
 		if randf() < delta * 28.0:
-			for wy in [-8.0, 8.0]:
+			for wy in [-16.0, 16.0]:
 				if renderer.blood_pools.size() >= 84:
 					renderer.blood_pools.pop_front()
 				renderer.blood_pools.append({
-					"pos": pos + Vector2(-13.0, wy).rotated(angle),
+					"pos": pos + Vector2(-32.0, wy).rotated(angle),
 					"radius": 1.6, "target_r": randf_range(2.2, 3.0),
 				})
 
-	# Visceral Zombie Roadkill: High-speed LAUNCH vs Medium-speed CRUSH into crimson tire streaks!
 	if spd_abs >= 20.0:
 		for actor in crowd.residents:
 			var ap: Vector2 = actor.pos
@@ -265,7 +716,6 @@ func tick_driving(delta: float, world: WorldData, crowd: CrowdSystem, combat: Co
 					continue
 				var side_sign := 1.0 if local.y >= 0.0 else -1.0
 				if not actor.fallen and spd_abs >= 60.0:
-					# HIGH-SPEED LAUNCH: sends zombie flying with brutal hitstop, blood burst & gibs!
 					var launch_dir := (fwd * 0.78 + side * side_sign * 0.62).normalized()
 					actor.hp = 0
 					actor.fallen = true
@@ -277,14 +727,13 @@ func tick_driving(delta: float, world: WorldData, crowd: CrowdSystem, combat: Co
 					if randf() < 0.65:
 						crowd.spawn_gib(WorldData.TEX_GIB_ARM if randf() < 0.5 else WorldData.TEX_GIB_LEG, ap, launch_dir * 95.0, 9.0)
 					_spawn_roadkill_blood(ap, launch_dir, renderer, 14)
-					squash = Vector2(0.94, 1.08)
+					squash = Vector2(0.96, 1.05)
 					hitstop = maxf(hitstop, 0.026)
 					shake = maxf(shake, 4.8)
 					shake_dir = launch_dir
 					combat.play_sfx(CombatSystem.SFX_SHOTS[2], -7.0, 0.25)
 					crowd.alert(pos, 180.0, false)
 				else:
-					# CRUSH INTO CRIMSON BLOOD STREAK: flattens zombie & smears blood along rear tires!
 					actor.hp = 0
 					actor.fallen = true
 					actor.fall_t = 0.25
@@ -300,51 +749,35 @@ func tick_driving(delta: float, world: WorldData, crowd: CrowdSystem, combat: Co
 							"pos": ap + fwd * float(k - 1) * 4.5 + Vector2(randf_range(-2, 2), randf_range(-2, 2)),
 							"radius": 2.4, "target_r": randf_range(4.2, 6.2),
 						})
-					squash = Vector2(1.07, 0.92)
+					squash = Vector2(1.05, 0.95)
 					shake = maxf(shake, 3.2)
 					shake_dir = fwd
 					combat.play_sfx(CombatSystem.SFX_SHOTS[2], -10.5, 0.30)
 
-	# Decay crush cooldowns
 	for actor in crowd.residents:
 		if float(actor.get("crushed_cd", 0.0)) > 0.0:
 			actor.crushed_cd = maxf(0.0, float(actor.crushed_cd) - delta)
 
+	sync_world_positions()
 	return {"hitstop": hitstop, "shake": shake, "shake_dir": shake_dir}
 
 
-func tick_interior_player(delta: float, cam_angle: float, mouse_local: Vector2, has_pointer: bool) -> void:
-	var raw := Vector2(Input.get_axis("walk_left", "walk_right"), Input.get_axis("walk_up", "walk_down"))
-	var world_move := raw.normalized().rotated(cam_angle) if raw.length_squared() > 0.01 else Vector2.ZERO
-	var target_vel := world_move * 54.0
-	inner_player_vel = inner_player_vel.lerp(target_vel, minf(1.0, delta * 14.0))
-	var step := inner_player_vel * delta
-	if not collides_interior(inner_player_pos + Vector2(step.x, 0.0), 4.0):
-		inner_player_pos.x += step.x
-	if not collides_interior(inner_player_pos + Vector2(0.0, step.y), 4.0):
-		inner_player_pos.y += step.y
-
-	if has_pointer:
-		var off := mouse_local - inner_player_pos
-		if off.length_squared() > 9.0:
-			inner_player_angle = lerp_angle(inner_player_angle, off.angle(), minf(1.0, delta * 20.0))
-	var spd := inner_player_vel.length()
-	if spd > 6.0:
-		inner_lower_angle = lerp_angle(inner_lower_angle, inner_player_vel.angle(), minf(1.0, delta * 16.0))
-		inner_anim_t += delta * (6.0 + spd * 0.08)
-		inner_row = 1 + (int(floor(inner_anim_t)) % 8)
-	else:
-		inner_lower_angle = lerp_angle(inner_lower_angle, inner_player_angle, minf(1.0, delta * 12.0))
-		inner_row = 0
-
-
-func _hits_world(test_pos: Vector2, world: WorldData) -> bool:
-	var fwd := Vector2.RIGHT.rotated(angle)
-	var side := Vector2(-fwd.y, fwd.x)
-	for off in [fwd * 22.0 + side * 8.0, fwd * 22.0 - side * 8.0, -fwd * 22.0 + side * 8.0, -fwd * 22.0 - side * 8.0]:
-		if world.collides(test_pos + off, 3.0):
+func _hits_world(test_pos: Vector2, test_angle: float, world: WorldData) -> bool:
+	# Rounded 3-circle capsule hull (front / center / rear) — zero sharp-corner snagging!
+	var fwd := Vector2.RIGHT.rotated(test_angle)
+	for ax in [-28.0, 0.0, 28.0]:
+		if world.collides(test_pos + fwd * ax, 15.0):
 			return true
 	return false
+
+
+func _overlap_score(test_pos: Vector2, test_angle: float, world: WorldData) -> int:
+	var fwd := Vector2.RIGHT.rotated(test_angle)
+	var score := 0
+	for ax in [-28.0, 0.0, 28.0]:
+		if world.collides(test_pos + fwd * ax, 15.0):
+			score += 1
+	return score
 
 
 func _spawn_roadkill_blood(p: Vector2, dir: Vector2, renderer: StackRenderer2D, count: int) -> void:

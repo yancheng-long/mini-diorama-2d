@@ -24,6 +24,9 @@ var _sy: float = 1.0
 var _vsx: float = 0.0
 var _vsy: float = 0.0
 var _vis_t: float = 0.0
+var _scoop_prog: float = 0.0     # Smooth 0.0 -> 1.0 morph into vertical scooping palm ("竖着的手掌")!
+var _scoop_ready_flash: float = 0.0
+var _was_scoop_ready: bool = false
 var _cursor_hidden: bool = false
 
 
@@ -39,8 +42,19 @@ func _exit_tree() -> void:
 		_cursor_hidden = false
 
 
-func set_hand_state(is_active: bool, target_pose: int, mouse_pos: Vector2, snap_pos: Vector2 = Vector2.ZERO, has_snap: bool = false) -> void:
+func set_hand_state(is_active: bool, target_pose: int, mouse_pos: Vector2, snap_pos: Vector2 = Vector2.ZERO, has_snap: bool = false, scoop_prog: float = 0.0) -> void:
 	active = is_active
+	if active and not visible:
+		visible = true
+	var sp := clampf(scoop_prog, 0.0, 1.0)
+	if sp >= 0.99 and not _was_scoop_ready:
+		_was_scoop_ready = true
+		_scoop_ready_flash = 1.0
+		_vsx -= 4.2
+		_vsy += 5.2
+	elif sp < 0.95:
+		_was_scoop_ready = false
+	_scoop_prog = sp
 	if active and not _cursor_hidden:
 		if DisplayServer.get_name() != "headless":
 			Input.set_mouse_mode(Input.MOUSE_MODE_HIDDEN)
@@ -77,6 +91,10 @@ func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_vis_t = lerpf(_vis_t, 1.0 if active else 0.0, minf(1.0, dt * 18.0))
 	if _vis_t <= 0.01 and not active:
+		_vis_t = 0.0
+		if visible:
+			visible = false
+			queue_redraw()
 		return
 
 	# Instant zero-lag position + smooth velocity for expressive wrist tilt!
@@ -94,8 +112,12 @@ func _process(delta: float) -> void:
 
 	var base_tilt := -0.14 if pose_state == 0 else (-0.08 if pose_state == 1 else -0.04)
 	var snap_tilt := clampf(_snap_off.x * 0.012, -0.16, 0.16)
-	var vel_tilt := clampf(_vel.x * 0.00038, -0.26, 0.26)
-	_tilt = lerpf(_tilt, base_tilt + snap_tilt + vel_tilt, minf(1.0, dt * 18.0))
+	var vel_tilt := clampf(_vel.x * 0.00042, -0.30, 0.30)
+	var scoop_s := _scoop_prog * _scoop_prog * (3.0 - 2.0 * _scoop_prog)
+	# Regular hand tilts slightly as it morphs; dedicated vertical cupped palm stays upright with responsive velocity sway!
+	var target_tilt := lerpf(base_tilt + snap_tilt + vel_tilt, vel_tilt * 0.65, scoop_s)
+	_tilt = lerpf(_tilt, target_tilt, minf(1.0, dt * 18.0))
+	_scoop_ready_flash = maxf(0.0, _scoop_ready_flash - dt * 3.8)
 
 	var lift_goal := 9.0 if pose_state == 0 else (2.5 if pose_state == 1 else 10.5)
 	_lift_z = lerpf(_lift_z, lift_goal, minf(1.0, dt * 18.0))
@@ -122,26 +144,58 @@ func _draw() -> void:
 	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 
 	var sc_base := 2.15 * (0.85 + 0.15 * _vis_t)
-	var sc := Vector2(sc_base * _sx, sc_base * _sy)
-	# Tight solid voxel step (0.82 * sc) -> smooth sculpted 3D hand with ZERO pancake/zebra gaps!
-	var step_y := 0.82 * sc_base
-	# Grip anchor: fingertips latch right onto hovered item; clenched fist holds directly over dragged item!
-	var grip_off := Vector2(6.0, 11.0) if pose_state == 0 else (Vector2(3.0, 5.0) if pose_state == 1 else Vector2(2.0, 2.0))
-	var draw_base := _pos + _snap_off + grip_off
+	var scoop_s := _scoop_prog * _scoop_prog * (3.0 - 2.0 * _scoop_prog)
+	var scoop_a := clampf((scoop_s - 0.25) / 0.65, 0.0, 1.0)
+	var normal_a := 1.0 - scoop_a
 
-	# 1. Soft 2.5D cast shadow beneath the floating right hand
-	var sh_pos := draw_base + Vector2(5.0 + _lift_z * 0.40, 7.0 + _lift_z * 0.55)
-	for s_i in [0, 3, 6]:
-		var src_s := Rect2(float(s_i) * sw, float(pose_state) * sh, sw, sh)
-		draw_set_transform(sh_pos + Vector2(0.0, -float(s_i) * step_y * 0.35), _tilt, sc)
-		draw_texture_rect_region(tex, dst, src_s, Color(0.01, 0.02, 0.03, 0.18 * _vis_t))
+	# 0. Subtle 0.5s long-press charge ring while morphing into dedicated vertical cupped palm!
+	if _scoop_prog > 0.06 and _scoop_prog < 0.99:
+		var r_ring := 22.0
+		draw_arc(_pos, r_ring, 0.0, TAU, 24, Color(0.10, 0.12, 0.16, 0.55 * _vis_t), 2.8)
+		draw_arc(_pos, r_ring, -PI * 0.5, -PI * 0.5 + TAU * _scoop_prog, 24, Color(0.96, 0.82, 0.36, 0.92 * _vis_t), 2.8)
+	elif _scoop_ready_flash > 0.02:
+		draw_arc(_pos + Vector2(18.0, 0.0), 22.0 + (1.0 - _scoop_ready_flash) * 14.0, 0.0, TAU, 24, Color(0.98, 0.88, 0.44, 0.78 * _scoop_ready_flash), 2.4)
 
-	# 2. Full 8-layer solid 2.5D Voxel First-Person Right Hand!
 	var lift_vec := Vector2(0.0, -_lift_z * 0.40)
-	for s_i in slices:
-		var src := Rect2(float(s_i) * sw, float(pose_state) * sh, sw, sh)
-		var lp := draw_base + lift_vec + Vector2(0.0, -float(s_i) * step_y)
-		draw_set_transform(lp, _tilt, sc)
-		draw_texture_rect_region(tex, dst, src, Color(1.0, 1.0, 1.0, _vis_t))
+
+	# A. Regular 8-layer First-Person Right Hand (fades out cleanly as vertical palm takes over!)
+	if normal_a > 0.01:
+		var sc := Vector2(sc_base * _sx, sc_base * _sy)
+		var step_vec := Vector2(-clampf(_vel.x * 0.0010, -1.2, 1.2), -0.82 * sc_base)
+		var grip_off := Vector2(6.0, 11.0) if pose_state == 0 else (Vector2(3.0, 5.0) if pose_state == 1 else Vector2(2.0, 2.0))
+		var draw_base := _pos + _snap_off + grip_off
+		var rot_n := _tilt + scoop_s * 0.45
+		var sh_pos := draw_base + Vector2(5.0 + _lift_z * 0.35, 7.0 + _lift_z * 0.45)
+		var src_s := Rect2(3.0 * sw, float(pose_state) * sh, sw, sh)
+		draw_set_transform(sh_pos, rot_n, sc * 0.95)
+		draw_texture_rect_region(tex, dst, src_s, Color(0.02, 0.03, 0.05, 0.14 * _vis_t * normal_a))
+		for s_i in slices:
+			var src := Rect2(float(s_i) * sw, float(pose_state) * sh, sw, sh)
+			var lp := draw_base + lift_vec + step_vec * float(s_i)
+			draw_set_transform(lp, rot_n, sc)
+			draw_texture_rect_region(tex, dst, src, Color(1.0, 1.0, 1.0, _vis_t * normal_a))
+
+	# B. Dedicated 8-layer Vertical Cupped-Palm Sprite Stack (TEX_UI_HAND_SCOOP, hollow cradle facing LEFT!)
+	if scoop_a > 0.01:
+		var stex: Texture2D = WorldData.TEX_UI_HAND_SCOOP
+		var sslices := 8
+		var ssw := float(stex.get_width()) / float(sslices)
+		var ssh := float(stex.get_height())
+		var sdst := Rect2(-ssw * 0.5, -ssh * 0.5, ssw, ssh)
+		var s_sc_base := 2.25 * (0.86 + 0.14 * scoop_a)
+		var s_sc := Vector2(s_sc_base * _sx, s_sc_base * _sy)
+		var s_step := Vector2(-0.55 * s_sc_base - clampf(_vel.x * 0.0010, -1.2, 1.2), -0.45 * s_sc_base)
+		# Anchor vertical cupped palm cleanly to the RIGHT so scooped items rest snugly on its LEFT side!
+		var s_base := _pos + Vector2(22.0, 2.0)
+		var s_sh := s_base + Vector2(5.0 + _lift_z * 0.30, 8.0 + _lift_z * 0.40)
+		var hand_tint := Color(1.0, 1.0, 1.0, _vis_t * scoop_a).lerp(Color(1.0, 0.96, 0.82, _vis_t * scoop_a), _scoop_ready_flash * 0.45)
+		var s_src_s := Rect2(3.0 * ssw, 0.0, ssw, ssh)
+		draw_set_transform(s_sh, _tilt, s_sc * 0.95)
+		draw_texture_rect_region(stex, sdst, s_src_s, Color(0.02, 0.03, 0.05, 0.14 * _vis_t * scoop_a))
+		for s_i in sslices:
+			var src := Rect2(float(s_i) * ssw, 0.0, ssw, ssh)
+			var lp := s_base + lift_vec + s_step * float(s_i)
+			draw_set_transform(lp, _tilt, s_sc)
+			draw_texture_rect_region(stex, sdst, src, hand_tint)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

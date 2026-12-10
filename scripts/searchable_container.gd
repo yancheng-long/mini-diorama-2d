@@ -27,15 +27,68 @@ const CONTAINER_SPECS := {
 		],
 		# Weighted random loot entries for convenience store refrigerator
 		"loot_table": [
-			{"id": "water", "weight": 44, "min_count": 1, "max_count": 3},
-			{"id": "battery", "weight": 20, "min_count": 1, "max_count": 2},
-			{"id": "ammo", "weight": 16, "min_count": 1, "max_count": 3},
-			{"id": "ammo_box", "weight": 10, "min_count": 1, "max_count": 1},
-			{"id": "flashlight", "weight": 10, "min_count": 1, "max_count": 1},
+			{"id": "water", "weight": 34, "min_count": 1, "max_count": 2},
+			{"id": "scrap", "weight": 22, "min_count": 1, "max_count": 3},
+			{"id": "battery", "weight": 14, "min_count": 1, "max_count": 2},
+			{"id": "sponge", "weight": 10, "min_count": 1, "max_count": 1},
+			{"id": "pcb", "weight": 8, "min_count": 1, "max_count": 1},
+			{"id": "ammo", "weight": 12, "min_count": 1, "max_count": 3},
 		],
 		"zone_empty_chance": 0.22,
 		"max_items_per_zone": 2,
 		"min_total_items": 3,
+	},
+	"rv_fridge": {
+		"name": "车载小冰箱",
+		"world_search_time": 0.90,
+		"zone_search_min": 1.2,
+		"zone_search_max": 2.0,
+		"world_slices": 36,
+		"ui_slices": 18,
+		"ui_back_end": 11,
+		"ui_front_start": 12,
+		"use_bag_scale": true,
+		"click_to_open": true,
+		"cover_style": "rv_cream_door",
+		"zones": [
+			{"label": "上层冷冻室", "norm_rect": Rect2(0.080, 0.050, 0.840, 0.258)},
+			{"label": "下层冷藏室", "norm_rect": Rect2(0.080, 0.355, 0.840, 0.535)},
+		],
+		"loot_table": [
+			{"id": "water", "weight": 54, "min_count": 1, "max_count": 2},
+			{"id": "battery", "weight": 26, "min_count": 1, "max_count": 2},
+			{"id": "ammo", "weight": 12, "min_count": 1, "max_count": 2},
+			{"id": "flashlight", "weight": 8, "min_count": 1, "max_count": 1},
+		],
+		"zone_empty_chance": 0.15,
+		"max_items_per_zone": 2,
+		"min_total_items": 2,
+	},
+	"rv_cabinet": {
+		"name": "房车储物橱柜",
+		"world_search_time": 0.80,
+		"zone_search_min": 1.2,
+		"zone_search_max": 2.0,
+		"world_slices": 32,
+		"ui_slices": 18,
+		"ui_back_end": 11,
+		"ui_front_start": 12,
+		"use_bag_scale": true,
+		"click_to_open": true,
+		"cover_style": "rv_wood_door",
+		"zones": [
+			{"label": "上层储物格", "norm_rect": Rect2(0.062, 0.088, 0.876, 0.425)},
+			{"label": "下层抽屉", "norm_rect": Rect2(0.062, 0.560, 0.876, 0.376)},
+		],
+		"loot_table": [
+			{"id": "water", "weight": 35, "min_count": 1, "max_count": 2},
+			{"id": "battery", "weight": 25, "min_count": 1, "max_count": 2},
+			{"id": "ammo", "weight": 25, "min_count": 1, "max_count": 3},
+			{"id": "ammo_box", "weight": 15, "min_count": 1, "max_count": 1},
+		],
+		"zone_empty_chance": 0.25,
+		"max_items_per_zone": 2,
+		"min_total_items": 0,
 	},
 }
 
@@ -131,6 +184,11 @@ static func create_instance(
 		"ui_slices": int(spec.ui_slices),
 		"ui_back_end": int(spec.ui_back_end),
 		"ui_front_start": int(spec.ui_front_start),
+		"ui_w": float(spec.get("ui_w", 304.0)),
+		"ui_h": float(spec.get("ui_h", 368.0)),
+		"use_bag_scale": bool(spec.get("use_bag_scale", false)),
+		"click_to_open": bool(spec.get("click_to_open", false)),
+		"cover_style": String(spec.get("cover_style", "frosted_glass")),
 		"world_search_time": float(spec.world_search_time),
 		"searched_world": false,
 		"zones": zones,
@@ -154,6 +212,9 @@ static func _roll_loot_entry(loot_table: Array) -> Dictionary:
 
 
 static func ensure_active_zone_searching(container: Dictionary) -> int:
+	# Containers with `click_to_open` (e.g. RV upper/lower fridge doors) let the player click each compartment independently!
+	if bool(container.get("click_to_open", false)):
+		return -1
 	# Ensures sequential top-to-bottom, left-to-right zone searching.
 	# Returns index of currently searching zone, or -1 if all zones are revealed.
 	var zones: Array = container.get("zones", [])

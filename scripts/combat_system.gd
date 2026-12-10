@@ -138,11 +138,12 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad:
 	muzzle_pos = origin
 	muzzle_flash_t = 0.055
 
+	var base_z := _crowd._apt.player_z if (_crowd._apt != null and _crowd._apt.in_building) else 0.0
 	# 1. Realistic directional pixel-art muzzle blast!
 	var flash_len := 8.8 if selected == 0 else (7.4 if selected == 1 else 12.6)
 	var flash_w := 3.6 if selected == 0 else (3.0 if selected == 1 else 5.4)
 	_renderer.muzzle_flashes.append({
-		"pos": origin, "dir": aim_dir, "z": 16.2,
+		"pos": origin, "dir": aim_dir, "z": base_z + 16.2,
 		"length": flash_len, "width": flash_w,
 		"jitter": randf_range(-1.0, 1.0),
 		"life": 0.044, "max_life": 0.044,
@@ -154,7 +155,7 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad:
 		_renderer.particles.append({
 			"pos": origin,
 			"vel": aim_dir.rotated(randf_range(-0.45, 0.45)) * randf_range(45.0, 115.0),
-			"z": 16.0, "vz": randf_range(-6.0, 18.0),
+			"z": base_z + 16.0, "vz": randf_range(-6.0, 18.0),
 			"drag": 9.5, "grav": 45.0,
 			"life": randf_range(0.09, 0.18), "max_life": 0.18,
 			"size": randf_range(1.0, 1.5), "col": Color(1.0, 0.72, 0.28, 0.95), "base_a": 0.95,
@@ -166,7 +167,7 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad:
 		_renderer.particles.append({
 			"pos": origin + aim_dir * randf_range(0.0, 4.5),
 			"vel": aim_dir.rotated(randf_range(-0.7, 0.7)) * randf_range(10.0, 30.0),
-			"z": 16.2 + randf_range(-0.6, 1.0), "vz": randf_range(4.0, 11.0),
+			"z": base_z + 16.2 + randf_range(-0.6, 1.0), "vz": randf_range(4.0, 11.0),
 			"drag": 3.2, "grav": -10.0,
 			"life": randf_range(0.42, 0.82), "max_life": 0.82,
 			"size": randf_range(2.2, 3.8), "col": Color(0.76, 0.75, 0.73, 0.34), "base_a": 0.34,
@@ -177,7 +178,7 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad:
 	_renderer.particles.append({
 		"pos": player_pos + aim_dir * 3.5,
 		"vel": side * randf_range(24.0, 46.0) + Vector2(randf_range(-10, 10), randf_range(-10, 10)),
-		"z": 16.0, "vz": randf_range(28.0, 46.0), "drag": 3.2, "grav": 135.0,
+		"z": base_z + 16.0, "vz": randf_range(28.0, 46.0), "drag": 3.2, "grav": 135.0,
 		"life": 2.4, "max_life": 2.4, "base_a": 1.0,
 		"size": 1.7, "col": Color("e2be5c"),
 	})
@@ -201,12 +202,12 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad:
 			if not glass_hit.is_empty():
 				_spawn_glass_shatter(probe, dir)
 				continue
-			if _world.collides(probe, 1.5):
+			if _world.collides(probe, 1.5) or (_crowd._apt != null and _crowd._apt.collides(probe, 1.0)):
 				hit_dist = d
 				break
 
 		for actor in _crowd.residents:
-			if actor.fallen:
+			if actor.fallen or absf(float(actor.climb_z) - base_z) > 16.0:
 				continue
 			var to_a: Vector2 = actor.pos - origin
 			var along := to_a.dot(dir)
@@ -222,7 +223,7 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad:
 			"origin": origin, "dir": dir, "dist": hit_dist,
 			"travel": 8.0, "speed": 980.0 if selected != 2 else 820.0,
 			"tail": 11.0 if selected != 2 else 8.0,
-			"z": 16.2, "width": 0.90 if selected != 2 else 0.75,
+			"z": base_z + 16.2, "width": 0.90 if selected != 2 else 0.75,
 			"smoke_life": 0.14, "smoke_max": 0.14,
 		})
 
@@ -236,7 +237,7 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad:
 				_renderer.particles.append({
 					"pos": end_pt,
 					"vel": (-dir).rotated(randf_range(-0.95, 0.95)) * randf_range(30, 82),
-					"z": 13.0, "vz": randf_range(12, 36), "drag": 6.5,
+					"z": base_z + 13.0, "vz": randf_range(12, 36), "drag": 6.5,
 					"life": randf_range(0.14, 0.28), "max_life": 0.28,
 					"size": 1.4, "col": Color(1.0, 0.80, 0.38, 0.96), "base_a": 0.96,
 				})
@@ -244,7 +245,7 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad:
 				_renderer.particles.append({
 					"pos": end_pt,
 					"vel": (-dir).rotated(randf_range(-1.1, 1.1)) * randf_range(8, 26),
-					"z": 12.5, "vz": randf_range(5, 14), "drag": 3.5, "grav": -6.0,
+					"z": base_z + 12.5, "vz": randf_range(5, 14), "drag": 3.5, "grav": -6.0,
 					"life": randf_range(0.35, 0.65), "max_life": 0.65,
 					"size": randf_range(2.0, 3.4), "col": Color(0.68, 0.66, 0.62, 0.45), "base_a": 0.45,
 				})
@@ -266,8 +267,9 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad:
 func melee(player_pos: Vector2, player_angle: float, is_kick: bool) -> Dictionary:
 	var dir := Vector2.RIGHT.rotated(player_angle)
 	var reach := 24.0 if is_kick else 19.0
+	var base_z := _crowd._apt.player_z if (_crowd._apt != null and _crowd._apt.in_building) else 0.0
 	_renderer.slashes.append({
-		"pos": player_pos + dir * 4.0, "z": 12.0 if is_kick else 15.0,
+		"pos": player_pos + dir * 4.0, "z": base_z + (12.0 if is_kick else 15.0),
 		"radius": reach * 0.72, "a0": player_angle - 0.85, "a1": player_angle + 0.85,
 		"col": Color(0.96, 0.90, 0.76, 0.85), "width": 2.4 if is_kick else 1.8,
 		"life": 0.11, "max_life": 0.11,
@@ -278,7 +280,7 @@ func melee(player_pos: Vector2, player_angle: float, is_kick: bool) -> Dictionar
 		_spawn_glass_shatter(glass_hit.pos, dir)
 		hit = true
 	for actor in _crowd.residents:
-		if actor.fallen:
+		if actor.fallen or absf(float(actor.climb_z) - base_z) > 16.0:
 			continue
 		var off: Vector2 = actor.pos - player_pos
 		if off.length() <= reach and off.normalized().dot(dir) > 0.25:
@@ -305,12 +307,12 @@ func _damage_actor(actor: Dictionary, dmg: int, impulse: Vector2) -> bool:
 	actor.hit_twist = randf_range(-0.62, 0.62)
 	actor.squash = Vector2(1.14, 0.86)
 
-	# Unified dark crimson blood impact spray
+	# Unified dark crimson blood impact spray (at actor's exact floor height!)
 	for _i in 8:
 		_renderer.particles.append({
 			"pos": actor.pos,
 			"vel": imp_dir.rotated(randf_range(-0.75, 0.75)) * randf_range(24, 72),
-			"z": randf_range(8.0, 17.0), "vz": randf_range(10.0, 34.0),
+			"z": float(actor.climb_z) + randf_range(8.0, 17.0), "vz": randf_range(10.0, 34.0),
 			"life": randf_range(0.35, 0.78), "max_life": 0.78,
 			"size": randf_range(1.6, 2.5), "col": BLOOD_DARK,
 		})

@@ -64,20 +64,9 @@ func _has_point(point: Vector2) -> bool:
 	return reveal_t > 0.35 and _dial_rect.has_point(point)
 
 
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and _dial_rect.has_point(event.position):
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_vkick += 5.5
-			clock_pause_toggled.emit()
-			accept_event()
-		elif event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_vkick += 6.5
-			clock_step_requested.emit(2.5)
-			accept_event()
-		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_vkick -= 5.0
-			clock_step_requested.emit(-1.5)
-			accept_event()
+func _gui_input(_event: InputEvent) -> void:
+	# Time is strictly real-time survival clock (no manual pause or time-skipping!)
+	pass
 
 
 func _sample_sky_color(h: float) -> Color:
@@ -171,17 +160,27 @@ func _draw() -> void:
 	# Re-draw crisp horizontal brass horizon divider bar over the lower rim of the sun/moon
 	draw_rect(Rect2(top_dial_c.x - r_in, horizon_y, r_in * 2.0, 2.2), Color("a68642"))
 
-	# 5. Lower Engraved Time Plaque (crisp 4-digit clock + phase word + pause dot)
+	# 5. Lower Engraved Time Plaque (crisp 4-digit clock + real-time countdown to Night / Day!)
 	var hh_i := int(floor(hour))
 	var mm_i := int(floor((hour - float(hh_i)) * 60.0))
 	var t_txt := "%02d:%02d" % [hh_i, mm_i]
-	var phase := "深夜" if (hour < 5.0 or hour >= 20.0) else ("清晨" if hour < 8.5 else ("白昼" if hour < 16.0 else "黄昏"))
+	var is_day := (hour >= 6.0 and hour < 18.0)
+	var rem_sec := 0
+	if is_day:
+		# Daytime (06:00..18:00) = 12 real minutes (720s)
+		rem_sec = maxi(0, int(ceil(((18.0 - hour) / 12.0) * 720.0)))
+	else:
+		# Nighttime (18:00..06:00) = 5 real minutes (300s)
+		var rem_h := (6.0 - hour) if hour < 6.0 else (30.0 - hour)
+		rem_sec = maxi(0, int(ceil((rem_h / 12.0) * 300.0)))
+	var rem_m := rem_sec / 60
+	var rem_s := rem_sec % 60
+	var cd_txt := ("距黑夜 %d:%02d" if is_day else "距白天 %d:%02d") % [rem_m, rem_s]
+	var cd_col := Color("e6b86a") if is_day else Color("8ec4f0")
 	var tsz := _font.get_string_size(t_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
-	var psz := _font.get_string_size(phase, HORIZONTAL_ALIGNMENT_CENTER, -1, 9)
-	draw_string(_font, Vector2(top_dial_c.x - tsz.x * 0.5, horizon_y + 13.0), t_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("f0e6cc"))
-	draw_string(_font, Vector2(top_dial_c.x - psz.x * 0.5, horizon_y + 23.0), phase, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("a89872"))
-	if clock_paused:
-		draw_rect(Rect2(top_dial_c.x + tsz.x * 0.5 + 3.0, horizon_y + 6.0, 3.0, 5.0), Color("e6a23c"))
+	var csz := _font.get_string_size(cd_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 9)
+	draw_string(_font, Vector2(top_dial_c.x - tsz.x * 0.5, horizon_y + 12.5), t_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("f0e6cc"))
+	draw_string(_font, Vector2(top_dial_c.x - csz.x * 0.5, horizon_y + 23.0), cd_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, cd_col)
 
 
 func _draw_dial_stack(tex: Texture2D, center: Vector2, sc: float, mod: Color) -> void:

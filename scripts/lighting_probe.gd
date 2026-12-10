@@ -1,0 +1,169 @@
+class_name LightingProbe
+extends RefCounted
+
+# Reusable CPU Mirror of StackRenderer2D's Mathematical Occupancy-Map Ray-Marching Lighting!
+# - Any item / container / pickup with perceived luminance < MIN_INTERACT_LUMINANCE cannot be hovered or interacted with.
+# - Automatically accounts for real-time day/night sunlight, window shafts, indirect diffuse bounce,
+#   streetlights, car/RV headlights, and wall-occluded handheld flashlight beams!
+
+const MIN_INTERACT_LUMINANCE := 0.24
+
+var sun_dir: Vector3 = Vector3(0.55, 0.35, 0.75)
+var sun_color: Color = Color(1.05, 0.88, 0.70)
+var ambient_color: Color = Color(0.36, 0.38, 0.44)
+var active_lights: Array[Dictionary] = []
+
+var occ_origin: Vector2 = Vector2.ZERO
+var occ_ax: Vector2 = Vector2.RIGHT
+var occ_ay: Vector2 = Vector2.DOWN
+var occ_size: Vector2 = Vector2.ONE
+var occ_params: Vector4 = Vector4(0.0, 0.0, 2.0, 0.0) # floor_z, ceil_z, step_len, active
+
+var _occ_tex_ref: Texture2D = null
+var _occ_img: Image = null
+var _occ_w: int = 0
+var _occ_h: int = 0
+
+
+func sync_from_renderer(renderer: StackRenderer2D) -> void:
+	sun_dir = renderer.sun_dir
+	sun_color = renderer.sun_color
+	ambient_color = renderer.ambient_color
+	active_lights = renderer.active_lights
+	occ_origin = renderer.occ_origin
+	occ_ax = renderer.occ_ax
+	occ_ay = renderer.occ_ay
+	occ_size = renderer.occ_size
+	occ_params = renderer.occ_params
+	if renderer.occ_tex != _occ_tex_ref:
+		_occ_tex_ref = renderer.occ_tex
+		if _occ_tex_ref != null:
+			_occ_img = _occ_tex_ref.get_image()
+			if _occ_img != null:
+				_occ_w = _occ_img.get_width()
+				_occ_h = _occ_img.get_height()
+		else:
+			_occ_img = null
+			_occ_w = 0
+			_occ_h = 0
+
+
+func sample_occ(world_xy: Vector2) -> float:
+	if _occ_img == null or _occ_w <= 0 or _occ_h <= 0:
+		return 0.0
+	var rel := world_xy - occ_origin
+	var loc := Vector2(rel.dot(occ_ax), rel.dot(occ_ay))
+	var uv := Vector2(loc.x / maxf(occ_size.x, 1.0), loc.y / maxf(occ_size.y, 1.0))
+	if uv.x < 0.0 or uv.x > 1.0 or uv.y < 0.0 or uv.y > 1.0:
+		return 0.0
+	var px := clampi(int(uv.x * float(_occ_w)), 0, _occ_w - 1)
+	var py := clampi(int(uv.y * float(_occ_h)), 0, _occ_h - 1)
+	return _occ_img.get_pixel(px, py).r
+
+
+func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
+	var sun_d := sun_dir.normalized()
+	var sun_ndl := clampf(sun_d.z, 0.0, 1.0)
+	var occ_active := occ_params.w > 0.5
+	var floor_z := occ_params.x
+	var ceil_z := occ_params.y
+	var step_len := maxf(occ_params.z, 1.4)
+
+	var occ_vol := occ_active and (world_z >= floor_z - 1.5) and (world_z < ceil_z - 0.5)
+	var total_r := ambient_color.r + sun_color.r * sun_ndl
+	var total_g := ambient_color.g + sun_color.g * sun_ndl
+	var total_b := ambient_color.b + sun_color.b * sun_ndl
+
+	if occ_vol:
+		var occ := sample_occ(world_xy)
+		if occ > 0.10 and occ < 0.85:
+			var is_portal := 1.0 if (occ >= 0.42 and occ <= 0.72) else 0.0
+			# (A) Nyquist-safe Direct Sunlight Ray-March (exact mirror of stack_lighting.gdshader!)
+			var sun_vis := is_portal
+			if is_portal < 0.5:
+				var sun_xy_raw := Vector2(sun_d.x, sun_d.y)
+				var sun_xy := sun_xy_raw.normalized() if sun_xy_raw.length() > 0.01 else Vector2(0.0, 1.0)
+				var max_reach := clampf(0.72 / maxf(sun_d.z, 0.28), 0.70, 1.50) * (step_len * 22.0)
+				for s in range(1, 29):
+					var dist_s := float(s) * step_len
+					if dist_s > max_reach:
+						break
+					var so := sample_occ(world_xy + sun_xy * dist_s)
+					if so >= 0.85:
+						sun_vis = 0.0
+						break
+					if so < 0.10 or (so > 0.42 and so < 0.72):
+						sun_vis = clampf(1.0 - (dist_s / max_reach) * 0.65, 0.20, 1.0)
+						break
+
+			# (B) Indirect Window/Sky Diffuse Bounce
+			var bounce := is_portal * 0.85
+			var dirs := [Vector2(1.0, 0.0), Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
+			var b_step := step_len * 1.1
+			var b_max := b_step * 13.0
+			for d in dirs:
+				for k in range(1, 13):
+					var kd := float(k) * b_step
+					var ok := sample_occ(world_xy + (d as Vector2) * kd)
+					if ok >= 0.85:
+						break
+					if ok < 0.10 or (ok > 0.42 and ok < 0.72):
+						bounce += (1.0 - kd / b_max) * 0.45
+						break
+			bounce = clampf(bounce, 0.0, 1.0)
+
+			var day_lum := clampf(sun_color.r * 0.30 + sun_color.g * 0.55 + sun_color.b * 0.15, 0.0, 1.2)
+			var day_k := smoothstep(0.18, 0.78, day_lum)
+			var fill_k := lerpf(0.18, 0.62, day_k)
+			var bounce_k := bounce * lerpf(0.18, 0.86, day_k)
+			var direct_k := (sun_ndl * 0.78 + 0.22) * sun_vis * lerpf(0.45, 0.96, day_k)
+			total_r = ambient_color.r * fill_k + (sun_color.r * 0.45 + ambient_color.r * 0.55) * bounce_k + sun_color.r * direct_k
+			total_g = ambient_color.g * fill_k + (sun_color.g * 0.45 + ambient_color.g * 0.55) * bounce_k + sun_color.g * direct_k
+			total_b = ambient_color.b * fill_k + (sun_color.b * 0.45 + ambient_color.b * 0.55) * bounce_k + sun_color.b * direct_k
+
+	# (C) Dynamic 3D Point & Spot Lights (Flashlight, Streetlights, RV Headlights) with wall occlusion!
+	var pos_3d := Vector3(world_xy.x, world_xy.y, world_z)
+	for lt in active_lights:
+		var lp: Vector2 = lt.pos
+		var lz := float(lt.z)
+		var rad := float(lt.radius)
+		var to_l := Vector3(lp.x, lp.y, lz) - pos_3d
+		var dist := to_l.length()
+		if dist >= rad:
+			continue
+		var cone_cos := float(lt.get("cone_cos", -1.0))
+		var l_vis := 1.0
+		if occ_vol and cone_cos > -0.5:
+			var seg := lp - world_xy
+			var seg_len := seg.length()
+			var seg_dir := seg / maxf(seg_len, 0.001)
+			var l_step := maxf(step_len * 1.1, seg_len / 30.0)
+			for s in range(1, 31):
+				var ds := float(s) * l_step
+				if ds >= seg_len - step_len * 0.8:
+					break
+				if sample_occ(world_xy + seg_dir * ds) >= 0.85:
+					l_vis = 0.0
+					break
+		if l_vis <= 0.01:
+			continue
+		var att := 1.0 - (dist / rad)
+		att = att * att
+		if cone_cos > -0.5:
+			var d_xy := world_xy - lp
+			var d_len := d_xy.length()
+			var to_px := d_xy / maxf(d_len, 0.0001)
+			var ldir2: Vector2 = lt.get("dir", Vector2.RIGHT)
+			var eff_cone := lerpf(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len))
+			att *= smoothstep(eff_cone, eff_cone + 0.28, to_px.dot(ldir2))
+		var col: Color = lt.color
+		total_r += col.r * att * l_vis
+		total_g += col.g * att * l_vis
+		total_b += col.b * att * l_vis
+
+	# Perceived Rec.709 luminance
+	return total_r * 0.2126 + total_g * 0.7152 + total_b * 0.0722
+
+
+func can_interact_at(world_xy: Vector2, world_z: float = 4.0) -> bool:
+	return sample_luminance(world_xy, world_z) >= MIN_INTERACT_LUMINANCE

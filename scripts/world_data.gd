@@ -17,6 +17,9 @@ const TEX_ZOMBIES := [
 	preload("res://assets/sprites/zombie_1.png"),
 	preload("res://assets/sprites/zombie_2.png"),
 ]
+const TEX_ZOMBIE_BURN_1 := preload("res://assets/sprites/zombie_burn_1.png")
+const TEX_ZOMBIE_BURN_2 := preload("res://assets/sprites/zombie_burn_2.png")
+const TEX_ZOMBIE_SKELETON := preload("res://assets/sprites/zombie_skeleton.png")
 const TEX_CARS := [
 	preload("res://assets/sprites/car_0.png"),
 	preload("res://assets/sprites/car_1.png"),
@@ -48,12 +51,45 @@ const TEX_UI_FLASHLIGHT_HD := preload("res://assets/sprites/ui_item_flashlight_h
 const TEX_BATTERY := preload("res://assets/sprites/prop_battery.png")
 const TEX_UI_BATTERY_HD := preload("res://assets/sprites/ui_item_battery_hd.png")
 const TEX_UI_HAND_FP := preload("res://assets/sprites/ui_hand_fp_stack.png")
-const TEX_RV_EXTERIOR := preload("res://assets/sprites/prop_rv_exterior.png")
-const TEX_RV_FLOOR := preload("res://assets/sprites/rv_interior_floor.png")
-const TEX_RV_BED := preload("res://assets/sprites/rv_prop_bed.png")
-const TEX_RV_BENCH := preload("res://assets/sprites/rv_prop_bench.png")
-const TEX_RV_CRATES := preload("res://assets/sprites/rv_prop_crates.png")
-const TEX_RV_KITCHEN := preload("res://assets/sprites/rv_prop_kitchen.png")
+const TEX_UI_HAND_SCOOP := preload("res://assets/sprites/ui_hand_scoop_stack.png")
+const TEX_RV_FLOOR := preload("res://assets/sprites/rv_floor.png")
+const TEX_RV_BODY_BAKED := preload("res://assets/sprites/rv_body_baked.png")
+const TEX_RV_DOOR := preload("res://assets/sprites/rv_door.png")
+const TEX_RV_ROOF := preload("res://assets/sprites/rv_roof.png")
+const TEX_RV_SEAT := preload("res://assets/sprites/rv_prop_seat.png")
+const TEX_RV_FRIDGE := preload("res://assets/sprites/rv_prop_fridge.png")
+const TEX_RV_CABINET := preload("res://assets/sprites/rv_prop_cabinet.png")
+const TEX_BLUEPRINT := preload("res://assets/sprites/prop_blueprint.png")
+const TEX_UI_BLUEPRINT_HD := preload("res://assets/sprites/ui_item_blueprint_hd.png")
+const TEX_RV_MOD_RAIN_ROOF := preload("res://assets/sprites/rv_mod_rain_roof.png")
+const TEX_RV_MOD_WATER_TANK := preload("res://assets/sprites/rv_mod_water_tank.png")
+const TEX_UI_WATER_TANK_HD := preload("res://assets/sprites/ui_water_tank_hd_stack.png")
+const TEX_UI_MECH_BTN := preload("res://assets/sprites/ui_mech_btn_stack.png")
+const TEX_SCRAP := preload("res://assets/sprites/prop_scrap.png")
+const TEX_UI_SCRAP_HD := preload("res://assets/sprites/ui_item_scrap_hd.png")
+const TEX_PCB := preload("res://assets/sprites/prop_pcb.png")
+const TEX_UI_PCB_HD := preload("res://assets/sprites/ui_item_pcb_hd.png")
+const TEX_SPONGE := preload("res://assets/sprites/prop_sponge.png")
+const TEX_UI_SPONGE_HD := preload("res://assets/sprites/ui_item_sponge_hd.png")
+const TEX_MANUAL := preload("res://assets/sprites/prop_manual.png")
+const TEX_UI_MANUAL_HD := preload("res://assets/sprites/ui_item_manual_hd.png")
+const TEX_UI_MANUAL_PAPER := preload("res://assets/sprites/ui_manual_paper_stack.png")
+const TEX_UI_NOTEBOOK_TABS := preload("res://assets/sprites/ui_notebook_tabs_stack.png")
+const TEX_MOUTAI := preload("res://assets/sprites/prop_moutai.png")
+const TEX_UI_MOUTAI_HD := preload("res://assets/sprites/ui_item_moutai_hd.png")
+const TEX_GOLD_BAR := preload("res://assets/sprites/prop_gold_bar.png")
+const TEX_UI_GOLD_BAR_HD := preload("res://assets/sprites/ui_item_gold_bar_hd.png")
+const TEX_UI_INSPECT_MOUTAI_REAL := preload("res://assets/sprites/ui_inspect_moutai_real.png")
+const TEX_UI_INSPECT_MOUTAI_FAKE := preload("res://assets/sprites/ui_inspect_moutai_fake.png")
+
+# Extraction-shooter (搜打撤) Collectible Rarity Tiers
+const RARITY_DEFS := {
+	"green":  {"label": "精良", "col": Color(0.30, 0.88, 0.46), "glow": Color(0.24, 0.86, 0.42)},
+	"blue":   {"label": "稀有", "col": Color(0.32, 0.68, 0.98), "glow": Color(0.24, 0.62, 0.98)},
+	"purple": {"label": "史诗", "col": Color(0.76, 0.42, 0.98), "glow": Color(0.72, 0.34, 0.98)},
+	"gold":   {"label": "传说", "col": Color(0.98, 0.78, 0.24), "glow": Color(0.98, 0.74, 0.18)},
+	"red":    {"label": "绝密", "col": Color(0.98, 0.26, 0.26), "glow": Color(0.98, 0.20, 0.20)},
+}
 const TEX_WEAR_BACKPACK := preload("res://assets/sprites/prop_wear_backpack.png")
 const TEX_UI_CHARS_HD := [
 	preload("res://assets/sprites/ui_char_hd_0.png"),
@@ -70,6 +106,9 @@ const TEX_SHELF := preload("res://assets/sprites/prop_shelf.png")
 const TEX_FRIDGE := preload("res://assets/sprites/prop_fridge.png")
 const TEX_FRIDGE_OPENED := preload("res://assets/sprites/prop_fridge_opened.png")
 const TEX_UI_FRIDGE_HD := preload("res://assets/sprites/ui_fridge_hd_stack.png")
+const TEX_UI_RV_FRIDGE_HD := preload("res://assets/sprites/ui_rv_fridge_hd_stack.png")
+const TEX_UI_RV_CABINET_HD := preload("res://assets/sprites/ui_rv_cabinet_hd_stack.png")
+const TEX_UI_NAV_BTN := preload("res://assets/sprites/ui_nav_btn_stack.png")
 const TEX_COUNTER := preload("res://assets/sprites/prop_counter.png")
 const TEX_REVOLVER := preload("res://assets/sprites/prop_revolver.png")
 const TEX_GIB_ARM := preload("res://assets/sprites/prop_gib_arm.png")
@@ -77,28 +116,95 @@ const TEX_GIB_LEG := preload("res://assets/sprites/prop_gib_leg.png")
 const TEX_BLDG_TALL := preload("res://assets/sprites/building_tall.png")
 const TEX_BLDG_MID := preload("res://assets/sprites/building_mid.png")
 const TEX_BLDG_WARM := preload("res://assets/sprites/building_warm.png")
+const TEX_APT_BASE_W := preload("res://assets/sprites/apt_base_wing_w.png")
+const TEX_APT_BASE_E := preload("res://assets/sprites/apt_base_wing_e.png")
+const TEX_APT_STAIR_GROUND := preload("res://assets/sprites/apt_stairwell_ground.png")
+const TEX_APT_STAIR_LOWER := preload("res://assets/sprites/apt_stairwell_lower.png")
+const TEX_APT_STAIR_UPPER := preload("res://assets/sprites/apt_stairwell_upper.png")
+const TEX_APT_STAIR_TOP := preload("res://assets/sprites/apt_stairwell_top.png")
+const TEX_APT_LANDING_NORTH := preload("res://assets/sprites/apt_landing_slab_north.png")
+const TEX_APT_LANDING_SOUTH := preload("res://assets/sprites/apt_landing_slab_south.png")
+const TEX_APT_WING_EXT_W := preload("res://assets/sprites/apt_wing_ext_w.png")
+const TEX_APT_WING_EXT_E := preload("res://assets/sprites/apt_wing_ext_e.png")
+const TEX_APT_ROOF := preload("res://assets/sprites/apt_roof.png")
+const TEX_APT_DOOR := preload("res://assets/sprites/apt_door.png")
+const TEX_APT_ROOM_DOOR := preload("res://assets/sprites/apt_room_door.png")
+const TEX_APT_ROOF_DOOR := preload("res://assets/sprites/apt_roof_door.png")
+const TEX_APT_DINING_TABLE := preload("res://assets/sprites/apt_dining_table.png")
+const TEX_APT_BOX_HOVER := preload("res://assets/sprites/apt_box_hover.png")
+const TEX_APT_HOVER_FRIDGE := preload("res://assets/sprites/apt_hover_fridge.png")
+const TEX_APT_HOVER_WARDROBE := preload("res://assets/sprites/apt_hover_wardrobe.png")
+const TEX_APT_HOVER_CABINET := preload("res://assets/sprites/apt_hover_cabinet.png")
+const TEX_APT_OCC_W := preload("res://assets/sprites/apt_occ_w.png")
+const TEX_APT_OCC_E := preload("res://assets/sprites/apt_occ_e.png")
+const TEX_APT_FULL_OCC := preload("res://assets/sprites/apt_full_occ.png")
+const TEX_APT_OCC_STAIR := preload("res://assets/sprites/apt_occ_stair.png")
+const TEX_RV_OCC := preload("res://assets/sprites/rv_occ.png")
+const TEX_DISTRICT_OCC := preload("res://assets/sprites/district_occ.png")
+const TEX_APT_ROOM_CAPS_W := {
+	"living": preload("res://assets/sprites/apt_cap_living_w.png"),
+	"kitchen": preload("res://assets/sprites/apt_cap_kitchen_w.png"),
+	"master_bed": preload("res://assets/sprites/apt_cap_master_bed_w.png"),
+	"bath": preload("res://assets/sprites/apt_cap_bath_w.png"),
+	"second_bed": preload("res://assets/sprites/apt_cap_second_bed_w.png"),
+}
+const TEX_APT_ROOM_CAPS_E := {
+	"living": preload("res://assets/sprites/apt_cap_living_e.png"),
+	"kitchen": preload("res://assets/sprites/apt_cap_kitchen_e.png"),
+	"master_bed": preload("res://assets/sprites/apt_cap_master_bed_e.png"),
+	"bath": preload("res://assets/sprites/apt_cap_bath_e.png"),
+	"second_bed": preload("res://assets/sprites/apt_cap_second_bed_e.png"),
+}
+const TEX_APT_UNITS := {
+	101: preload("res://assets/sprites/apt_unit_101.png"),
+	102: preload("res://assets/sprites/apt_unit_102.png"),
+	201: preload("res://assets/sprites/apt_unit_201.png"),
+	202: preload("res://assets/sprites/apt_unit_202.png"),
+	301: preload("res://assets/sprites/apt_unit_301.png"),
+	302: preload("res://assets/sprites/apt_unit_302.png"),
+	401: preload("res://assets/sprites/apt_unit_401.png"),
+	402: preload("res://assets/sprites/apt_unit_402.png"),
+	501: preload("res://assets/sprites/apt_unit_501.png"),
+	502: preload("res://assets/sprites/apt_unit_502.png"),
+}
 const TEX_TREE := preload("res://assets/sprites/tree.png")
+const TEX_TREE_REAL := [
+	preload("res://assets/sprites/tree_real_0.png"),
+	preload("res://assets/sprites/tree_real_1.png"),
+	preload("res://assets/sprites/tree_real_2.png"),
+	preload("res://assets/sprites/tree_real_3.png"),
+	preload("res://assets/sprites/tree_real_4.png"),
+	preload("res://assets/sprites/tree_real_5.png"),
+]
 const TEX_LAMP := preload("res://assets/sprites/lamp.png")
 const TEX_BOTTLE := preload("res://assets/sprites/water_bottle.png")
 
-const WORLD_LIMIT := 440.0
+const WORLD_LIMIT := 472.0
 const SPEEDS := [28.0, 48.0, 74.0, 102.0, 130.0]
 const SHOP_POS := Vector2(132.0, -134.0)
-const SHOP_INTERIOR_RECT := Rect2(86.0, -168.0, 92.0, 72.0)
+const SHOP_INTERIOR_RECT := Rect2(88.0, -165.0, 88.0, 60.0)
 const DOOR_POS := Vector2(132.0, -103.0)
 
-# [hour, cool_ambient_hex, warm_sun_hex, bg_hex, night_mix]
-# Rich warm/cool split-toned realistic lighting across 24 hours!
+# [hour, cool_ambient_hex, warm_sun_hex, bg_hex, night_mix, atmo_tint_hex]
+# Silky 24h Atmospheric Keyframes (C1-smoothstepped across 夜晚 / 黎明 / 日出 / 清晨 / 正午 / 下午 / 傍晚 / 入夜)
 const LIGHTING := [
-	[0.0,  "162238", "0a1020", "0e1422", 1.0],
-	[5.5,  "2a344c", "a8603c", "1a1e2a", 0.65],
-	[7.5,  "3c4a60", "e4aa72", "2c323c", 0.08],
-	[12.5, "445264", "ebe4d4", "383e46", 0.0],
-	[16.5, "32425c", "f29a52", "262c38", 0.14],
-	[18.5, "24304a", "c25a38", "1a202e", 0.62],
-	[20.5, "18243c", "0e1628", "101624", 0.96],
-	[24.0, "162238", "0a1020", "0e1422", 1.0],
+	[0.0,  "121e36", "223862", "0a101d", 1.00, "8aa4d0"],  # 夜晚 (Midnight)
+	[4.5,  "15213c", "283e68", "0c1322", 0.96, "8fa6d2"],  # 深夜 (Pre-dawn)
+	[5.4,  "2d2c52", "c87664", "1a1b32", 0.62, "cba0b8"],  # 黎明 (Dawn: violet shadow + soft rose)
+	[6.3,  "3e4c6c", "f2a878", "242e42", 0.28, "e2c6c2"],  # 日出 (Sunrise: warm peach-gold low sun)
+	[7.8,  "4c6682", "fae0a8", "2e3e50", 0.06, "e2eef8"],  # 清晨 (Morning: crisp cool blue + soft gold)
+	[10.2, "5a6e82", "fff5e0", "3e4956", 0.00, "fafcff"],  # 上午
+	[12.2, "687a8c", "fffcf0", "4a5562", 0.00, "ffffff"],  # 正午 (Noon: peak blazing sun, shortest shadows)
+	[14.8, "506076", "fce0a6", "36404e", 0.02, "f8ecd8"],  # 午后
+	[16.5, "3e4662", "f6a85c", "292e3e", 0.16, "f2cfa8"],  # 下午 (Golden Hour: rich honey-amber)
+	[17.8, "2c284c", "e86434", "1c192e", 0.52, "e69278"],  # 傍晚 (Sunset: deep copper-orange low sun)
+	[18.8, "1e2444", "5c4a68", "13172c", 0.82, "a89ec6"],  # 暮色 (Twilight: cool violet-indigo)
+	[19.8, "14203a", "263a64", "0c1220", 0.97, "8fa6d2"],  # 入夜 (Nightfall)
+	[24.0, "121e36", "223862", "0a101d", 1.00, "8aa4d0"],  # 夜晚
 ]
+
+# Track shadow-casting building/tree footprints for real-time zombie sunlight/shadow detection
+var shadow_casters: Array[Dictionary] = []
 
 var static_props: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
@@ -106,6 +212,7 @@ var lamps: Array[Vector2] = []
 var bottles: Array[Dictionary] = []
 var ammo_pickups: Array[Dictionary] = []
 var battery_pickups: Array[Dictionary] = []
+var misc_pickups: Array[Dictionary] = []
 var glass_panels: Array[Dictionary] = []
 var searchable_containers: Array[Dictionary] = []
 var revolver_pickup: Dictionary = {}
@@ -117,11 +224,16 @@ var door_broken: bool = false
 func build_district() -> void:
 	static_props.clear()
 	colliders.clear()
+	shadow_casters.clear()
 	lamps.clear()
 	bottles.clear()
+	misc_pickups.clear()
 	glass_panels.clear()
 	door_open = false
 	door_broken = false
+
+	# Convenience store shadow caster (roof + walls height ~36)
+	shadow_casters.append({"rect": Rect2(84, -169, 96, 70), "height": 36.0})
 
 	# --- Enterable 2020s Chinese Corner Convenience Store (NE quadrant, realistic 96x72 footprint) ---
 	for seg in 5:
@@ -194,10 +306,10 @@ func build_district() -> void:
 	_add_prop_box(TEX_COUNTER, 15, Vector2(106, -124), Vector2(22, 8))
 
 	# Revolver, Flashlight, Batteries & .38 ammo boxes inside the convenience store!
-	revolver_pickup = {"pos": Vector2(107, -124), "z_offset": 10.5, "collected": false}
-	flashlight_pickup = {"pos": Vector2(114, -124), "z_offset": 10.5, "collected": false}
+	revolver_pickup = {"pos": Vector2(107, -124), "z_offset": 12.8, "collected": false}
+	flashlight_pickup = {"pos": Vector2(114, -124), "z_offset": 12.8, "collected": false}
 	ammo_pickups = [
-		{"pos": Vector2(100, -124), "z_offset": 10.5, "count": 6, "collected": false},
+		{"pos": Vector2(100, -124), "z_offset": 12.8, "count": 6, "collected": false},
 		{"pos": Vector2(138, -142), "z_offset": 0.0,  "count": 6, "collected": false},
 	]
 	battery_pickups = [
@@ -205,12 +317,10 @@ func build_district() -> void:
 		{"pos": Vector2(146, -126), "z_offset": 0.0, "collected": false},
 	]
 
-	# Surrounding weathered city blocks (spaced cleanly around the larger 96x72 convenience store)
-	_add_building(TEX_BLDG_TALL, 44, Vector2(-126, -126), Vector2(40, 32))
-	_add_building(TEX_BLDG_WARM, 40, Vector2(-190, -124), Vector2(38, 30))
-	_add_building(TEX_BLDG_MID, 36, Vector2(-124, -192), Vector2(36, 28))
-	_add_building(TEX_BLDG_TALL, 44, Vector2(-264, -126), Vector2(40, 32))
+	# 5-story 1980s Chinese residential slab apartment shadow caster (native 1:1 320x164 at (-248, -172)!)
+	shadow_casters.append({"rect": Rect2(-408, -254, 320, 164), "height": 171.0})
 
+	# Surrounding weathered city blocks (NW quadrant cleared for the enterable 5-story 1980s apartment building!)
 	_add_building(TEX_BLDG_MID, 36, Vector2(222, -124), Vector2(36, 28))
 	_add_building(TEX_BLDG_TALL, 44, Vector2(132, -214), Vector2(40, 32))
 	_add_building(TEX_BLDG_WARM, 40, Vector2(282, -126), Vector2(38, 30))
@@ -223,15 +333,30 @@ func build_district() -> void:
 	_add_building(TEX_BLDG_TALL, 44, Vector2(-126, 268), Vector2(40, 32))
 	_add_building(TEX_BLDG_MID, 36, Vector2(-280, 126), Vector2(36, 28))
 
-	# Overgrown autumn trees
+	# Realistic muted 1:1 residential courtyard & street trees with procedural variety (shape, size, height & rotation!)
 	var tree_pts: Array[Vector2] = [
 		Vector2(-118, 118), Vector2(-186, 124), Vector2(-124, 192),
 		Vector2(-228, 212), Vector2(-168, 240), Vector2(-248, 152),
-		Vector2(96, 98), Vector2(-96, -96), Vector2(218, 96), Vector2(-226, -96),
+		Vector2(96, 98), Vector2(-74, -84), Vector2(218, 96), Vector2(-462, -104),
+		Vector2(-438, -228), Vector2(-72, -238), Vector2(68, -118),
 	]
+	var t_rng := RandomNumberGenerator.new()
+	t_rng.seed = 19880917
 	for i in tree_pts.size():
-		static_props.append(_make_item(TEX_TREE, 22, 1, 0, tree_pts[i], float(i) * 0.9, 8))
-		colliders.append(Rect2(tree_pts[i] - Vector2(4, 4), Vector2(8, 8)))
+		var t_tex: Texture2D = TEX_TREE_REAL[t_rng.randi() % TEX_TREE_REAL.size()]
+		var t_sc := t_rng.randf_range(0.82, 1.24)
+		var t_h_mul := t_rng.randf_range(0.82, 1.24)
+		var t_rot := t_rng.randf_range(0.0, TAU)
+		var t_item := _make_item(t_tex, 44, 1, 0, tree_pts[i], t_rot, 2)
+		t_item["scale"] = Vector2(t_sc, t_sc)
+		t_item["spacing_mul"] = t_h_mul
+		t_item["wind_sway"] = 1.0
+		t_item["wind_trunk_frac"] = 0.44
+		static_props.append(t_item)
+		var trunk_r := 3.4 * t_sc
+		colliders.append(Rect2(tree_pts[i] - Vector2(trunk_r, trunk_r), Vector2(trunk_r * 2.0, trunk_r * 2.0)))
+		var crown_r := 18.0 * t_sc
+		shadow_casters.append({"rect": Rect2(tree_pts[i] - Vector2(crown_r, crown_r), Vector2(crown_r * 2.0, crown_r * 2.0)), "height": 37.0 * t_h_mul})
 
 	# 4 Corner streetlights
 	var lamp_pts: Array[Vector2] = [
@@ -243,7 +368,7 @@ func build_district() -> void:
 
 	# 3 Collectible mineral water bottles inside the convenience store!
 	# (1 on the checkout counter, 1 in front of the cold drink fridge, 1 by the grocery aisle)
-	bottles.append({"id": 0, "pos": Vector2(102, -124), "z_offset": 10.5, "collected": false})
+	bottles.append({"id": 0, "pos": Vector2(102, -124), "z_offset": 12.8, "collected": false})
 	bottles.append({"id": 1, "pos": Vector2(128, -148), "z_offset": 0.0, "collected": false})
 	bottles.append({"id": 2, "pos": Vector2(134, -126), "z_offset": 0.0, "collected": false})
 
@@ -303,18 +428,111 @@ func sample_lighting(hour: float) -> Dictionary:
 			break
 	var a: Array = LIGHTING[seg]
 	var b: Array = LIGHTING[seg + 1]
-	var t := clampf((hour - float(a[0])) / maxf(0.01, float(b[0]) - float(a[0])), 0.0, 1.0)
-	# True 3D sun arc: rises East (+X) at 6:00, high South (+Y,+Z) at 12:00, sets West (-X) at 18:00
-	var day_angle := ((hour - 6.0) / 12.0) * PI
-	var sun_elev := clampf(sin(day_angle), 0.18, 0.92)
-	var sun_vec := Vector3(cos(day_angle) * 0.85, 0.42, sun_elev).normalized()
+	var raw_t := clampf((hour - float(a[0])) / maxf(0.01, float(b[0]) - float(a[0])), 0.0, 1.0)
+	# C1-continuous smoothstep eliminates color-transition kinks between keyframes!
+	var t := raw_t * raw_t * (3.0 - 2.0 * raw_t)
+	var sun_active := (hour >= 6.0 and hour < 18.0)
+
+	# Continuous 180° sweeping sun arc (East low -> Noon zenith -> West low) smoothly cross-blended with moonlight
+	# Moon arc starts at 18:00 (when day_blend is still high) and cross-blends smoothly across [4.8..6.2] & [18.4..20.2] -> ZERO snap at 19:00-20:00!
+	var day_angle := clampf((hour - 5.0) / 14.2, 0.0, 1.0) * PI
+	var sun_elev := lerpf(0.20, 0.96, pow(sin(day_angle), 0.78))
+	var day_sun_vec := Vector3(cos(day_angle) * 0.94, 0.22 + 0.30 * sin(day_angle), sun_elev).normalized()
+	var night_h := fposmod(hour - 18.0, 24.0) / 12.0
+	var moon_ang := clampf(night_h, 0.0, 1.0) * PI
+	var moon_vec := Vector3(-cos(moon_ang) * 0.52, -0.26, 0.78).normalized()
+	var day_blend := smoothstep(4.8, 6.2, hour) * (1.0 - smoothstep(18.4, 20.2, hour))
+	var sun_vec := moon_vec.lerp(day_sun_vec, day_blend).normalized()
+
+	# Natural sunlight strength modulation (gentle dawn/dusk, crisp balanced noon without white-out, soft moonlight at night)
+	var solar_power := lerpf(0.72, 0.98, sin(day_angle)) * day_blend + 0.85 * (1.0 - day_blend)
+	var sun_col := Color(a[2]).lerp(Color(b[2]), t)
+	sun_col = Color(sun_col.r * solar_power, sun_col.g * solar_power, sun_col.b * solar_power, 1.0)
+
+	var phase_name := "夜晚"
+	if hour >= 5.0 and hour < 6.5:
+		phase_name = "黎明"
+	elif hour >= 6.5 and hour < 10.5:
+		phase_name = "清晨"
+	elif hour >= 10.5 and hour < 14.5:
+		phase_name = "正午"
+	elif hour >= 14.5 and hour < 17.0:
+		phase_name = "下午"
+	elif hour >= 17.0 and hour < 19.2:
+		phase_name = "傍晚"
+
 	return {
 		"ambient": Color(a[1]).lerp(Color(b[1]), t),
-		"sun": Color(a[2]).lerp(Color(b[2]), t),
+		"sun": sun_col,
 		"bg": Color(a[3]).lerp(Color(b[3]), t),
 		"night_mix": lerpf(float(a[4]), float(b[4]), t),
+		"atmo_tint": Color(a[5]).lerp(Color(b[5]), t),
 		"sun_dir": sun_vec,
+		"sun_active": sun_active,
+		"phase_name": phase_name,
 	}
+
+
+static func shadow_proj_vec(sun_dir: Vector3) -> Vector2:
+	var proj := Vector2(-sun_dir.x, -sun_dir.y) / maxf(sun_dir.z, 0.36)
+	if proj.length() > 1.65:
+		proj = proj.normalized() * 1.65
+	return proj
+
+
+func is_in_shadow(p: Vector2, sun_dir: Vector3, rv: RvSystem = null) -> bool:
+	# Inside the roofed convenience store is always shaded
+	if SHOP_INTERIOR_RECT.has_point(p):
+		return true
+	var proj := shadow_proj_vec(sun_dir)
+	for sc in shadow_casters:
+		var r: Rect2 = sc.rect
+		var sh_vec := proj * (float(sc.height) * 0.85)
+		for k in [0.22, 0.48, 0.74, 1.0]:
+			if r.has_point(p - sh_vec * float(k)):
+				return true
+	if rv != null:
+		var rv_sh := proj * 24.0
+		for k in [0.25, 0.6, 1.0]:
+			var lp := rv.to_local(p - rv_sh * float(k))
+			if absf(lp.x) <= RvSystem.HALF_LEN and absf(lp.y) <= RvSystem.HALF_WID:
+				return true
+	return false
+
+
+func find_nearest_shadow_spot(from_pos: Vector2, sun_dir: Vector3, rv: RvSystem = null) -> Vector2:
+	var proj := shadow_proj_vec(sun_dir)
+	var proj_dir := proj.normalized() if proj.length_squared() > 0.01 else Vector2(-1.0, 0.0)
+	var best_p := from_pos + proj_dir * 48.0
+	var best_score := INF
+	for sc in shadow_casters:
+		var r: Rect2 = sc.rect
+		var h_val := float(sc.height)
+		var sh_vec := proj * (h_val * 0.85)
+		# Prefer the DARKEST deep shadow core hugged right against tall shaded walls (away from sunlit edge)!
+		var c := r.get_center()
+		var half := r.size * 0.5
+		var edge_p := c + Vector2(
+			signf(proj_dir.x) * (half.x + 7.5) if absf(proj_dir.x) > 0.2 else 0.0,
+			signf(proj_dir.y) * (half.y + 7.5) if absf(proj_dir.y) > 0.2 else 0.0
+		)
+		var cand := edge_p + sh_vec * 0.22
+		if collides(cand, 6.0):
+			cand = edge_p + sh_vec * 0.52
+		if collides(cand, 6.0):
+			continue
+		if rv != null and rv.blocks_npc(cand, 6.0):
+			continue
+		if not is_in_shadow(cand, sun_dir, rv):
+			continue
+		var dist := from_pos.distance_to(cand)
+		# Taller buildings produce much darker, deeper shadow cores than small trees -> strongly prefer darkest shadow!
+		var darkness_bonus := minf(h_val * 1.15, 85.0)
+		var score := dist - darkness_bonus
+		if score < best_score:
+			best_score = score
+			best_p = cand
+	return best_p
 
 
 static func _make_item(tex: Texture2D, slices: int, rows: int, row: int, pos: Vector2, rot: float, sh_slice: int) -> Dictionary:
@@ -329,4 +547,6 @@ static func _make_item(tex: Texture2D, slices: int, rows: int, row: int, pos: Ve
 
 func _add_building(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2) -> void:
 	static_props.append(_make_item(tex, slices, 1, 0, pos, 0.0, 2))
-	colliders.append(Rect2(pos - col_size * 0.5, col_size))
+	var r := Rect2(pos - col_size * 0.5, col_size)
+	colliders.append(r)
+	shadow_casters.append({"rect": r, "height": float(slices)})

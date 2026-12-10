@@ -11,6 +11,7 @@ uniform float focus_band = 0.14;
 uniform float blur_strength = 5.8;
 uniform float vignette_strength = 0.36;
 uniform float night_mix = 0.0;
+uniform vec3 atmo_tint = vec3(1.0, 1.0, 1.0);
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
@@ -53,8 +54,9 @@ void fragment() {
 	vec3 shadow_tint = mix(vec3(0.86, 0.94, 1.12), vec3(0.76, 0.88, 1.18), night_mix);
 	vec3 hi_tint = mix(vec3(1.08, 1.01, 0.92), vec3(1.14, 0.98, 0.84), night_mix);
 	vec3 graded = col.rgb * mix(shadow_tint, hi_tint, smoothstep(0.12, 0.68, luma));
+	graded *= mix(vec3(1.0), atmo_tint, 0.34);
 	// Keep realistic post-apocalyptic restraint while preserving rich warm/cool contrast
-	col.rgb = mix(graded, vec3(luma), 0.06);
+	col.rgb = mix(graded, vec3(luma), 0.05);
 
 	// Soft atmospheric vignette
 	vec2 vd = (uv - vec2(0.5)) * vec2(1.12, 1.0);
