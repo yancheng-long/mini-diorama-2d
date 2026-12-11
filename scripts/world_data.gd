@@ -227,6 +227,7 @@ var chunks := WorldChunkManager.new()
 
 var static_props: Array[Dictionary] = []
 var overpass_deck_visuals: Array[Dictionary] = []
+var overpass_ramp_visuals: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
 var lamps: Array[Vector2] = []
 var bottles: Array[Dictionary] = []
@@ -500,6 +501,7 @@ func build_district() -> void:
 	world_half_h = WORLD_LIMIT
 	terrain.clear()
 	overpass_deck_visuals.clear()
+	overpass_ramp_visuals.clear()
 	var ov_y := 356.0
 	var ov_half_w := 59.0
 	terrain.add_ramp(Rect2(-576.0, ov_y - 55.0, 480.0, 110.0), "x", 0.0, TerrainSystem.OVERPASS_Z, true)
@@ -520,16 +522,21 @@ func build_district() -> void:
 			var pp := Vector2(px0, py0)
 			static_props.append(_make_item(TEX_OVERPASS_PIER, 45, 1, 0, pp, 0.0, 1))
 			terrain.layer0_colliders.append(Rect2(pp - Vector2(7.5, 7.5), Vector2(15.0, 15.0)))
-	# West & East 5-part ultra-gentle 4.9-deg sloped concrete ramps (0 -> 8.5 -> 17.0 -> 25.5 -> 34.0 -> 42.5 Z)
-	var r_texs := [TEX_OVERPASS_RAMP_LOW, TEX_OVERPASS_RAMP_LOW, TEX_OVERPASS_RAMP_MID, TEX_OVERPASS_RAMP_MID, TEX_OVERPASS_RAMP_HIGH]
-	for k in 5:
-		var z_base := float(k) * 8.5
-		var rw := _make_item(r_texs[k], 10, 1, 0, Vector2(-528.0 + float(k) * 96.0, ov_y), 0.0, 1)
-		rw["z_offset"] = z_base
-		var re := _make_item(r_texs[k], 10, 1, 0, Vector2( 528.0 - float(k) * 96.0, ov_y), PI,  1)
-		re["z_offset"] = z_base
-		static_props.append(rw)
-		static_props.append(re)
+	# Flat-Deck Angled Ramp Strips with Smooth Curved Transition Bends (ZERO stair-step artifacts, 360-deg camera-aware!)
+	# 10 overlapping 48u strips per 480u ramp; bend_k = 0.48 at bottom/top transitions smoothly bends into flat road/deck!
+	var slope_mag := TerrainSystem.OVERPASS_Z / 480.0
+	for k in 10:
+		var frac := (float(k) + 0.5) / 10.0
+		var bend_k := 0.48 if (k == 0 or k == 9) else 1.0
+		var z_strip := lerpf(-4.2, 38.0, frac)
+		overpass_ramp_visuals.append({
+			"pos": Vector2(-576.0 + frac * 480.0, ov_y), "z": z_strip,
+			"slope_vec": Vector2(slope_mag, 0.0), "bend_k": bend_k,
+		})
+		overpass_ramp_visuals.append({
+			"pos": Vector2( 576.0 - frac * 480.0, ov_y), "z": z_strip,
+			"slope_vec": Vector2(-slope_mag, 0.0), "bend_k": bend_k,
+		})
 	# 2 Full-Width 118u Elevated Viaduct Deck Segments (base_z = 38.0 -> asphalt surface at slice 6 = 43.1 Z; smooth overhead cutaway!)
 	for seg in [["ov_w", -48.0], ["ov_e", 48.0]]:
 		overpass_deck_visuals.append({"id": String(seg[0]), "pos": Vector2(float(seg[1]), ov_y), "z": 38.0})

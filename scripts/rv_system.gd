@@ -493,6 +493,10 @@ static func pickup_visual(kind: String) -> Dictionary:
 			return {"tex": WorldData.TEX_BATTERY, "slices": 4, "ui_tex": WorldData.TEX_UI_BATTERY_HD, "ui_slices": 10, "id": "battery", "name": "干电池", "stack": false, "col": Color("e8a864")}
 
 
+func get_visual_pitch(cam_angle: float) -> float:
+	return -slope_vec.dot(Vector2.RIGHT.rotated(cam_angle)) * 1.45
+
+
 func append_draw_items(
 	draw_items: Array[Dictionary],
 	layer_spacing: float,
@@ -553,7 +557,7 @@ func append_draw_items(
 				"tex": vis.tex, "slices": int(vis.slices), "rows": 1, "row": 0,
 				"pos": pk_world, "rot": angle + 0.25, "scale": Vector2.ONE,
 				"spacing_mul": 1.0, "flash": 0.0, "outline": 1.0 if is_hov_pk else 0.0,
-				"lean_vec": Vector2.ZERO, "z_offset": float(pk.z_offset),
+				"lean_vec": Vector2.ZERO, "z_offset": terrain_z + float(pk.z_offset),
 				"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 			})
 
@@ -592,7 +596,7 @@ func append_draw_items(
 			"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 1.0 if tank_hov else 0.0,
 			"holo": 1.0 if is_bp_t else 0.0, "no_shadow": is_bp_t,
 			"lean_vec": suspension_lean * (36.0 / 48.0), "shadow_slice": 0 if is_bp_t else 1, "lod_step": 1,
-			"z_offset": 2.0, "_depth": 0.0,
+			"z_offset": terrain_z + 2.0, "_depth": 0.0,
 		})
 
 

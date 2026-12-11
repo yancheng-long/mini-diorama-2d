@@ -816,12 +816,17 @@ func _try_start_hotbar_reload() -> void:
 	combat.start_reload(true)
 
 
+func _current_actor_z() -> float:
+	# Rule 17: Single global elevation source of truth for ALL systems (drops, pickups, aim, camera, lighting, audio, zombie isolation).
+	return apt.player_z if apt.in_building else player_terrain_z
+
+
 func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -> void:
 	var drop_dir := Vector2.RIGHT.rotated(_player_angle + randf_range(-0.55, 0.55))
 	var in_rv := rv.is_point_inside(player_pos)
 	var drop_pos: Vector2
 	if in_rv:
-		# Strictly keep items dropped inside the RV on the RV interior floor (local coords that move with the RV!)
+		# Strictly keep items dropped inside the RV on the RV interior floor (local coords + terrain_z that move with the RV!)
 		drop_pos = player_pos + drop_dir * randf_range(5.0, 9.0)
 		if rv.collides_world(drop_pos, 3.0) or not rv.is_point_inside(drop_pos):
 			drop_pos = player_pos
@@ -838,13 +843,13 @@ func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -
 			"z_offset": 0.5, "count": count, "collected": false,
 		})
 	else:
-		# Global Floor-Aware Drop Rule (works uniformly across Street, Convenience Store, Stairwells, Apartments & all future buildings!)
+		# Rule 17: Global Elevation-Aware Drop Rule (Street, Overpass, Hills, Convenience Store, Stairwells, Apartments!)
 		var in_apt := apt.in_building
 		var drop_dist := randf_range(7.0, 11.0) if in_apt else randf_range(12.0, 17.0)
 		drop_pos = player_pos + drop_dir * drop_dist
-		if world.collides(drop_pos, 4.0) or rv.collides_world(drop_pos, 4.0) or apt.collides(drop_pos, 4.0):
+		if world.collides(drop_pos, 4.0, player_road_layer) or rv.collides_world(drop_pos, 4.0) or apt.collides(drop_pos, 4.0):
 			drop_pos = player_pos
-		var drop_z := (apt.player_z + 0.5) if in_apt else 0.0
+		var drop_z := _current_actor_z() + 0.5
 		if item_id == "water":
 			bag = maxi(0, bag - count)
 		elif item_id == "flashlight" and hud.backpack.count_item_total("flashlight") <= 0:
@@ -863,7 +868,7 @@ func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -
 	combat.play_sfx(SFX_PICKUP, -5.0, 0.14)
 	var xform := get_viewport().get_canvas_transform()
 	var up_dir := Vector2.UP.rotated(_cam_angle)
-	var toast_z := (apt.player_z + 14.0) if apt.in_building else 14.0
+	var toast_z := (rv.terrain_z + 14.0) if in_rv else (_current_actor_z() + 14.0)
 	hud.spawn_float_toast(xform * (drop_pos + up_dir * toast_z), "已丢弃 %s" % item_name, Color("e6c884"))
 
 
@@ -1408,8 +1413,9 @@ func _process(delta: float) -> void:
 		_startle_sfx_cd = maxf(0.0, _startle_sfx_cd - world_dt)
 		if not world.shop_door.is_empty() and float(world.shop_door.hit_t) > 0.0:
 			world.shop_door.hit_t = maxf(0.0, float(world.shop_door.hit_t) - world_dt)
-		var player_lit := _flashlight_active() or light_probe.can_interact_at(player_pos, apt.player_z + 8.0)
-		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed, player_lit, _on_zombie_startle, _on_zombie_dark_sound, _on_zombie_wall_slam)
+		var actor_z := _current_actor_z()
+		var player_lit := _flashlight_active() or light_probe.can_interact_at(player_pos, actor_z + 8.0)
+		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed, player_lit, _on_zombie_startle, _on_zombie_dark_sound, _on_zombie_wall_slam, actor_z)
 		_tick_fx(world_dt)
 		_tick_interaction()
 
@@ -1420,8 +1426,9 @@ func _process(delta: float) -> void:
 	var vp_sz := get_viewport_rect().size
 	var xform := get_viewport().get_canvas_transform()
 	var up_dir := Vector2.UP.rotated(_cam_angle)
+	var cur_z := _current_actor_z()
 	var mask_a := _aim_mask_alpha if not (hud.backpack.is_open or hud.radio_menu.is_open or hud.smartwatch.expanded or _dead) else 0.0
-	var p_screen := xform * (player_pos + up_dir * (12.0 + apt.player_z))
+	var p_screen := xform * (player_pos + up_dir * (12.0 + cur_z))
 	var aim_scr_dir := Vector2.RIGHT.rotated(_player_angle - _cam_angle)
 	_aim_mask_mat.set_shader_parameter("u_origin_uv", Vector2(p_screen.x / maxf(1.0, vp_sz.x), p_screen.y / maxf(1.0, vp_sz.y)))
 	_aim_mask_mat.set_shader_parameter("u_aim_dir", aim_scr_dir)
@@ -1429,7 +1436,7 @@ func _process(delta: float) -> void:
 	_aim_mask_mat.set_shader_parameter("u_mask_alpha", mask_a)
 	_aim_mask_mat.set_shader_parameter("u_aspect", vp_sz.x / maxf(1.0, vp_sz.y))
 
-	var top_p := player_pos + up_dir * (apt.player_z + 24.0 * 0.85 * rv.player_scale + 5.0 * rv.player_scale)
+	var top_p := player_pos + up_dir * (cur_z + 24.0 * 0.85 * rv.player_scale + 5.0 * rv.player_scale)
 	var prompt_txt: String = "按 N 恢复和平" if _dead else ""
 	var eq := _equipped_id()
 	hud.update_hud(
@@ -1493,7 +1500,8 @@ func _process(delta: float) -> void:
 			var dur: float = maxf(0.05, float(_active_search.dur))
 			var prog := clampf(float(_active_search.t) / dur, 0.0, 1.0)
 			var is_rv_cont := sc.has("local_pos")
-			var ring_h := (float(sc.get("world_slices", 14)) * 0.55 * _renderer.layer_spacing) * (RvSystem.RV_SCALE * RvSystem.RV_SP_MUL if is_rv_cont else 1.0) + (apt.player_z if sc.has("unit_id") else 0.0)
+			var base_elev := rv.terrain_z if is_rv_cont else (apt.player_z if sc.has("unit_id") else 0.0)
+			var ring_h := (float(sc.get("world_slices", 14)) * 0.55 * _renderer.layer_spacing) * (RvSystem.RV_SCALE * RvSystem.RV_SP_MUL if is_rv_cont else 1.0) + base_elev
 			var ring_world: Vector2 = ring_base + up_dir * ring_h
 			hud.search_ring.set_search_state(true, xform * ring_world, prog, "搜索中")
 			if float(_active_search.t) >= dur:
@@ -1505,7 +1513,7 @@ func _process(delta: float) -> void:
 				hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
 				hud.backpack.open_with_container(sc)
 	elif rv.driving and _exit_drive_hold_t > 0.02:
-		var exit_world: Vector2 = rv.driver_seated_world_pos() + up_dir * 26.0
+		var exit_world: Vector2 = rv.driver_seated_world_pos() + up_dir * (26.0 + rv.terrain_z)
 		hud.search_ring.set_search_state(true, xform * exit_world, clampf(_exit_drive_hold_t / 0.55, 0.0, 1.0), "长按F离座")
 	else:
 		hud.search_ring.set_search_state(false, Vector2.ZERO, 0.0)
@@ -1675,7 +1683,8 @@ func _tick_player(delta: float) -> void:
 	if _interact_t > 0.0:
 		_player_angle = lerp_angle(_player_angle, _interact_angle, minf(1.0, delta * 24.0))
 	elif _has_pointer:
-		var aim_origin := player_pos + Vector2.UP.rotated(_cam_angle) * (apt.player_z + (10.0 if apt.in_building else 0.0))
+		var cur_z := _current_actor_z()
+		var aim_origin := player_pos + Vector2.UP.rotated(_cam_angle) * (cur_z + (10.0 if cur_z > 1.0 else 0.0))
 		var off := get_global_mouse_position() - aim_origin
 		if off.length_squared() > 16.0:
 			_player_angle = lerp_angle(_player_angle, off.angle(), minf(1.0, delta * 22.0))
@@ -1698,7 +1707,7 @@ func _tick_player(delta: float) -> void:
 		if _step_noise_t <= 0.0:
 			_step_noise_t = 0.26 if sprinting else (0.55 if _stealth_crouch else 0.42)
 			var n_rad := 95.0 if sprinting else (12.0 if _stealth_crouch else 42.0)
-			crowd.emit_noise(player_pos, n_rad, apt.player_z if apt.in_building else 0.0, false)
+			crowd.emit_noise(player_pos, n_rad, _current_actor_z(), false)
 	else:
 		_lower_angle = lerp_angle(_lower_angle, _player_angle, minf(1.0, delta * 12.0))
 		_player_row = 0
@@ -1765,7 +1774,7 @@ func _on_zombie_wall_slam(pos: Vector2, z_h: float, slam_dir: Vector2) -> void:
 
 func _on_zombie_startle(pos: Vector2, z_h: float, is_sight: bool) -> void:
 	var dist_p := player_pos.distance_to(pos)
-	var dz := absf(z_h - (apt.player_z if apt.in_building else 0.0))
+	var dz := absf(z_h - _current_actor_z())
 	if dist_p < 190.0 and dz < 42.0:
 		if _startle_sfx_cd <= 0.0:
 			_startle_sfx_cd = 0.28
@@ -1996,7 +2005,7 @@ func _tick_interaction() -> void:
 		var hkind := String(_hovered_interact.get("kind", ""))
 		if _target_requires_light(hkind):
 			var hpos: Vector2 = Vector2(_hovered_interact.get("pos", player_pos))
-			var hz := apt.player_z + 6.0 if apt.in_building else 6.0
+			var hz := _current_actor_z() + 6.0
 			if not _is_target_lit_enough(hpos, hz):
 				_hovered_interact = {}
 
@@ -2021,7 +2030,9 @@ func _is_misc_pickup_visible(mp: Dictionary) -> bool:
 func _is_misc_pickup_hoverable(mp: Dictionary) -> bool:
 	var af := int(mp.get("apt_floor", 0))
 	if af <= 0:
-		return (not apt.in_building) or apt.player_z <= 4.0
+		if apt.in_building and apt.player_z > 4.0:
+			return false
+		return absf(float(mp.get("z_offset", 0.0)) - _current_actor_z()) <= 14.0
 	if af == 6:
 		return apt.on_roof
 	if not apt.in_building or apt.on_roof:
@@ -2073,66 +2084,70 @@ func _find_hover_candidate() -> void:
 		if apt.active_unit_id > 0 or apt.player_z > 4.0:
 			return
 
-	# 1. RV Side Entry Door (exact door-leaf stacked silhouette hit test!)
-	var rv_door_p := rv.cabin_door_pos()
-	var rv_door_hinge := Vector2(10.5, 21.0)
-	var rv_door_center := rv.to_world(rv_door_hinge + Vector2(6.0, 0.0).rotated(rv.door_angle))
-	var hit_rv_door := _mouse_in_stack(
-		mouse_world, rv_door_center, rv.angle + rv.door_angle,
-		WorldData.TEX_RV_DOOR, 40, Vector2.ONE * RvSystem.RV_SCALE, RvSystem.RV_SP_MUL, 0.0, 2.5
-	)
-	if hit_rv_door:
-		_hovered_interact = {
-			"kind": "rv_door", "name": "门",
-			"action": "离开" if inside_rv else "进入",
-			"in_range": player_pos.distance_to(rv_door_p) <= (32.0 if inside_rv else 44.0),
-			"pos": rv_door_p, "top_z": 18.0 if inside_rv else 24.0,
-		}
-		return
-
-	# 1b. RV Exterior Driver Cab Door -> direct board & immediately start driving!
-	if not inside_rv:
-		var cab_p := rv.cab_door_pos()
-		var cab_local := rv.to_local(mouse_world)
-		var hit_cab := (cab_local.x >= 14.0 and cab_local.x <= 35.0 and cab_local.y >= -26.0 and cab_local.y <= -14.0)
-		if hit_cab or _mouse_in_stack(mouse_world, cab_p, rv.angle, WorldData.TEX_RV_DOOR, 40, Vector2(0.42, 0.35), RvSystem.RV_SP_MUL, 0.0, 4.0):
+	# 1. RV Side Entry Door (exact elevation-aware door-leaf stacked silhouette hit test!)
+	var rv_z := rv.terrain_z
+	var up_dir := Vector2.UP.rotated(_cam_angle)
+	var rv_same_elev := absf(rv_z - _current_actor_z()) <= 16.0
+	if rv_same_elev:
+		var rv_door_p := rv.cabin_door_pos()
+		var rv_door_hinge := Vector2(10.5, 21.0)
+		var rv_door_center := rv.to_world(rv_door_hinge + Vector2(6.0, 0.0).rotated(rv.door_angle))
+		var hit_rv_door := _mouse_in_stack(
+			mouse_world, rv_door_center, rv.angle + rv.door_angle,
+			WorldData.TEX_RV_DOOR, 40, Vector2.ONE * RvSystem.RV_SCALE, RvSystem.RV_SP_MUL, rv_z, 2.5
+		)
+		if hit_rv_door:
 			_hovered_interact = {
-				"kind": "rv_cab_door", "name": "门", "action": "驾驶",
-				"in_range": player_pos.distance_to(cab_p) <= 44.0,
-				"pos": cab_p, "top_z": 22.0,
+				"kind": "rv_door", "name": "门",
+				"action": "离开" if inside_rv else "进入",
+				"in_range": player_pos.distance_to(rv_door_p) <= (32.0 if inside_rv else 44.0),
+				"pos": rv_door_p, "top_z": rv_z + (18.0 if inside_rv else 24.0),
 			}
 			return
-		# 1c. RV Exterior Blueprint Ghost OR Built Wasteland Water Tank!
-		if rv.rain_mod_state != "none":
-			var tank_p := rv.water_tank_pos()
-			if _mouse_in_stack(mouse_world, tank_p, rv.angle, WorldData.TEX_RV_MOD_WATER_TANK, 36, Vector2.ONE * RvSystem.RV_SCALE, RvSystem.RV_SP_MUL, 2.0, 4.0):
-				if rv.rain_mod_state == "blueprint":
-					_hovered_interact = {
-						"kind": "rv_blueprint_site",
-						"name": "蓝图",
-						"action": "建造",
-						"in_range": player_pos.distance_to(tank_p) <= 44.0,
-						"pos": tank_p, "top_z": 22.0,
-					}
-					return
-				else:
-					_hovered_interact = {
-						"kind": "rv_water_tank",
-						"name": "蓄水槽",
-						"action": "查看",
-						"in_range": player_pos.distance_to(tank_p) <= 44.0,
-						"pos": tank_p, "top_z": 22.0,
-					}
-					return
 
-	# 2. RV Interior Interactions (exact stacked silhouette hit test for every prop & pickup!)
-	if inside_rv:
+		# 1b. RV Exterior Driver Cab Door -> direct board & immediately start driving!
+		if not inside_rv:
+			var cab_p := rv.cab_door_pos()
+			var cab_local := rv.to_local(mouse_world - up_dir * rv_z)
+			var hit_cab := (cab_local.x >= 14.0 and cab_local.x <= 35.0 and cab_local.y >= -26.0 and cab_local.y <= -14.0)
+			if hit_cab or _mouse_in_stack(mouse_world, cab_p, rv.angle, WorldData.TEX_RV_DOOR, 40, Vector2(0.42, 0.35), RvSystem.RV_SP_MUL, rv_z, 4.0):
+				_hovered_interact = {
+					"kind": "rv_cab_door", "name": "门", "action": "驾驶",
+					"in_range": player_pos.distance_to(cab_p) <= 44.0,
+					"pos": cab_p, "top_z": rv_z + 22.0,
+				}
+				return
+			# 1c. RV Exterior Blueprint Ghost OR Built Wasteland Water Tank!
+			if rv.rain_mod_state != "none":
+				var tank_p := rv.water_tank_pos()
+				if _mouse_in_stack(mouse_world, tank_p, rv.angle, WorldData.TEX_RV_MOD_WATER_TANK, 36, Vector2.ONE * RvSystem.RV_SCALE, RvSystem.RV_SP_MUL, rv_z + 2.0, 4.0):
+					if rv.rain_mod_state == "blueprint":
+						_hovered_interact = {
+							"kind": "rv_blueprint_site",
+							"name": "蓝图",
+							"action": "建造",
+							"in_range": player_pos.distance_to(tank_p) <= 44.0,
+							"pos": tank_p, "top_z": rv_z + 22.0,
+						}
+						return
+					else:
+						_hovered_interact = {
+							"kind": "rv_water_tank",
+							"name": "蓄水槽",
+							"action": "查看",
+							"in_range": player_pos.distance_to(tank_p) <= 44.0,
+							"pos": tank_p, "top_z": rv_z + 22.0,
+						}
+						return
+
+	# 2. RV Interior Interactions (exact elevation-aware stacked silhouette hit test for every prop & pickup!)
+	if inside_rv and rv_same_elev:
 		var seat_p := rv.driver_seat_pos()
-		if _mouse_in_stack(mouse_world, seat_p, rv.angle, WorldData.TEX_RV_SEAT, 32, Vector2.ONE * RvSystem.RV_SCALE, RvSystem.RV_SP_MUL, 0.0, 2.0):
+		if _mouse_in_stack(mouse_world, seat_p, rv.angle, WorldData.TEX_RV_SEAT, 32, Vector2.ONE * RvSystem.RV_SCALE, RvSystem.RV_SP_MUL, rv_z, 2.0):
 			_hovered_interact = {
 				"kind": "rv_driver_seat", "name": "驾驶位", "action": "驾驶",
 				"in_range": player_pos.distance_to(seat_p) <= 32.0,
-				"pos": seat_p, "top_z": 18.0,
+				"pos": seat_p, "top_z": rv_z + 18.0,
 			}
 			return
 		for pk in rv.inner_pickups:
@@ -2140,21 +2155,22 @@ func _find_hover_candidate() -> void:
 				continue
 			var pkp: Vector2 = rv.to_world(Vector2(pk.local_pos))
 			var vis := RvSystem.pickup_visual(String(pk.kind))
-			if _mouse_in_stack(mouse_world, pkp, rv.angle + 0.25, vis.tex, int(vis.slices), Vector2.ONE, 1.0, float(pk.z_offset), 3.0):
+			var pk_z := rv_z + float(pk.z_offset)
+			if _mouse_in_stack(mouse_world, pkp, rv.angle + 0.25, vis.tex, int(vis.slices), Vector2.ONE, 1.0, pk_z, 3.0):
 				_hovered_interact = {
 					"kind": "rv_pickup", "ref": pk, "name": String(vis.name), "action": "拾取",
 					"in_range": player_pos.distance_to(pkp) <= 30.0,
-					"pos": pkp, "top_z": float(pk.z_offset) + 6.0,
+					"pos": pkp, "top_z": pk_z + 6.0,
 				}
 				return
 		for rc in rv.inner_containers:
 			var rcp: Vector2 = rc.pos
-			if _mouse_in_stack(mouse_world, rcp, rv.angle, rc.tex_closed, int(rc.world_slices), Vector2.ONE * RvSystem.RV_SCALE, RvSystem.RV_SP_MUL, 0.0, 2.0):
+			if _mouse_in_stack(mouse_world, rcp, rv.angle, rc.tex_closed, int(rc.world_slices), Vector2.ONE * RvSystem.RV_SCALE, RvSystem.RV_SP_MUL, rv_z, 2.0):
 				var act := "存取物资" if String(rc.id) == "rv_storage" else ("查看" if bool(rc.get("searched_world", false)) else "搜索")
 				_hovered_interact = {
 					"kind": "container", "ref": rc, "name": String(rc.name), "action": act,
 					"in_range": player_pos.distance_to(rcp) <= 34.0,
-					"pos": rcp, "top_z": 18.0,
+					"pos": rcp, "top_z": rv_z + 18.0,
 				}
 				return
 		return
@@ -2261,11 +2277,12 @@ func _tick_camera(delta: float) -> void:
 		cam_turn += 1.0
 	_cam_angle = wrapf(_cam_angle + cam_turn * 1.55 * delta, -PI, PI)
 
-	# Universal smooth interior camera zoom for ALL enterable buildings (Convenience Store + RV) + driving lead!
+	# Universal smooth interior camera zoom + Rule 17 unified elevation tracking!
+	var up_dir := Vector2.UP.rotated(_cam_angle)
 	var pre_zoom := (1.0 - _bag_open_delay / 0.26) * 0.35 if _bag_open_delay > 0.0 else 0.0
 	var bag_zoom_boost := maxf(pre_zoom, hud.backpack.get_open_progress() * 0.65)
 	var target_zoom := _zoom_goal + bag_zoom_boost
-	var target_cam_pos := player_pos
+	var target_cam_pos := player_pos + up_dir * _current_actor_z()
 	var in_or_entering_rv := (not rv.driving) and (rv.is_point_inside(player_pos) or rv.transit_mode in ["enter", "sit_in", "sit_out"])
 	var shop_k := clampf(1.0 - _shop_roof_alpha, 0.0, 1.0)
 	if in_or_entering_rv:
@@ -2273,16 +2290,15 @@ func _tick_camera(delta: float) -> void:
 		if rv.transit_mode == "enter":
 			rv_k = maxf(rv_k, clampf(rv.transit_t / maxf(0.01, rv.transit_dur), 0.0, 1.0))
 		target_zoom = lerpf(_zoom_goal, maxf(_zoom_goal, 4.35), rv_k) + bag_zoom_boost
-		target_cam_pos = player_pos.lerp(rv.pos, 0.35 * rv_k)
+		target_cam_pos = player_pos.lerp(rv.pos, 0.35 * rv_k) + up_dir * rv.terrain_z
 	elif rv.driving:
 		target_zoom = clampf(_zoom_goal - 0.95, 1.58, 1.92)
-		target_cam_pos = rv.pos + Vector2.RIGHT.rotated(rv.angle) * clampf(rv.speed * 0.30, -22.0, 42.0)
+		target_cam_pos = rv.pos + Vector2.RIGHT.rotated(rv.angle) * clampf(rv.speed * 0.30, -22.0, 42.0) + up_dir * rv.terrain_z
 	elif shop_k > 0.01:
 		target_zoom = lerpf(_zoom_goal, maxf(_zoom_goal, 4.05), shop_k) + bag_zoom_boost
 		target_cam_pos = player_pos.lerp(WorldData.SHOP_POS, 0.22 * shop_k)
 	elif apt.in_building or apt.roof_alpha < 0.99:
 		var apt_k := clampf(1.0 - apt.roof_alpha, 0.0, 1.0)
-		var up_dir := Vector2.UP.rotated(_cam_angle)
 		target_zoom = lerpf(_zoom_goal, maxf(_zoom_goal, 2.85), apt_k) + bag_zoom_boost
 		target_cam_pos = player_pos + up_dir * apt.player_z
 	_cam_zoom = lerpf(_cam_zoom, target_zoom, minf(1.0, delta * 5.2))
@@ -2512,11 +2528,31 @@ func _render_frame() -> void:
 	if dark_z_list.size() > StackRenderer2D.MAX_DARK_Z:
 		dark_z_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.d_sq) < float(b.d_sq))
 
-	# Hollow Cutaway 3x HD Class-C Motorhome (EXACT same world-space logic as Convenience Store!)
-	_rv_floor.position = rv.pos
-	_rv_floor.rotation = rv.angle
+	# Hollow Cutaway 3x HD Class-C Motorhome: render floor INSIDE Z-bucketed sprite stack so it ALWAYS sits cleanly above overpass/hills!
+	_rv_floor.visible = false
+	_draw_items.append({
+		"tex": WorldData.TEX_RV_FLOOR, "slices": 1, "rows": 1, "row": 0,
+		"pos": rv.pos, "rot": rv.angle + rv.get_visual_pitch(_cam_angle),
+		"scale": Vector2.ONE * RvSystem.RV_SCALE,
+		"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0, "opacity": 1.0,
+		"lean_vec": Vector2.ZERO, "z_offset": rv.terrain_z + 0.05, "depth_bias": -8.0,
+		"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+	})
 	rv.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search, player_pos, _cam_angle)
 	apt.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search)
+	# Step A3: Angled Flat-Deck Overpass Ramps (reusing existing TEX_OVERPASS_DECK with smooth curved transition bend/stretch!)
+	var cam_right := Vector2.RIGHT.rotated(_cam_angle)
+	for rstrip in world.overpass_ramp_visuals:
+		var sv: Vector2 = rstrip.slope_vec
+		var bk: float = float(rstrip.bend_k)
+		var pitch := -sv.dot(cam_right) * 1.45 * bk
+		_draw_items.append({
+			"tex": WorldData.TEX_OVERPASS_DECK, "slices": 13, "rows": 1, "row": 0,
+			"pos": rstrip.pos, "rot": pitch, "scale": Vector2(0.55, 1.0),
+			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0, "opacity": 1.0,
+			"lean_vec": -sv * (9.5 * bk), "z_offset": float(rstrip.z),
+			"no_shadow": false, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		})
 	# Step A3: Elevated Overpass Viaduct Deck Segments (smooth local cutaway when driving/walking underneath!)
 	for ov in world.overpass_deck_visuals:
 		var op := 1.0
@@ -2535,7 +2571,7 @@ func _render_frame() -> void:
 	# Always render the player in world space (including seated at the steering wheel while driving for multiplayer readability!)
 	var p_sc := rv.player_scale
 	var p_seated := rv.driving or rv.seat_z_offset > 0.05
-	var p_elev_z := apt.player_z if apt.in_building else player_terrain_z
+	var p_elev_z := _current_actor_z()
 	var p_base_z := rv.seat_z_offset + p_elev_z
 	_draw_items.append({
 		"tex": WorldData.TEX_OUTFITS[model_index], "slices": 24, "rows": 15, "row": _player_row,
@@ -2617,7 +2653,7 @@ func _render_frame() -> void:
 		_renderer.occ_ax = ax
 		_renderer.occ_ay = ay
 		_renderer.occ_size = Vector2(210.0, 90.0)
-		_renderer.occ_params = Vector4(0.0, 47.0 * RvSystem.RV_SP_MUL * RvSystem.RV_SCALE * _renderer.layer_spacing, 1.6, 1.0)
+		_renderer.occ_params = Vector4(rv.terrain_z, rv.terrain_z + 47.0 * RvSystem.RV_SP_MUL * RvSystem.RV_SCALE * _renderer.layer_spacing, 1.6, 1.0)
 	else:
 		# Street + Convenience Store global occupancy map (480x480 covering [-480..+480] at 2.0 world-units/px!)
 		_renderer.occ_tex = WorldData.TEX_DISTRICT_OCC
@@ -2629,11 +2665,11 @@ func _render_frame() -> void:
 
 	# Priority 0: Car-Headlight-Style Soft Tactical Flashlight (natural warm beam + casts real dynamic shadows on illuminated targets!)
 	if _flashlight_active():
-		var lens_z := 13.5 * _renderer.layer_spacing + 1.0 + apt.player_z
+		var lens_z := 13.5 * _renderer.layer_spacing + 1.0 + p_elev_z
 		var lens_pos := player_pos + facing_dir * 7.8
 		# True 3D directional spotlight anchored right at player's hand (+2u, NOT +12u!) so close-up items NEVER fall behind the lens!
 		shader_lights.append({
-			"pos": player_pos + facing_dir * 2.0, "z": 11.0 + apt.player_z, "radius": 176.0,
+			"pos": player_pos + facing_dir * 2.0, "z": 11.0 + p_elev_z, "radius": 176.0,
 			"color": Color(1.46, 1.35, 0.98),
 			"cone_cos": 0.64, "dir": facing_dir, "cast_shadow": true,
 		})
@@ -2707,12 +2743,12 @@ func _render_frame() -> void:
 		var rv_head := rv.pos + rv_fwd * 36.0
 		var rv_glow := 1.0 if rv.driving else _night_mix
 		shader_lights.append({
-			"pos": rv_head, "z": 9.0, "radius": 175.0,
+			"pos": rv_head, "z": 9.0 + rv.terrain_z, "radius": 175.0,
 			"color": Color(1.65, 1.50, 1.08) * rv_glow,
 			"cone_cos": 0.62, "dir": rv_fwd,
 		})
 		_light_items.append({
-			"pos": rv.pos + rv_fwd * 46.0, "z": 8.0, "radius": 32.0, "rot": rv.angle,
+			"pos": rv.pos + rv_fwd * 46.0, "z": 8.0 + rv.terrain_z, "radius": 32.0, "rot": rv.angle,
 			"scale": Vector2(1.7, 0.72),
 			"color": Color(1.0, 0.94, 0.72, 0.20 * rv_glow),
 		})
@@ -2720,7 +2756,7 @@ func _render_frame() -> void:
 	_renderer.items = _draw_items
 	_renderer.dark_zombies = dark_z_list
 	_renderer.active_lights = shader_lights
-	_renderer.player_pos_3d = Vector3(player_pos.x, player_pos.y, apt.player_z if apt.in_building else 0.0)
+	_renderer.player_pos_3d = Vector3(player_pos.x, player_pos.y, p_elev_z)
 	_renderer.outline_color = _hover_outline_color_for(_hovered_interact)
 	_renderer.sync_and_redraw(_ground_mat)
 	light_probe.sync_from_renderer(_renderer)

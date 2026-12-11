@@ -455,7 +455,8 @@ func tick(
 	player_lit: bool = true,
 	on_zombie_startle: Callable = Callable(),
 	on_zombie_dark_sound: Callable = Callable(),
-	on_wall_slam: Callable = Callable()
+	on_wall_slam: Callable = Callable(),
+	player_z: float = 0.0
 ) -> void:
 	# Budgeted horde spawning (zero frame spikes)
 	var budget := 4
@@ -467,7 +468,7 @@ func tick(
 		budget -= 1
 
 	_tick_traffic(delta, player_pos)
-	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx, on_destructible_hit, player_lit, on_zombie_startle, on_zombie_dark_sound, on_wall_slam)
+	_tick_residents(delta, player_pos, player_dead, player_immune, on_player_hit, on_blood_drip, sun_active, sun_dir, on_sun_burn_fx, on_destructible_hit, player_lit, on_zombie_startle, on_zombie_dark_sound, on_wall_slam, player_z)
 	_tick_gibs(delta)
 
 
@@ -523,7 +524,8 @@ func _tick_residents(
 	player_lit: bool,
 	on_zombie_startle: Callable,
 	on_zombie_dark_sound: Callable,
-	on_wall_slam: Callable
+	on_wall_slam: Callable,
+	player_z_in: float
 ) -> void:
 	# 1. Build O(N) spatial hash grid (cell = 16 px) for fast zombie-to-zombie separation & WWZ pile density!
 	_grid.clear()
@@ -592,7 +594,8 @@ func _tick_residents(
 		var burning_in_sun := false
 		var apt_st := int(actor.get("apt_stage", -1))
 		var apt_u := int(actor.get("apt_unit", 0))
-		var player_z_cur := _apt.player_z if (_apt != null and _apt.in_building) else 0.0
+		# Global Unified Elevation Isolation Rule: compares actor Z against true player Z (apartments, overpass, hills, lowlands)!
+		var player_z_cur := player_z_in
 		var same_floor := absf(float(actor.climb_z) - player_z_cur) < 16.0
 		if actor.infected:
 			# Detect entering/exiting the 5-story Apartment stairwell & open apartments (identical to player!)
@@ -797,13 +800,13 @@ func _tick_residents(
 					var p_in_shade := _is_in_building_shelter(player_pos) or _world.is_in_shadow(player_pos, sun_dir, _rv)
 					if bp > 0 and ai_st == "investigate":
 						desired_vel = _tick_breach_sweep(actor, delta, p_pos, invest_spd, apt_st, apt_u)
-					elif not player_dead and not player_safe_in_rv and dist_p < 110.0 and p_in_shade and _path_has_no_sun(p_pos, player_pos, sun_active, sun_dir) and (sees_player or float(actor.chase_mem_t) > 0.0):
+					elif not player_dead and not player_safe_in_rv and same_floor and dist_p < 110.0 and p_in_shade and _path_has_no_sun(p_pos, player_pos, sun_active, sun_dir) and (sees_player or float(actor.chase_mem_t) > 0.0):
 						var sdir := _steer_around_obstacles(p_pos, to_player, 5.5, apt_st, apt_u)
 						if _try_bash_blocking_destructible(actor, sdir, apt_st, on_destructible_hit):
 							desired_vel = Vector2.ZERO
 						else:
 							desired_vel = _apply_zombie_gait(actor, sdir, chase_spd, p_pos, dist_p, apt_st, apt_u, true)
-						if dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
+						if same_floor and dist_p < 11.5 and actor.atk_cd <= 0.0 and not player_immune and _can_melee_hit_player(p_pos, player_pos, apt_st, apt_u):
 							actor.atk_cd = 1.1
 							on_player_hit.call(12)
 					else:

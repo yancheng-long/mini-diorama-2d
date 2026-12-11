@@ -157,6 +157,18 @@
      - `overpass_ramp`（5 段 `4.9°` 缓坡匝道，自动接入 `TerrainSystem.add_ramp` 与两侧护栏）。
 - **安全随机生成四道防线（`WorldPropCatalog.can_place_safely` + `make_prop_bundle`）**：今后在任意新街区随机或程序化生成物件时，**必须先通过 `can_place_safely(...)` 校验**（① 边界内 ② 零碰撞重叠 ③ 严禁侵入 `forbidden_zones` 如斑马线/建筑门洞/车行道/匝道口 ④ 满足同类型 `min_spacing` 防扎堆），再通过 `make_prop_bundle(...)` 一键产出 `{item, collider, shadow_caster}`。
 
+### 规则 17：全局统一高度源与跨高度全系统自洽铁律（唯一数学真源，零例外）
+为彻底保证今后无论玩家/载具处于地面、高架桥、斜坡、山地高地、低洼地势还是多层楼宇内，**所有互动、物品掉落、地板遮挡、视角瞄准、手电照明与丧尸攻防绝对不出偏差**，强制执行以下 6 条数学铁律：
+1. **唯一高度真源（`_current_actor_z()`）**：全项目严禁在业务逻辑中硬编码 `0.0` 或单独写 `apt.player_z`；必须统一读取 `_current_actor_z() := apt.player_z if apt.in_building else player_terrain_z`（载具及车内物件/地板/交互/头灯统一叠加 `rv.terrain_z`）。
+2. **所有可移动/高架地板必入 Z 桶**：房车地板（`TEX_RV_FLOOR`）及今后一切可升高的平台/载具地板，**严禁**挂在低 `z_index` 的独立 `Sprite2D` 上（否则在高架桥或高地上会被 `z_index = 0` 的精灵堆叠桥面遮盖），必须以 `slices = 1`、`z_offset = terrain_z + 0.05` 写入 `_draw_items` 参与统一 640 Z 桶排序并跟随坡度旋转。
+3. **交互命中与悬停严格同层隔离**：
+   - 所有 `_mouse_in_stack(...)` 检测必须传入目标真实世界 `z_offset`（如房车门/座/柜/车内掉落物叠加 `rv.terrain_z`，野外掉落物取 `mp.z_offset`），世界坐标转局部坐标（如驾驶室门 `rv.to_local`）必须先减去 `Vector2.UP.rotated(_cam_angle) * target_z`。
+   - 凡跨高度交互（房车外门/内物、野外/高架掉落物），必须先判定 `absf(target_z - _current_actor_z()) <= 16.0`（掉落物 `<= 14.0`），彻底杜绝桥下隔空互动桥上或反之。
+4. **掉落物强制落于当前真实高度**：`_on_backpack_item_dropped` 野外/高架丢弃时碰撞检测传入 `player_road_layer`，落地高度固定为 `drop_z = _current_actor_z() + 0.5`，车内掉落物存相对 `local_pos` 并在渲染/悬停时自动叠加 `rv.terrain_z`。
+5. **相机、瞄准、手电与光照探针统一随高度抬升**：相机目标点 `target_cam_pos`、鼠标瞄准原点 `aim_origin`、手电筒光源/镜头 `z`、房车大灯 `z`、车内占据图 `occ_params`、`player_pos_3d.z` 与声源 `emit_noise` 的 Z 坐标一律叠加当前真实高度。
+6. **丧尸跨高度严格隔离**：`CrowdSystem.tick` 接收当前真实 `player_z`（含高架/地形高度，不再局限于楼内），一切追击目击、白昼阴凉追击与近战攻击必须先校验 `same_floor := absf(actor.climb_z - player_z) < 16.0`，确保桥下丧尸绝不隔空攻击桥上玩家。
+7. **斜坡路面复用平铺精灵堆叠 + 角度变弯法**：今后所有高架匝道/山地缓坡路面**严禁**手绘锯齿阶梯贴图；统一直接复用平整路面精灵堆叠（如 `TEX_OVERPASS_DECK`），拆分为重叠短段按 `cam_right` 投影施加倾斜旋转 `rot` 与 `lean_vec`，并在坡底/坡顶转折段乘以平滑弯曲系数（`bend_k ≈ 0.48`）实现自然顺滑过渡，零新贴图、零锯齿。
+
 ---
 
 ## 4. 代码架构与模块职责
