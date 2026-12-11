@@ -6,8 +6,8 @@ from PIL import Image
 ROOT = r"C:\Users\admin\.gemini\antigravity\scratch\mini-diorama-2d"
 OUT = os.path.join(ROOT, "assets", "sprites", "ground_district.png")
 
-W, H = 960, 960
-HALF = 480
+W, H = 1440, 960
+HALF_W, HALF_H = 720, 480
 ROAD_HALF = 56
 CURB_W = 4
 SIDEWALK_OUT = 86
@@ -40,10 +40,10 @@ def build_pavement():
     ]
 
     for py in range(H):
-        wy = py - HALF
+        wy = py - HALF_H
         ay = abs(wy)
         for px_i in range(W):
-            wx = px_i - HALF
+            wx = px_i - HALF_W
             ax = abs(wx)
 
             in_road_x = (ax <= ROAD_HALF)
@@ -146,7 +146,7 @@ def build_pavement():
 
     # Stamp crisp circular cast-iron road manholes
     for mx, my in manholes:
-        cx, cy = mx + HALF, my + HALF
+        cx, cy = mx + HALF_W, my + HALF_H
         for dy in range(-5, 6):
             for dx in range(-5, 6):
                 d = math.hypot(dx, dy)
@@ -158,7 +158,7 @@ def build_pavement():
 
     # Stamp curbside iron storm drain grates
     for dx0, dy0 in drains:
-        cx, cy = dx0 + HALF, dy0 + HALF
+        cx, cy = dx0 + HALF_W, dy0 + HALF_H
         for dy in range(-2, 3):
             for dx in range(-2, 3):
                 bar = (dx % 2 == 0) or (abs(dy) == 2)

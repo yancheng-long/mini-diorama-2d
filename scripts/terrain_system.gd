@@ -6,7 +6,7 @@ extends RefCounted
 # - Layer 1: Elevated highway overpass decks (+44 Z) entered/exited ONLY via dedicated ramp mouths (zero side-teleporting!)
 # - Zero-flicker overhead bridge cutaway: smoothly fades ONLY the overpass deck tiles directly above the player when driving underneath!
 
-const OVERPASS_Z := 44.0
+const OVERPASS_Z := 43.5
 
 var elevation_zones: Array[Dictionary] = []  # {rect: Rect2, z: float, kind: String}
 var ramps: Array[Dictionary] = []            # {rect: Rect2, axis: String ("x"|"y"), z0: float, z1: float, connects_overpass: bool}
@@ -65,6 +65,19 @@ func _sample_ramp_z(r: Dictionary, pos: Vector2) -> float:
 	else:
 		t = clampf((pos.y - rc.position.y) / maxf(1.0, rc.size.y), 0.0, 1.0)
 	return lerpf(float(r.z0), float(r.z1), t)
+
+
+func get_slope_vec(pos: Vector2, road_layer: int = 0) -> Vector2:
+	# Returns exact world-space gradient (dz/dx, dz/dy) on ramps so vehicles visibly pitch nose-up/down with the slope!
+	for r in ramps:
+		if road_layer == 1 and not bool(r.connects_overpass):
+			continue
+		var rc: Rect2 = r.rect
+		if rc.has_point(pos):
+			if String(r.axis) == "x":
+				return Vector2((float(r.z1) - float(r.z0)) / maxf(1.0, rc.size.x), 0.0)
+			return Vector2(0.0, (float(r.z1) - float(r.z0)) / maxf(1.0, rc.size.y))
+	return Vector2.ZERO
 
 
 func update_road_layer(pos: Vector2, cur_layer: int) -> int:

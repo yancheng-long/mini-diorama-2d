@@ -186,6 +186,11 @@ const TEX_YJ_GUARDRAIL := preload("res://assets/sprites/prop_yj_guardrail.png")
 const TEX_YJ_PHONE_BOOTH := preload("res://assets/sprites/prop_yj_phone_booth.png")
 const TEX_YJ_UTILITY_POLE := preload("res://assets/sprites/prop_yj_utility_pole.png")
 const TEX_YJ_HYDRANT := preload("res://assets/sprites/prop_yj_hydrant.png")
+const TEX_OVERPASS_PIER := preload("res://assets/sprites/env_overpass_pier_hd.png")
+const TEX_OVERPASS_DECK := preload("res://assets/sprites/env_overpass_deck_hd.png")
+const TEX_OVERPASS_RAMP_LOW := preload("res://assets/sprites/env_overpass_ramp_low.png")
+const TEX_OVERPASS_RAMP_MID := preload("res://assets/sprites/env_overpass_ramp_mid.png")
+const TEX_OVERPASS_RAMP_HIGH := preload("res://assets/sprites/env_overpass_ramp_high.png")
 const TEX_BOTTLE := preload("res://assets/sprites/water_bottle.png")
 
 const WORLD_LIMIT := 472.0
@@ -221,6 +226,7 @@ var terrain := TerrainSystem.new()
 var chunks := WorldChunkManager.new()
 
 var static_props: Array[Dictionary] = []
+var overpass_deck_visuals: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
 var lamps: Array[Vector2] = []
 var bottles: Array[Dictionary] = []
@@ -486,6 +492,47 @@ func build_district() -> void:
 	for hp in hyd_pts:
 		static_props.append(_make_item(TEX_YJ_HYDRANT, 11, 1, 0, hp, 0.0, 1))
 		colliders.append(Rect2(hp - Vector2(2.8, 2.8), Vector2(5.6, 5.6)))
+
+	# Step A3: Bespoke 1:1 Yan'an-Style Elevated Overpass Viaduct Sample (y = +356 spanning cleanly over the N-S Avenue!)
+	# - Full 2-lane width (118u total = 112u asphalt matching the existing street -> fits 2 opposing vehicles side by side!)
+	# - Ultra-gentle HALF-SLOPE 4.9-degree ramps (5 segments x 96u = 480u run for 43.5 Z rise!)
+	world_half_w = 708.0
+	world_half_h = WORLD_LIMIT
+	terrain.clear()
+	overpass_deck_visuals.clear()
+	var ov_y := 356.0
+	var ov_half_w := 59.0
+	terrain.add_ramp(Rect2(-576.0, ov_y - 55.0, 480.0, 110.0), "x", 0.0, TerrainSystem.OVERPASS_Z, true)
+	terrain.add_ramp(Rect2(  96.0, ov_y - 55.0, 480.0, 110.0), "x", TerrainSystem.OVERPASS_Z, 0.0, true)
+	terrain.add_overpass_deck(Rect2(-96.0, ov_y - ov_half_w, 96.0, 118.0), TerrainSystem.OVERPASS_Z, "ov_w")
+	terrain.add_overpass_deck(Rect2(  0.0, ov_y - ov_half_w, 96.0, 118.0), TerrainSystem.OVERPASS_Z, "ov_e")
+	# Layer 1 side crash barriers along deck & ramps (prevents driving off the side!)
+	terrain.layer1_colliders.append(Rect2(-576.0, ov_y - ov_half_w - 1.0, 1152.0, 5.0))
+	terrain.layer1_colliders.append(Rect2(-576.0, ov_y + ov_half_w - 4.0, 1152.0, 5.0))
+	# Layer 0 concrete ramp retaining side walls (enter ramps cleanly from west/east mouths, never sideways!)
+	terrain.layer0_colliders.append(Rect2(-576.0, ov_y - ov_half_w, 480.0, 5.0))
+	terrain.layer0_colliders.append(Rect2(-576.0, ov_y + ov_half_w - 5.0, 480.0, 5.0))
+	terrain.layer0_colliders.append(Rect2(  96.0, ov_y - ov_half_w, 480.0, 5.0))
+	terrain.layer0_colliders.append(Rect2(  96.0, ov_y + ov_half_w - 5.0, 480.0, 5.0))
+	# 4 Sculptural Raw-Concrete Y-Piers safely outside the N-S road & sidewalks (x = -86, +86)
+	for px0 in [-86.0, 86.0]:
+		for py0 in [ov_y - 30.0, ov_y + 30.0]:
+			var pp := Vector2(px0, py0)
+			static_props.append(_make_item(TEX_OVERPASS_PIER, 45, 1, 0, pp, 0.0, 1))
+			terrain.layer0_colliders.append(Rect2(pp - Vector2(7.5, 7.5), Vector2(15.0, 15.0)))
+	# West & East 5-part ultra-gentle 4.9-deg sloped concrete ramps (0 -> 8.5 -> 17.0 -> 25.5 -> 34.0 -> 42.5 Z)
+	var r_texs := [TEX_OVERPASS_RAMP_LOW, TEX_OVERPASS_RAMP_LOW, TEX_OVERPASS_RAMP_MID, TEX_OVERPASS_RAMP_MID, TEX_OVERPASS_RAMP_HIGH]
+	for k in 5:
+		var z_base := float(k) * 8.5
+		var rw := _make_item(r_texs[k], 10, 1, 0, Vector2(-528.0 + float(k) * 96.0, ov_y), 0.0, 1)
+		rw["z_offset"] = z_base
+		var re := _make_item(r_texs[k], 10, 1, 0, Vector2( 528.0 - float(k) * 96.0, ov_y), PI,  1)
+		re["z_offset"] = z_base
+		static_props.append(rw)
+		static_props.append(re)
+	# 2 Full-Width 118u Elevated Viaduct Deck Segments (base_z = 38.0 -> asphalt surface at slice 6 = 43.1 Z; smooth overhead cutaway!)
+	for seg in [["ov_w", -48.0], ["ov_e", 48.0]]:
+		overpass_deck_visuals.append({"id": String(seg[0]), "pos": Vector2(float(seg[1]), ov_y), "z": 38.0})
 
 	# 3 Collectible mineral water bottles inside the convenience store!
 	# (1 on the checkout counter, 1 in front of the cold drink fridge, 1 by the grocery aisle)

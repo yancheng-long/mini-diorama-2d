@@ -38,6 +38,7 @@ var seat_state := "none"
 var seat_z_offset := 0.0
 var road_layer: int = 0
 var terrain_z: float = 0.0
+var slope_vec: Vector2 = Vector2.ZERO
 var seat_spacing_mul := 1.0
 
 # Runtime-editable baked body texture (initialized from TEX_RV_BODY_BAKED; supports 3D-printer stamping!)
@@ -501,13 +502,20 @@ func append_draw_items(
 	_cam_angle: float = 0.0
 ) -> void:
 	var inside := is_point_inside(player_pos) and not driving
+	# Camera-aware 2.5D ramp slope pitching:
+	# - visual_pitch tilts the RV nose up/down along the ramp direction at ANY 360-deg camera rotation!
+	# - slope_lean keeps vertical hull slices perpendicular to the ramp surface!
+	var cam_right := Vector2.RIGHT.rotated(_cam_angle)
+	var visual_pitch := -slope_vec.dot(cam_right) * 1.45
+	var draw_ang := angle + visual_pitch
+	var draw_lean := suspension_lean - slope_vec * 9.5
 
 	# 1. ONE single 3D-printer-baked RV hull + ALL static furniture (zero inter-furniture sorting bugs!)
 	draw_items.append({
 		"tex": _body_tex, "slices": 48, "rows": 1, "row": 0,
-		"pos": pos, "rot": angle, "scale": squash * RV_SCALE,
+		"pos": pos, "rot": draw_ang, "scale": squash * RV_SCALE,
 		"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 0.0,
-		"lean_vec": suspension_lean, "z_offset": terrain_z, "shadow_slice": 2, "lod_step": 1, "_depth": 0.0,
+		"lean_vec": draw_lean, "z_offset": terrain_z, "shadow_slice": 2, "lod_step": 1, "_depth": 0.0,
 	})
 
 	# 2. Hinged Side Entry Door (matches exact body lean slope per height slice -> zero gap when driving!)
@@ -516,9 +524,9 @@ func append_draw_items(
 	var door_hov := (String(hovered_interact.get("kind", "")) == "rv_door")
 	draw_items.append({
 		"tex": WorldData.TEX_RV_DOOR, "slices": 40, "rows": 1, "row": 0,
-		"pos": to_world(door_local), "rot": angle + door_angle, "scale": squash * RV_SCALE,
+		"pos": to_world(door_local), "rot": draw_ang + door_angle, "scale": squash * RV_SCALE,
 		"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 1.0 if door_hov else 0.0,
-		"lean_vec": suspension_lean * (40.0 / 48.0), "z_offset": terrain_z, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		"lean_vec": draw_lean * (40.0 / 48.0), "z_offset": terrain_z, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 	})
 
 	# 3. Hover-ONLY highlight overlay for baked interactive furniture (clean, never clutters adjacent props!)
@@ -554,9 +562,9 @@ func append_draw_items(
 	if roof_alpha > 0.004:
 		draw_items.append({
 			"tex": WorldData.TEX_RV_ROOF, "slices": 18, "rows": 1, "row": 0,
-			"pos": pos + suspension_lean * 5.0, "rot": angle, "scale": squash * RV_SCALE,
+			"pos": pos + draw_lean * 5.0, "rot": draw_ang, "scale": squash * RV_SCALE,
 			"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 0.0,
-			"lean_vec": suspension_lean * (18.0 / 48.0), "shadow_slice": 0, "lod_step": 1,
+			"lean_vec": draw_lean * (18.0 / 48.0), "shadow_slice": 0, "lod_step": 1,
 			"z_offset": terrain_z + 47.0 * RV_SP_MUL * RV_SCALE * layer_spacing, "opacity": roof_alpha,
 			"depth_bias": 48.0, "_depth": 0.0,
 		})
@@ -565,11 +573,11 @@ func append_draw_items(
 			var is_bp := (rain_mod_state == "blueprint")
 			draw_items.append({
 				"tex": WorldData.TEX_RV_MOD_RAIN_ROOF, "slices": 12, "rows": 1, "row": 0,
-				"pos": pos + suspension_lean * 5.6, "rot": angle, "scale": squash * RV_SCALE,
+				"pos": pos + draw_lean * 5.6, "rot": draw_ang, "scale": squash * RV_SCALE,
 				"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 0.0,
 				"holo": 1.0 if is_bp else 0.0, "no_shadow": is_bp,
-				"lean_vec": suspension_lean * (12.0 / 48.0), "shadow_slice": 0, "lod_step": 1,
-				"z_offset": 55.0 * RV_SP_MUL * RV_SCALE * layer_spacing, "opacity": roof_alpha,
+				"lean_vec": draw_lean * (12.0 / 48.0), "shadow_slice": 0, "lod_step": 1,
+				"z_offset": terrain_z + 55.0 * RV_SP_MUL * RV_SCALE * layer_spacing, "opacity": roof_alpha,
 				"depth_bias": 56.0, "_depth": 0.0,
 			})
 

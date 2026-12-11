@@ -1401,6 +1401,7 @@ func _process(delta: float) -> void:
 		var sun_active := (_hour >= 6.0 and _hour < 18.0)
 		rv.road_layer = world.terrain.update_road_layer(rv.pos, rv.road_layer)
 		rv.terrain_z = world.terrain.get_elevation(rv.pos, rv.road_layer)
+		rv.slope_vec = rv.slope_vec.lerp(world.terrain.get_slope_vec(rv.pos, rv.road_layer), minf(1.0, world_dt * 10.0))
 		player_road_layer = rv.road_layer if rv.driving else world.terrain.update_road_layer(player_pos, player_road_layer)
 		player_terrain_z = rv.terrain_z if rv.driving else world.terrain.get_elevation(player_pos, player_road_layer)
 		world.terrain.tick_cutaways(world_dt, player_pos, player_road_layer)
@@ -1663,9 +1664,9 @@ func _tick_player(delta: float) -> void:
 			_player_lean = _player_lean.lerp(Vector2.RIGHT.rotated(grip_ang) * 0.85, minf(1.0, delta * 10.0))
 		_upper_row = 14
 		return
-	if not world.collides(player_pos + Vector2(step.x, 0.0), col_rad) and not rv.collides_world(player_pos + Vector2(step.x, 0.0), col_rad) and not apt.collides(player_pos + Vector2(step.x, 0.0), col_rad):
+	if not world.collides(player_pos + Vector2(step.x, 0.0), col_rad, player_road_layer) and not rv.collides_world(player_pos + Vector2(step.x, 0.0), col_rad) and not apt.collides(player_pos + Vector2(step.x, 0.0), col_rad):
 		player_pos.x += step.x
-	if not world.collides(player_pos + Vector2(0.0, step.y), col_rad) and not rv.collides_world(player_pos + Vector2(0.0, step.y), col_rad) and not apt.collides(player_pos + Vector2(0.0, step.y), col_rad):
+	if not world.collides(player_pos + Vector2(0.0, step.y), col_rad, player_road_layer) and not rv.collides_world(player_pos + Vector2(0.0, step.y), col_rad) and not apt.collides(player_pos + Vector2(0.0, step.y), col_rad):
 		player_pos.y += step.y
 
 	# Split orientation:
@@ -2516,19 +2517,34 @@ func _render_frame() -> void:
 	_rv_floor.rotation = rv.angle
 	rv.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search, player_pos, _cam_angle)
 	apt.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search)
+	# Step A3: Elevated Overpass Viaduct Deck Segments (smooth local cutaway when driving/walking underneath!)
+	for ov in world.overpass_deck_visuals:
+		var op := 1.0
+		for od in world.terrain.overpass_decks:
+			if String(od.id) == String(ov.id):
+				op = float(od.deck_alpha)
+				break
+		_draw_items.append({
+			"tex": WorldData.TEX_OVERPASS_DECK, "slices": 13, "rows": 1, "row": 0,
+			"pos": ov.pos, "rot": 0.0, "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0, "opacity": op,
+			"lean_vec": Vector2.ZERO, "z_offset": float(ov.z),
+			"no_shadow": false, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		})
 
 	# Always render the player in world space (including seated at the steering wheel while driving for multiplayer readability!)
 	var p_sc := rv.player_scale
 	var p_seated := rv.driving or rv.seat_z_offset > 0.05
-	var p_base_z := rv.seat_z_offset + (apt.player_z if apt.in_building else player_terrain_z)
+	var p_elev_z := apt.player_z if apt.in_building else player_terrain_z
+	var p_base_z := rv.seat_z_offset + p_elev_z
 	_draw_items.append({
 		"tex": WorldData.TEX_OUTFITS[model_index], "slices": 24, "rows": 15, "row": _player_row,
 		"pos": player_pos, "rot": _lower_angle, "scale": _player_squash * p_sc,
 		"split_layer": 12, "upper_rot": _player_angle, "upper_row": _upper_row,
 		"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
 		"lean_vec": _player_lean * p_sc, "z_offset": p_base_z,
-		"no_shadow": p_seated or apt.in_building,
-		"indoor_shadow": (not p_seated) and (apt.in_building or rv.is_point_inside(player_pos)),
+		"no_shadow": p_seated or apt.in_building or player_terrain_z > 2.0,
+		"indoor_shadow": (not p_seated) and (apt.in_building or rv.is_point_inside(player_pos) or player_terrain_z > 2.0),
 		"shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 	})
 
@@ -2542,12 +2558,12 @@ func _render_frame() -> void:
 				"pos": player_pos + front_dir * (6.2 * p_sc), "rot": _lower_angle,
 				"scale": _wear_bag_squash * p_sc,
 				"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
-				"lean_vec": Vector2.ZERO, "z_offset": apt.player_z, "depth_bias": 0.0,
-				"no_shadow": apt.in_building, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+				"lean_vec": Vector2.ZERO, "z_offset": p_elev_z, "depth_bias": 0.0,
+				"no_shadow": apt.in_building or player_terrain_z > 2.0, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 			})
 		else:
 			var back_dot := down_dir.dot(-facing_dir)
-			var bag_z := 10.5 * p_sc + apt.player_z
+			var bag_z := 10.5 * p_sc + p_elev_z
 			var bag_bias := -10.5 * p_sc * 0.65 + (0.6 if back_dot > 0.25 else -0.8)
 			_draw_items.append({
 				"tex": WorldData.TEX_WEAR_BACKPACK, "slices": 6, "rows": 1, "row": 0,
@@ -2564,7 +2580,7 @@ func _render_frame() -> void:
 			"tex": WorldData.TEX_BOTTLE, "slices": 5, "rows": 1, "row": 0,
 			"pos": player_pos + facing_dir * (5.6 * p_sc), "rot": _player_angle, "scale": Vector2.ONE * p_sc,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
-			"lean_vec": _player_lean * p_sc, "z_offset": 13.5 * p_sc + apt.player_z, "no_shadow": true,
+			"lean_vec": _player_lean * p_sc, "z_offset": 13.5 * p_sc + p_elev_z, "no_shadow": true,
 			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 	elif not _dead and not rv.driving and _equipped_id() == "flashlight":
@@ -2572,7 +2588,7 @@ func _render_frame() -> void:
 			"tex": WorldData.TEX_FLASHLIGHT, "slices": 3, "rows": 1, "row": 0,
 			"pos": player_pos + facing_dir * (5.8 * p_sc), "rot": _player_angle, "scale": Vector2.ONE * p_sc,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
-			"lean_vec": _player_lean * p_sc, "z_offset": 13.5 * p_sc + apt.player_z, "no_shadow": true,
+			"lean_vec": _player_lean * p_sc, "z_offset": 13.5 * p_sc + p_elev_z, "no_shadow": true,
 			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 
