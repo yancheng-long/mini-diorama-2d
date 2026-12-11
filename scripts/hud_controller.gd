@@ -19,6 +19,7 @@ var radio_menu := RadioMenuUI.new()
 var search_ring := SearchRingUI.new()
 var water_tank := WaterTankUI.new()
 var blueprint_build := BlueprintBuildUI.new()
+var lockpick_ui := LockpickUI.new()
 var manual_paper := ManualPaperUI.new()
 var item_inspect := ItemInspectUI.new()
 var hand_cursor := HandCursorUI.new()
@@ -50,6 +51,8 @@ func _ready() -> void:
 	add_child(water_tank)
 	add_child(blueprint_build)
 	blueprint_build.z_index = 1
+	add_child(lockpick_ui)
+	lockpick_ui.z_index = 1
 	add_child(manual_paper)
 	add_child(item_inspect)
 	item_inspect.z_index = 6

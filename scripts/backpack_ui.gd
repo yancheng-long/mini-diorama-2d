@@ -21,6 +21,7 @@ signal item_inspect_requested(item_info: Dictionary)
 var try_load_revolver_cb: Callable = Callable()
 var try_load_battery_cb: Callable = Callable()
 var try_drop_blueprint_cb: Callable = Callable()
+var try_drop_lockpick_cb: Callable = Callable()
 
 const MAX_CAPACITY := 10
 const BELT_SLOT := 44.0
@@ -42,6 +43,7 @@ const ITEM_SPECS := {
 	"manual_water": {"vol": 0, "radius": 22.0, "hd_slices": 10, "hd_scale": 2.15, "usable": true, "use_label": "查阅", "undroppable": true, "caliber": "", "name": "生存笔记本"},
 	"moutai":     {"vol": 1, "radius": 24.0, "hd_slices": 15, "hd_scale": 2.48, "usable": false, "category": "collectible", "rarity": "red", "has_fake": true, "base_value": 2800, "caliber": "", "name": "飞天陈酿"},
 	"gold_bar":   {"vol": 1, "radius": 23.0, "hd_slices": 12, "hd_scale": 2.48, "usable": false, "category": "collectible", "rarity": "red", "has_fake": false, "base_value": 4500, "caliber": "", "name": "足金金条"},
+	"lockpick":   {"vol": 1, "radius": 18.0, "hd_slices": 8,  "hd_scale": 2.45, "usable": false, "rarity": "green", "caliber": "", "name": "开锁器"},
 }
 
 # Outfit color palettes matching WorldData.TEX_OUTFITS[0..5] for the Bongo-Cat portrait!
@@ -337,6 +339,8 @@ func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
 		return WorldData.TEX_UI_MOUTAI_HD
 	if item_id == "gold_bar":
 		return WorldData.TEX_UI_GOLD_BAR_HD
+	if item_id == "lockpick":
+		return WorldData.TEX_UI_LOCKPICK_HD
 	return fallback
 
 
@@ -355,6 +359,7 @@ func _world_tex_for(item_id: String) -> Texture2D:
 		"manual_water": return WorldData.TEX_MANUAL
 		"moutai": return WorldData.TEX_MOUTAI
 		"gold_bar": return WorldData.TEX_GOLD_BAR
+		"lockpick": return WorldData.TEX_LOCKPICK
 	return WorldData.TEX_BOTTLE
 
 
@@ -373,6 +378,7 @@ func _world_slices_for(item_id: String) -> int:
 		"manual_water": return 4
 		"moutai": return 5
 		"gold_bar": return 4
+		"lockpick": return 3
 	return 4
 
 
@@ -1448,6 +1454,12 @@ func _try_release() -> void:
 
 	# 0c. Drop crafting materials directly onto open Blueprint Build UI!
 	if try_drop_blueprint_cb.is_valid() and bool(try_drop_blueprint_cb.call(String(it.id), _mouse_pos)):
+		_dragging = {}
+		_char_vbounce += 4.5
+		return
+
+	# 0d. Drop lockpick directly onto open 3x Keyhole UI!
+	if try_drop_lockpick_cb.is_valid() and bool(try_drop_lockpick_cb.call(String(it.id), _mouse_pos)):
 		_dragging = {}
 		_char_vbounce += 4.5
 		return

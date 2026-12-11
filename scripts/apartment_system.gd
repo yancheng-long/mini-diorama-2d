@@ -113,6 +113,7 @@ func setup() -> void:
 				"floor": f,
 				"is_east": is_east,
 				"name": String(UNIT_NAMES.get(uid, "%d室" % uid)),
+				"locked": (uid in [102, 201, 302, 401, 502]),
 				"door_open": false,
 				"door_angle": 0.0,
 				"door_pos": Vector2(door_x, door_y),
@@ -887,7 +888,7 @@ func get_interactable_candidates(player_pos: Vector2, layer_spacing: float = 0.8
 				"z_offset": z_off,
 				"in_range": player_pos.distance_to(dp) <= 64.0,
 				"name": "门",
-				"action": "关闭" if bool(u.door_open) else "打开",
+				"action": "开锁" if bool(u.get("locked", false)) else ("关闭" if bool(u.door_open) else "打开"),
 			})
 
 	# 1b. Interior wooden room doors inside active apartment (usable from BOTH sides: living room OR that room!)
@@ -916,7 +917,7 @@ func get_interactable_candidates(player_pos: Vector2, layer_spacing: float = 0.8
 				"z_offset": z_rd,
 				"in_range": player_pos.distance_to(dp) <= 58.0,
 				"name": "门",
-				"action": "关闭" if bool(rd.door_open) else "打开",
+				"action": "开锁" if bool(rd.get("locked", false)) else ("关闭" if bool(rd.door_open) else "打开"),
 			})
 
 	# 1c. Draggable Wooden Dining Table inside active apartment (push/pull to clear the kitchen doorway!)

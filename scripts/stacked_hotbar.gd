@@ -619,6 +619,8 @@ func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
 		return WorldData.TEX_UI_MOUTAI_HD
 	if item_id == "gold_bar":
 		return WorldData.TEX_UI_GOLD_BAR_HD
+	if item_id == "lockpick":
+		return WorldData.TEX_UI_LOCKPICK_HD
 	return fallback
 
 
@@ -627,6 +629,8 @@ func _hd_slices_for(item_id: String, fallback: int) -> int:
 		return 12
 	if item_id in ["water", "moutai"]:
 		return 15
+	if item_id == "lockpick":
+		return 8
 	if item_id in ["ammo", "ammo_box", "flashlight", "battery"]:
 		return 10
 	return fallback

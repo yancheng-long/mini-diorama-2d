@@ -13,6 +13,8 @@ const SFX_DOOR := preload("res://assets/audio/door_open.wav")
 const SFX_DOOR_BANG := preload("res://assets/audio/door_bang.wav")
 const SFX_DOOR_BREAK := preload("res://assets/audio/door_break.wav")
 const SFX_ZOMBIE_SHRIEK := preload("res://assets/audio/zombie_shriek.wav")
+const SFX_LOCK_CLICK := preload("res://assets/audio/lock_click.wav")
+const SFX_LOCK_UNLOCK := preload("res://assets/audio/lock_unlock.wav")
 
 static var peaceful_reset := false
 static var saved_view := {}
@@ -200,8 +202,13 @@ func _ready() -> void:
 	_build_debug_time_ui()
 	hud.action_key_pressed.connect(_trigger_key)
 	hud.backpack_toggled.connect(_toggle_backpack)
-	hud.backpack.closed.connect(func(): hud.blueprint_build.close_ui())
+	hud.backpack.closed.connect(func(): hud.blueprint_build.close_ui(); hud.lockpick_ui.close_ui())
 	hud.backpack.try_drop_blueprint_cb = func(iid: String, sp: Vector2): return hud.blueprint_build.try_drop_from_backpack(iid, sp)
+	hud.backpack.try_drop_lockpick_cb = func(iid: String, sp: Vector2): return hud.lockpick_ui.try_insert_lockpick(iid, sp)
+	hud.lockpick_ui.lock_click_sfx.connect(func(c: float): combat.play_sfx(SFX_LOCK_CLICK, lerpf(-9.0, -2.5, c), 0.10))
+	hud.lockpick_ui.door_unlocked.connect(_on_lockpick_door_unlocked)
+	hud.lockpick_ui.lockpick_returned.connect(func(): hud.backpack.add_pouch_item("lockpick", "开锁器", WorldData.TEX_LOCKPICK, 3))
+	hud.lockpick_ui.closed.connect(func(): if hud.backpack.is_open: hud.backpack.close_bag())
 	hud.water_tank.bottle_fill_completed.connect(_on_water_tank_fill_bottle)
 	hud.water_tank.direct_drink_requested.connect(_on_water_tank_direct_drink)
 	hud.water_tank.sponge_replace_requested.connect(_on_water_tank_replace_sponge)
@@ -213,6 +220,7 @@ func _ready() -> void:
 	hud.backpack.add_pouch_item("water", "矿泉水", WorldData.TEX_BOTTLE, 5, Vector2(-52.0, 12.0))
 	hud.backpack.add_pouch_item("moutai", "飞天陈酿", WorldData.TEX_MOUTAI, 5, Vector2(6.0, -14.0), {"is_fake": false})
 	hud.backpack.add_pouch_item("moutai", "飞天陈酿", WorldData.TEX_MOUTAI, 5, Vector2(54.0, 22.0), {"is_fake": true})
+	hud.backpack.add_pouch_item("lockpick", "开锁器", WorldData.TEX_LOCKPICK, 3, Vector2(-18.0, 32.0))
 	hud.backpack.item_inspect_requested.connect(_on_item_inspect_requested)
 	hud.hotbar.backpack_clicked.connect(_toggle_backpack)
 	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
@@ -365,7 +373,7 @@ func _build_debug_time_ui() -> void:
 
 
 func _is_any_modal_ui_open() -> bool:
-	return hud.backpack.is_open or hud.item_inspect.is_open or hud.manual_paper.is_open or hud.water_tank.is_open or hud.blueprint_build.is_open or hud.radio_menu.is_open or hud.smartwatch.expanded
+	return hud.backpack.is_open or hud.item_inspect.is_open or hud.manual_paper.is_open or hud.water_tank.is_open or hud.blueprint_build.is_open or hud.lockpick_ui.is_open or hud.radio_menu.is_open or hud.smartwatch.expanded
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -635,6 +643,14 @@ func _use_blueprint_rain() -> void:
 		combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
 		_spawn_grab_ripple(rv.water_tank_pos(), 14.0)
 		hud.spawn_float_toast(xform * (rv.pos + up_dir * 32.0), "蓝图虚影已部署到房车！靠近交互并投入材料修理建造", Color("72d8ff"))
+
+
+func _on_lockpick_door_unlocked(door_ref: Dictionary) -> void:
+	combat.play_sfx(SFX_LOCK_UNLOCK, -1.0, 0.05)
+	var dpos := Vector2(door_ref.get("door_pos", door_ref.get("pos", player_pos)))
+	crowd.emit_noise(dpos, 45.0, apt.player_z if apt.in_building else 0.0, false)
+	var xp := get_viewport().get_canvas_transform() * (dpos + Vector2.UP.rotated(_cam_angle) * (apt.player_z + 20.0))
+	hud.spawn_float_toast(xp, "门锁已解开", Color("a4f2b4"))
 
 
 func _on_blueprint_build_sfx(step: int, completed: bool) -> void:
@@ -985,6 +1001,14 @@ func do_interact(target: Dictionary) -> void:
 		crowd.emit_noise(target_pos, 75.0, 0.0, false)
 	elif target.kind == "apt_door":
 		var u: Dictionary = target.ref
+		if bool(u.get("locked", false)) and not bool(u.get("broken", false)):
+			_aiming = false
+			_held = false
+			hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+			hud.backpack.open_bag()
+			hud.lockpick_ui.open_for_door(u)
+			combat.play_sfx(SFX_PICKUP, -6.0, 0.08)
+			return
 		apt.toggle_door(u)
 		combat.play_sfx(SFX_DOOR, -4.0, 0.06)
 		crowd.emit_noise(Vector2(u.door_pos), 75.0, apt.player_z, false)
