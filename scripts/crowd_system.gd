@@ -188,6 +188,7 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 		"chase_mem_t": 0.0, "chain_delay": 0.0, "chain_target": Vector2.ZERO,
 		"twitch_t": randf_range(0.8, 2.6), "dark_snd_t": randf_range(0.6, 1.8),
 		"gait_t": randf_range(0.0, 20.0), "slam_cd": 0.0,
+		"breach_phase": 0, "breach_t": 0.0, "breach_dir": Vector2.RIGHT, "breach_entry": Vector2.ZERO,
 		"skeleton": false,
 	}
 	residents.append(actor)
@@ -219,6 +220,10 @@ func emit_noise(center: Vector2, radius: float, source_z: float = 0.0, loud: boo
 			continue
 		var d2: float = Vector2(actor.pos).distance_squared_to(center)
 		if d2 <= r2:
+			# Do not overwrite a breaching zombie's forward push-through target with its own door-break noise!
+			if int(actor.get("breach_phase", 0)) > 0 and center.distance_squared_to(Vector2(actor.get("breach_entry", Vector2.ZERO))) < 144.0:
+				continue
+			actor.breach_phase = 0
 			actor.alert_t = maxf(float(actor.alert_t), 12.0 if loud else 6.0)
 			actor.last_known_pos = center
 			actor.chase_mem_t = maxf(float(actor.chase_mem_t), 6.0 if loud else 4.2)
@@ -258,6 +263,7 @@ func _can_zombie_see_player(actor: Dictionary, player_pos: Vector2, player_lit: 
 
 func _trigger_startle(actor: Dictionary, target_pos: Vector2, is_sight: bool, on_zombie_startle: Callable) -> void:
 	actor.ai_state = "startle"
+	actor.breach_phase = 0
 	var dur := randf_range(0.44, 0.50)
 	actor.state_t = dur
 	actor.state_dur = dur
@@ -302,6 +308,42 @@ func _path_has_no_sun(a: Vector2, b: Vector2, sun_active: bool, sun_dir: Vector3
 	return true
 
 
+func _tick_breach_sweep(actor: Dictionary, delta: float, p_pos: Vector2, invest_spd: float, apt_st: int, apt_u: int) -> Vector2:
+	# Global Post-Breach Room-Sweep Rule:
+	# Phase 1: Stride straight FORWARD through the broken doorway into the room;
+	# Phase 2: Prowl/sweep one cautious loop inside (if player stays silent & unseen, zombie misses them!);
+	# Phase 3: Walk back out of the doorway and return to calm lurk!
+	var bp := int(actor.get("breach_phase", 0))
+	actor.breach_t = float(actor.get("breach_t", 0.0)) - delta
+	var b_tgt := Vector2(actor.last_known_pos)
+	var to_b := b_tgt - p_pos
+	var b_d := to_b.length()
+	if b_d > 7.5 and float(actor.breach_t) > 0.0:
+		var bdir := _steer_around_obstacles(p_pos, to_b, 5.5, apt_st, apt_u)
+		return _apply_zombie_gait(actor, bdir, invest_spd * 0.78, p_pos, b_d, apt_st, apt_u, false)
+	var bd := Vector2(actor.get("breach_dir", Vector2.RIGHT))
+	var be := Vector2(actor.get("breach_entry", p_pos))
+	if bp == 1:
+		var side := Vector2(-bd.y, bd.x) * (1.0 if (int(actor.uid) % 2 == 0) else -1.0)
+		var cand := p_pos + side * 26.0 + bd * 8.0
+		if _blocked_for_npc(cand, 5.5, apt_st, apt_u):
+			cand = p_pos - side * 26.0 + bd * 8.0
+		actor.breach_phase = 2
+		actor.breach_t = 2.8
+		actor.last_known_pos = cand
+		actor.chase_mem_t = maxf(float(actor.chase_mem_t), 6.0)
+	elif bp == 2:
+		actor.breach_phase = 3
+		actor.breach_t = 2.8
+		actor.last_known_pos = be - bd * 20.0
+		actor.chase_mem_t = maxf(float(actor.chase_mem_t), 3.5)
+	else:
+		actor.breach_phase = 0
+		actor.ai_state = "lurk"
+		actor.chase_mem_t = 0.0
+	return Vector2.ZERO
+
+
 func _try_bash_blocking_destructible(actor: Dictionary, move_dir: Vector2, apt_st: int, on_destructible_hit: Callable) -> bool:
 	if move_dir.length_squared() < 0.01:
 		return false
@@ -340,12 +382,29 @@ func _try_bash_blocking_destructible(actor: Dictionary, move_dir: Vector2, apt_s
 		actor.bash_cd = 1.15
 		actor.squash = Vector2(1.22, 0.82)
 		actor.lean = dir * 1.85
+		var bpos := Vector2(best_obj.get("pos", best_obj.get("door_pos", p_pos)))
 		var res := WorldData.apply_destructible_hit(best_obj, 14.0, dir, pool)
 		if bool(best_obj.get("is_shop_door", false)) and bool(res.broken_now):
 			_world.door_broken = true
 		if on_destructible_hit.is_valid():
-			var bpos := Vector2(best_obj.get("pos", best_obj.get("door_pos", p_pos)))
 			on_destructible_hit.call(bpos, float(actor.climb_z), bool(res.broken_now), bool(res.braced), dir)
+		if bool(res.broken_now):
+			# Global Post-Breach Room-Sweep Rule:
+			# After smashing a door open, stride FORWARD through the doorway, sweep/patrol the room once,
+			# and leave peacefully if the player stays silent & unseen! (Never spin 180° back out immediately!)
+			var push_v := bpos - p_pos
+			var push_dir := push_v.normalized() if push_v.length_squared() > 4.0 else dir
+			actor.ai_state = "investigate"
+			actor.breach_phase = 1
+			actor.breach_t = 2.6
+			actor.breach_dir = push_dir
+			actor.breach_entry = bpos
+			actor.last_known_pos = bpos + push_dir * 34.0
+			actor.chase_mem_t = 10.5
+			actor.vel = push_dir * 26.0
+		else:
+			# Keep memory alive while actively bashing a door so it finishes breaching instead of giving up mid-bash!
+			actor.chase_mem_t = maxf(float(actor.get("chase_mem_t", 0.0)), 3.2)
 	return true
 
 
@@ -575,6 +634,7 @@ func _tick_residents(
 					if ai_st == "investigate":
 						actor.state_t = 3.2
 
+			var bp := int(actor.get("breach_phase", 0))
 			if ai_st == "startle" or ai_st == "stumble":
 				# Frozen in 0.48s convulsive scream windup OR wall-slam recoil stumble!
 				desired_vel = Vector2.ZERO
@@ -603,7 +663,12 @@ func _tick_residents(
 				var active_pursuit := (ai_st == "frenzy" or ai_st == "investigate") and float(actor.chase_mem_t) > 0.0
 				var pursue_pos := player_pos if sees_player else Vector2(actor.last_known_pos)
 				var pursue_spd := chase_spd if ai_st == "frenzy" else invest_spd
-				if apt_u > 0:
+				if bp > 0 and ai_st == "investigate":
+					desired_vel = _tick_breach_sweep(actor, delta, p_pos, invest_spd, apt_st, apt_u)
+					if apt_u > 0 and _apt.units.has(apt_u):
+						var f_ub := int(_apt.units[apt_u].floor)
+						actor.climb_z = lerpf(float(actor.climb_z), _apt.floor_z_height(f_ub, 0.85), minf(1.0, delta * 14.0))
+				elif apt_u > 0:
 					if active_pursuit and same_floor and p_pos.distance_to(pursue_pos) < 130.0:
 						var nav_tgt := pursue_pos
 						if _apt.active_unit_id != apt_u and absf(al.x) > 26.0:
@@ -697,7 +762,9 @@ func _tick_residents(
 					actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 2.2)
 					actor.shade_target = Vector2.ZERO
 					var p_in_shade := _is_in_building_shelter(player_pos) or _world.is_in_shadow(player_pos, sun_dir, _rv)
-					if not player_dead and not player_safe_in_rv and dist_p < 110.0 and p_in_shade and _path_has_no_sun(p_pos, player_pos, sun_active, sun_dir):
+					if bp > 0 and ai_st == "investigate":
+						desired_vel = _tick_breach_sweep(actor, delta, p_pos, invest_spd, apt_st, apt_u)
+					elif not player_dead and not player_safe_in_rv and dist_p < 110.0 and p_in_shade and _path_has_no_sun(p_pos, player_pos, sun_active, sun_dir) and (sees_player or float(actor.chase_mem_t) > 0.0):
 						var sdir := _steer_around_obstacles(p_pos, to_player, 5.5, apt_st, apt_u)
 						if _try_bash_blocking_destructible(actor, sdir, apt_st, on_destructible_hit):
 							desired_vel = Vector2.ZERO
@@ -796,7 +863,9 @@ func _tick_residents(
 			else:
 				actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 3.0)
 				var night_pursuit := (ai_st == "frenzy" or ai_st == "investigate") and float(actor.chase_mem_t) > 0.0
-				if night_pursuit and not player_dead and not player_safe_in_rv:
+				if bp > 0 and ai_st == "investigate":
+					desired_vel = _tick_breach_sweep(actor, delta, p_pos, invest_spd, apt_st, apt_u)
+				elif night_pursuit and not player_dead and not player_safe_in_rv:
 					var n_tgt := player_pos if sees_player else Vector2(actor.last_known_pos)
 					var to_n := n_tgt - p_pos
 					var nd_len := to_n.length()
