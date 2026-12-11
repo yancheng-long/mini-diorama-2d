@@ -182,6 +182,10 @@ const TEX_TREE_REAL := [
 	preload("res://assets/sprites/tree_real_5.png"),
 ]
 const TEX_LAMP := preload("res://assets/sprites/lamp.png")
+const TEX_YJ_GUARDRAIL := preload("res://assets/sprites/prop_yj_guardrail.png")
+const TEX_YJ_PHONE_BOOTH := preload("res://assets/sprites/prop_yj_phone_booth.png")
+const TEX_YJ_UTILITY_POLE := preload("res://assets/sprites/prop_yj_utility_pole.png")
+const TEX_YJ_HYDRANT := preload("res://assets/sprites/prop_yj_hydrant.png")
 const TEX_BOTTLE := preload("res://assets/sprites/water_bottle.png")
 
 const WORLD_LIMIT := 472.0
@@ -430,6 +434,58 @@ func build_district() -> void:
 	for i in lamp_pts.size():
 		lamps.append(lamp_pts[i])
 		static_props.append(_make_item(TEX_LAMP, 28, 1, 0, lamp_pts[i], atan2(-lamp_pts[i].y, -lamp_pts[i].x), 2))
+
+	# Step B1: Bespoke 1:1 Yongjia Rd Streetscape Prop Kit (grey 2-rail guardrails, red double-bay phone booths,
+	# yellow-black concrete utility poles with transformers, and red cast-iron fire hydrants!)
+	# 1. Curbside grey 2-rail pedestrian guardrails (leaving clean openings at crosswalks, shop, 5F apt & RV!)
+	var rail_specs := [
+		# East-West road north & south curbs
+		[Vector2(-152, -59), 0.0], [Vector2(-186, -59), 0.0], [Vector2(-356, -59), 0.0], [Vector2(-390, -59), 0.0],
+		[Vector2(-114,  59), 0.0], [Vector2(-148,  59), 0.0], [Vector2(-240,  59), 0.0], [Vector2(-274,  59), 0.0],
+		[Vector2( 114,  59), 0.0], [Vector2( 148,  59), 0.0], [Vector2( 224,  59), 0.0], [Vector2( 258,  59), 0.0],
+		[Vector2( 212, -59), 0.0], [Vector2( 246, -59), 0.0],
+		# North-South road west & east curbs
+		[Vector2(-59,  114), PI * 0.5], [Vector2(-59,  148), PI * 0.5], [Vector2(-59,  218), PI * 0.5],
+		[Vector2( 59,  148), PI * 0.5], [Vector2( 59,  218), PI * 0.5],
+		[Vector2(-59, -118), PI * 0.5], [Vector2(-59, -152), PI * 0.5], [Vector2(-59, -220), PI * 0.5],
+		[Vector2( 59, -186), PI * 0.5], [Vector2( 59, -220), PI * 0.5],
+	]
+	for rs in rail_specs:
+		var rp: Vector2 = rs[0]
+		var rang: float = float(rs[1])
+		static_props.append(_make_item(TEX_YJ_GUARDRAIL, 11, 1, 0, rp, rang, 1))
+		var rsz := Vector2(30.0, 4.0) if absf(rang) < 0.2 else Vector2(4.0, 30.0)
+		colliders.append(Rect2(rp - rsz * 0.5, rsz))
+
+	# 2. Iconic Shanghai Yongjia Rd red double-bay telephone booths (tucked neatly on sidewalk setback!)
+	var booth_specs := [
+		[Vector2(76, 114), PI * 0.5],
+		[Vector2(-132, 76), 0.0],
+	]
+	for bs in booth_specs:
+		var bp: Vector2 = bs[0]
+		var bang: float = float(bs[1])
+		static_props.append(_make_item(TEX_YJ_PHONE_BOOTH, 27, 1, 0, bp, bang, 1))
+		var bsz := Vector2(18.0, 10.0) if absf(bang) < 0.2 else Vector2(10.0, 18.0)
+		colliders.append(Rect2(bp - bsz * 0.5, bsz))
+		shadow_casters.append({"rect": Rect2(bp - bsz * 0.5, bsz), "height": 23.0})
+
+	# 3. Concrete utility poles with yellow-black diagonal hazard base & pole-mounted CDM transformer!
+	var pole_pts: Array[Vector2] = [
+		Vector2(-65, 184), Vector2(65, -256), Vector2(-206, 65), Vector2(280, -65),
+	]
+	for pp in pole_pts:
+		static_props.append(_make_item(TEX_YJ_UTILITY_POLE, 46, 1, 0, pp, 0.0, 1))
+		colliders.append(Rect2(pp - Vector2(3.0, 3.0), Vector2(6.0, 6.0)))
+		shadow_casters.append({"rect": Rect2(pp - Vector2(3.5, 3.5), Vector2(7.0, 7.0)), "height": 38.0})
+
+	# 4. Red cast-iron sidewalk fire hydrants right beside the granite curb!
+	var hyd_pts: Array[Vector2] = [
+		Vector2(64, 92), Vector2(-64, -92), Vector2(188, -64),
+	]
+	for hp in hyd_pts:
+		static_props.append(_make_item(TEX_YJ_HYDRANT, 11, 1, 0, hp, 0.0, 1))
+		colliders.append(Rect2(hp - Vector2(2.8, 2.8), Vector2(5.6, 5.6)))
 
 	# 3 Collectible mineral water bottles inside the convenience store!
 	# (1 on the checkout counter, 1 in front of the cold drink fridge, 1 by the grocery aisle)
