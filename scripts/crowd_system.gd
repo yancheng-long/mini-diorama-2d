@@ -189,6 +189,7 @@ func spawn_resident(infected: bool, near_edge: bool, player_pos: Vector2) -> Dic
 		"twitch_t": randf_range(0.8, 2.6), "dark_snd_t": randf_range(0.6, 1.8),
 		"gait_t": randf_range(0.0, 20.0), "slam_cd": 0.0,
 		"breach_phase": 0, "breach_t": 0.0, "breach_dir": Vector2.RIGHT, "breach_entry": Vector2.ZERO,
+		"breach_feint_t": 0.0, "breach_pause_t": 0.0, "breach_feint_done": false, "breach_feint_dir": Vector2.RIGHT,
 		"skeleton": false,
 	}
 	residents.append(actor)
@@ -310,11 +311,40 @@ func _path_has_no_sun(a: Vector2, b: Vector2, sun_active: bool, sun_dir: Vector3
 
 func _tick_breach_sweep(actor: Dictionary, delta: float, p_pos: Vector2, invest_spd: float, apt_st: int, apt_u: int) -> Vector2:
 	# Global Post-Breach Room-Sweep Rule:
-	# Phase 1: Stride straight FORWARD through the broken doorway into the room;
-	# Phase 2: Prowl/sweep one cautious loop inside (if player stays silent & unseen, zombie misses them!);
+	# Phase 1: Stride straight FORWARD through the broken doorway into the room, scanning head left & right;
+	# Phase 2: Prowl a loop inside the room + trigger ONE terrifying false-alarm phantom lunge into an empty shadow/corner
+	#          (pretends to pounce at a noise/shadow without actually seeing the silent player!), then pause & scan;
 	# Phase 3: Walk back out of the doorway and return to calm lurk!
 	var bp := int(actor.get("breach_phase", 0))
+	var feint_t := float(actor.get("breach_feint_t", 0.0))
+	var pause_t := float(actor.get("breach_pause_t", 0.0))
+	if feint_t > 0.0:
+		actor.breach_feint_t = maxf(0.0, feint_t - delta)
+		var fdir := _steer_around_obstacles(p_pos, Vector2(actor.get("breach_feint_dir", Vector2.RIGHT)), 5.5, apt_st, apt_u)
+		if float(actor.breach_feint_t) <= 0.0:
+			actor.breach_pause_t = 0.60
+			actor.vel = Vector2(actor.vel) * 0.25
+		return fdir * 74.0
+	if pause_t > 0.0:
+		actor.breach_pause_t = maxf(0.0, pause_t - delta)
+		return Vector2.ZERO
+
 	actor.breach_t = float(actor.get("breach_t", 0.0)) - delta
+	# Mid-room false-alarm phantom lunge: once per room sweep, lunge briefly toward a clear off-angle spot in the room!
+	if bp == 2 and not bool(actor.get("breach_feint_done", false)) and float(actor.breach_t) < 2.0 and not bool(actor.crawling):
+		actor.breach_feint_done = true
+		var bd0 := Vector2(actor.get("breach_dir", Vector2.RIGHT))
+		var ang_off := randf_range(0.45, 1.15) * (1.0 if ((int(actor.uid) + randi()) % 2 == 0) else -1.0)
+		var fdir0 := bd0.rotated(ang_off).normalized()
+		if _blocked_for_npc(p_pos + fdir0 * 18.0, 5.5, apt_st, apt_u):
+			fdir0 = bd0.rotated(-ang_off).normalized()
+		if not _blocked_for_npc(p_pos + fdir0 * 14.0, 5.5, apt_st, apt_u):
+			actor.breach_feint_dir = fdir0
+			actor.breach_feint_t = 0.48
+			actor.squash = Vector2(0.86, 1.18)
+			actor.chase_mem_t = maxf(float(actor.chase_mem_t), 6.5)
+			return fdir0 * 74.0
+
 	var b_tgt := Vector2(actor.last_known_pos)
 	var to_b := b_tgt - p_pos
 	var b_d := to_b.length()
@@ -329,14 +359,14 @@ func _tick_breach_sweep(actor: Dictionary, delta: float, p_pos: Vector2, invest_
 		if _blocked_for_npc(cand, 5.5, apt_st, apt_u):
 			cand = p_pos - side * 26.0 + bd * 8.0
 		actor.breach_phase = 2
-		actor.breach_t = 2.8
+		actor.breach_t = 3.1
 		actor.last_known_pos = cand
-		actor.chase_mem_t = maxf(float(actor.chase_mem_t), 6.0)
+		actor.chase_mem_t = maxf(float(actor.chase_mem_t), 7.5)
 	elif bp == 2:
 		actor.breach_phase = 3
 		actor.breach_t = 2.8
 		actor.last_known_pos = be - bd * 20.0
-		actor.chase_mem_t = maxf(float(actor.chase_mem_t), 3.5)
+		actor.chase_mem_t = maxf(float(actor.chase_mem_t), 4.0)
 	else:
 		actor.breach_phase = 0
 		actor.ai_state = "lurk"
@@ -399,6 +429,9 @@ func _try_bash_blocking_destructible(actor: Dictionary, move_dir: Vector2, apt_s
 			actor.breach_t = 2.6
 			actor.breach_dir = push_dir
 			actor.breach_entry = bpos
+			actor.breach_feint_t = 0.0
+			actor.breach_pause_t = 0.0
+			actor.breach_feint_done = false
 			actor.last_known_pos = bpos + push_dir * 34.0
 			actor.chase_mem_t = 10.5
 			actor.vel = push_dir * 26.0
@@ -1095,6 +1128,36 @@ func _tick_residents(
 			actor.anim_t += delta * (6.2 + spd * 0.14)
 			var base_row := 9 if actor.missing_arm else 1
 			actor.row = base_row + (int(floor(actor.anim_t)) % 8)
+		elif actor.infected and cur_ai == "investigate" and not actor.crawling:
+			# Cautious Room-Sweep & Head-Scanning (sweeps head & directional green glow left/right!)
+			# + Terrifying False-Alarm Phantom Lunge posture when lunging at an empty shadow!
+			var feint_active := float(actor.get("breach_feint_t", 0.0)) > 0.0
+			var pause_active := float(actor.get("breach_pause_t", 0.0)) > 0.0
+			var gt := float(actor.get("gait_t", 0.0)) + float(actor.uid) * 1.7
+			if feint_active and spd > 10.0:
+				var fdir: Vector2 = actor.vel.normalized()
+				actor.angle = lerp_angle(float(actor.angle), fdir.angle(), minf(1.0, delta * 14.0))
+				actor.upper_angle = lerp_angle(float(actor.upper_angle), fdir.angle(), minf(1.0, delta * 18.0))
+				actor.lean = actor.lean.lerp(fdir * 2.15, minf(1.0, delta * 15.0))
+				actor.spacing = lerpf(float(actor.spacing), 0.80, minf(1.0, delta * 15.0))
+				actor.anim_t += delta * (6.8 + spd * 0.14)
+				var base_row := 9 if actor.missing_arm else 1
+				actor.row = base_row + (int(floor(actor.anim_t)) % 8)
+			else:
+				if spd > 4.0:
+					actor.angle = lerp_angle(float(actor.angle), actor.vel.angle(), minf(1.0, delta * 9.0))
+					actor.anim_t += delta * (4.2 + spd * 0.11)
+					var base_row := 9 if actor.missing_arm else 1
+					actor.row = base_row + (int(floor(actor.anim_t)) % 8)
+				else:
+					actor.row = 9 if actor.missing_arm else 0
+				# Active left-right head-scanning (sharper & wider right after a false-alarm lunge!)
+				var scan_spd := 4.4 if pause_active else 2.2
+				var scan_amp := 1.15 if pause_active else 0.92
+				var head_scan := sin(gt * scan_spd) * scan_amp + sin(gt * (scan_spd * 2.1)) * 0.18
+				actor.upper_angle = lerp_angle(float(actor.upper_angle), float(actor.angle) + head_scan, minf(1.0, delta * 10.0))
+				actor.spacing = lerpf(float(actor.spacing), 0.94, minf(1.0, delta * 8.0))
+				actor.lean = actor.lean.lerp(Vector2.RIGHT.rotated(float(actor.upper_angle)) * 0.45, minf(1.0, delta * 8.0))
 		elif actor.infected and actor.crawling:
 			# Smooth 4-frame frantic ground crawling animation (rows 17..20)!
 			if spd > 2.0:
