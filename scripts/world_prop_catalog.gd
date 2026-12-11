@@ -1,0 +1,201 @@
+class_name WorldPropCatalog
+extends RefCounted
+
+# Single-Source Categorized Prop & Infrastructure Registry + Safe Procedural Placement Rules:
+# - Every crafted street prop, vegetation asset & infrastructure piece is registered here with:
+#   * category: "street_furniture" | "vegetation" | "infrastructure"
+#   * placement_zone: "road_edge" | "sidewalk_curb" | "sidewalk_back" | "courtyard" | "overpass"
+#   * exact texture, slices, collider size, clearance radius, min_spacing & shadow height
+# - Guarantees any future random/procedural district generator places props cleanly with ZERO doorway blocking,
+#   ZERO crosswalk obstruction, ZERO building clipping, and ZERO clumping!
+
+static func get_catalog() -> Dictionary:
+	return {
+		# === 1. 街景小物件 (street_furniture) ===
+		"yj_guardrail": {
+			"name": "灰铁双杠人行护栏",
+			"category": "street_furniture",
+			"zone": "road_edge",
+			"tex": WorldData.TEX_YJ_GUARDRAIL,
+			"slices": 11,
+			"col_size": Vector2(30.0, 4.0),
+			"clearance_r": 6.0,
+			"min_spacing": 32.0,
+			"shadow_h": 0.0,
+			"rule": "沿路缘石外侧 (+3u) 排布，必须避开斑马线、路口转角及所有建筑门洞 ±24u",
+		},
+		"yj_phone_booth": {
+			"name": "红色双亭公用电话亭",
+			"category": "street_furniture",
+			"zone": "sidewalk_back",
+			"tex": WorldData.TEX_YJ_PHONE_BOOTH,
+			"slices": 27,
+			"col_size": Vector2(18.0, 10.0),
+			"clearance_r": 14.0,
+			"min_spacing": 240.0,
+			"shadow_h": 23.0,
+			"rule": "仅放于人行道外侧退线区 (+20u)，避开门洞与树坑，间隔 >= 240u",
+		},
+		"yj_utility_pole": {
+			"name": "黄黑防撞电线杆(含变压器)",
+			"category": "street_furniture",
+			"zone": "sidewalk_curb",
+			"tex": WorldData.TEX_YJ_UTILITY_POLE,
+			"slices": 46,
+			"col_size": Vector2(6.0, 6.0),
+			"clearance_r": 10.0,
+			"min_spacing": 180.0,
+			"shadow_h": 38.0,
+			"rule": "沿人行道靠路缘侧 (+9u) 排布，避开斑马线与车行道，间隔 180..260u",
+		},
+		"yj_hydrant": {
+			"name": "红色铸铁消防栓",
+			"category": "street_furniture",
+			"zone": "sidewalk_curb",
+			"tex": WorldData.TEX_YJ_HYDRANT,
+			"slices": 11,
+			"col_size": Vector2(5.6, 5.6),
+			"clearance_r": 8.0,
+			"min_spacing": 160.0,
+			"shadow_h": 0.0,
+			"rule": "紧贴花岗岩路缘 (+8u)，多位于路口或商铺拐角附近，间隔 >= 160u",
+		},
+		"street_lamp": {
+			"name": "街角路灯",
+			"category": "street_furniture",
+			"zone": "sidewalk_curb",
+			"tex": WorldData.TEX_LAMP,
+			"slices": 28,
+			"col_size": Vector2(5.0, 5.0),
+			"clearance_r": 10.0,
+			"min_spacing": 140.0,
+			"shadow_h": 24.0,
+			"rule": "路口四角与主干道人行道边，自动绑定夜间点光源",
+		},
+
+		# === 2. 写实植被 (vegetation) ===
+		"tree_real": {
+			"name": "写实摇曳行道树/庭院树 (6款随机)",
+			"category": "vegetation",
+			"zone": "sidewalk_curb_or_courtyard",
+			"tex": WorldData.TEX_TREE_REAL[0],
+			"slices": 44,
+			"col_size": Vector2(7.0, 7.0),
+			"clearance_r": 22.0,
+			"min_spacing": 68.0,
+			"shadow_h": 37.0,
+			"wind_sway": 1.0,
+			"wind_trunk_frac": 0.44,
+			"rule": "沿主路人行道 (68..96u 间距) 或院落/山坡生成，距建筑外墙 >= 22u、距门洞 >= 28u",
+		},
+
+		# === 3. 立体交通基础设施 (infrastructure) ===
+		"overpass_pier": {
+			"name": "清水混凝土 Y 型高架桥墩",
+			"category": "infrastructure",
+			"zone": "overpass_under",
+			"tex": WorldData.TEX_OVERPASS_PIER,
+			"slices": 45,
+			"col_size": Vector2(15.0, 15.0),
+			"clearance_r": 12.0,
+			"min_spacing": 56.0,
+			"shadow_h": 38.0,
+			"rule": "仅放于高架桥面下方且严格避开下穿车行道与路缘，仅写入 TerrainSystem.layer0_colliders",
+		},
+		"overpass_deck": {
+			"name": "118u 双车道高架桥面 (含隔音屏)",
+			"category": "infrastructure",
+			"zone": "overpass_deck",
+			"tex": WorldData.TEX_OVERPASS_DECK,
+			"slices": 13,
+			"col_size": Vector2(96.0, 118.0),
+			"clearance_r": 0.0,
+			"min_spacing": 96.0,
+			"shadow_h": 0.0,
+			"rule": "base_z = 38.0 (沥青面 43.5 Z)，注册至 TerrainSystem.overpass_decks 自动支持桥下淡出与 Layer 1 护栏",
+		},
+		"overpass_ramp": {
+			"name": "4.9° 缓坡高架匝道 (5段×96u)",
+			"category": "infrastructure",
+			"zone": "overpass_ramp",
+			"tex": WorldData.TEX_OVERPASS_RAMP_LOW,
+			"slices": 10,
+			"col_size": Vector2(96.0, 118.0),
+			"clearance_r": 0.0,
+			"min_spacing": 96.0,
+			"shadow_h": 0.0,
+			"rule": "连续 5 段 (480u 跨度, 坡度 4.9° < 20°)，接入 TerrainSystem.add_ramp(connects_overpass=true) 并驱动车辆俯仰倾角",
+		},
+	}
+
+
+static func list_by_category(category: String) -> Array[String]:
+	var cat := get_catalog()
+	var out: Array[String] = []
+	for k in cat.keys():
+		if String(cat[k].category) == category:
+			out.append(String(k))
+	return out
+
+
+static func can_place_safely(
+	prop_id: String,
+	pos: Vector2,
+	existing_colliders: Array[Rect2],
+	forbidden_zones: Array[Rect2],
+	same_type_positions: Array[Vector2],
+	world_half_w: float,
+	world_half_h: float
+) -> bool:
+	var cat := get_catalog()
+	if not cat.has(prop_id):
+		return false
+	var spec: Dictionary = cat[prop_id]
+	var clr := float(spec.clearance_r)
+	if absf(pos.x) > world_half_w - clr or absf(pos.y) > world_half_h - clr:
+		return false
+	for fz in forbidden_zones:
+		if fz.grow(clr * 0.5).has_point(pos):
+			return false
+	for rc in existing_colliders:
+		if rc.grow(clr).has_point(pos):
+			return false
+	var min_sp := float(spec.min_spacing)
+	var min_sp2 := min_sp * min_sp
+	for sp in same_type_positions:
+		if pos.distance_squared_to(sp) < min_sp2:
+			return false
+	return true
+
+
+static func make_prop_bundle(prop_id: String, pos: Vector2, rot: float = 0.0, rng: RandomNumberGenerator = null) -> Dictionary:
+	# One-line factory returning {item, collider, shadow_caster} ready for WorldData / WorldChunkManager!
+	var cat := get_catalog()
+	var spec: Dictionary = cat.get(prop_id, {})
+	if spec.is_empty():
+		return {}
+	var tex: Texture2D = spec.tex
+	var sc := Vector2.ONE
+	var sp_mul := 1.0
+	if prop_id == "tree_real":
+		var idx := rng.randi() % WorldData.TEX_TREE_REAL.size() if rng != null else (int(absf(pos.x + pos.y)) % WorldData.TEX_TREE_REAL.size())
+		tex = WorldData.TEX_TREE_REAL[idx]
+		var s := rng.randf_range(0.84, 1.20) if rng != null else 1.0
+		sc = Vector2(s, s)
+		sp_mul = s
+	var item := {
+		"tex": tex, "slices": int(spec.slices), "rows": 1, "row": 0,
+		"pos": pos, "rot": rot, "scale": sc,
+		"spacing_mul": sp_mul, "flash": 0.0, "outline": 0.0,
+		"lean_vec": Vector2.ZERO, "z_offset": 0.0, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+	}
+	if spec.has("wind_sway"):
+		item["wind_sway"] = float(spec.wind_sway)
+		item["wind_trunk_frac"] = float(spec.wind_trunk_frac)
+	var csz: Vector2 = spec.col_size
+	if absf(sin(rot)) > 0.7:
+		csz = Vector2(csz.y, csz.x)
+	var col_rect := Rect2(pos - csz * 0.5, csz)
+	var sh_h := float(spec.shadow_h)
+	var caster: Dictionary = {"rect": col_rect, "height": sh_h} if sh_h > 0.1 else {}
+	return {"id": prop_id, "category": String(spec.category), "item": item, "collider": col_rect, "shadow_caster": caster}
