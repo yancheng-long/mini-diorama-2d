@@ -6,6 +6,7 @@ shader_type canvas_item;
 // - Zero extra draw calls, zero CPU overhead.
 
 const int MAX_LIGHTS = 16;
+const int MAX_DARK_Z = 8;
 
 uniform vec3 u_sun_dir = vec3(0.55, 0.35, 0.75);
 uniform vec3 u_sun_color = vec3(1.10, 0.92, 0.74);
@@ -15,6 +16,10 @@ uniform int u_light_count = 0;
 uniform vec4 u_light_pos[MAX_LIGHTS];
 uniform vec4 u_light_col[MAX_LIGHTS];
 uniform vec2 u_light_dir[MAX_LIGHTS];
+
+uniform int u_dark_z_count = 0;
+uniform vec4 u_dark_z_pos[MAX_DARK_Z];
+uniform vec2 u_dark_z_dir[MAX_DARK_Z];
 
 uniform float u_rain_intensity = 0.0;
 uniform float u_wetness = 0.0;
@@ -206,6 +211,31 @@ void fragment() {
 		if (g_dark > 0.01) {
 			float g_wall_ok = (u_occ_params.w < 0.5 || gp_dist < 7.0 || sample_occ(mix(v_world_pos, u_player_pos.xy, 0.5)) < 0.85) ? 1.0 : 0.0;
 			total_light += vec3(0.11, 0.14, 0.19) * smoothstep(26.0, 5.0, gp_dist) * g_wall_ok * g_dark;
+		}
+	}
+	// Dark-Environment Zombie Directional Green Floor Glow (ground-level zombies only, blocked by walls!)
+	if (u_dark_z_count > 0) {
+		float gz_dark = smoothstep(0.55, 0.14, dot(total_light, vec3(0.30, 0.55, 0.15)));
+		if (gz_dark > 0.01) {
+			for (int zi = 0; zi < MAX_DARK_Z; zi++) {
+				if (zi >= u_dark_z_count) {
+					break;
+				}
+				vec4 zp = u_dark_z_pos[zi];
+				if (zp.z < 6.0) {
+					vec2 d_xy = v_world_pos - zp.xy;
+					float z_dist = length(d_xy);
+					if (z_dist < 26.0) {
+						float gz_wall = (u_occ_params.w < 0.5 || z_dist < 6.5 || sample_occ(mix(v_world_pos, zp.xy, 0.5)) < 0.85) ? 1.0 : 0.0;
+						if (gz_wall > 0.5) {
+							float fwd_dot = (z_dist > 1.0) ? dot(d_xy / z_dist, u_dark_z_dir[zi]) : 1.0;
+							float cone = smoothstep(0.18, 0.80, fwd_dot);
+							float self_z = smoothstep(8.0, 3.2, z_dist);
+							total_light += vec3(0.07, 0.22, 0.10) * smoothstep(26.0, 4.0, z_dist) * max(cone, self_z * 0.40) * zp.w * gz_dark;
+						}
+					}
+				}
+			}
 		}
 	}
 	vec3 wet_spec_light = vec3(0.0);

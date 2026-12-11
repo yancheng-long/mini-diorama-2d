@@ -8,6 +8,7 @@ shader_type canvas_item;
 //   * Real-time wall-occluded flashlight & spotlight shadow-casting everywhere (street, shop, RV, apartments!)
 
 const int MAX_LIGHTS = 16;
+const int MAX_DARK_Z = 8;
 
 uniform vec3 u_sun_dir = vec3(0.55, 0.35, 0.75);
 uniform vec3 u_sun_color = vec3(1.10, 0.92, 0.74);
@@ -17,6 +18,10 @@ uniform float u_wind_strength = 1.0;
 uniform vec2 u_sun_proj = vec2(0.5, 0.3);
 uniform float u_shadow_step = 0.85;
 uniform vec3 u_player_pos = vec3(0.0, 0.0, 0.0);
+
+uniform int u_dark_z_count = 0;
+uniform vec4 u_dark_z_pos[MAX_DARK_Z]; // xy=world pos, z=world z, w=darkness alpha
+uniform vec2 u_dark_z_dir[MAX_DARK_Z]; // xy=normalized head/facing direction
 
 uniform int u_light_count = 0;
 uniform vec4 u_light_pos[MAX_LIGHTS];
@@ -235,6 +240,36 @@ void fragment() {
 				float rim_k = smoothstep(0.18, 0.85, edge_mag) * wall_ok * dark_need;
 				float self_boost = smoothstep(9.0, 4.0, p_dist);
 				total_light += vec3(0.18, 0.24, 0.34) * rim_k * mix(adapt * 0.85, 1.15, self_boost);
+			}
+		}
+
+		// Dark-Environment Zombie Directional Green Glow + Self Outer-Contour Rim (identical zero-cost pattern as player!):
+		if (u_dark_z_count > 0) {
+			float z_dark_need = smoothstep(0.56, 0.14, dot(total_light, vec3(0.30, 0.55, 0.15)));
+			if (z_dark_need > 0.01) {
+				for (int zi = 0; zi < MAX_DARK_Z; zi++) {
+					if (zi >= u_dark_z_count) {
+						break;
+					}
+					vec4 zp = u_dark_z_pos[zi];
+					vec2 d_xy = base_xy - zp.xy;
+					float z_dist = length(d_xy);
+					if (z_dist < 28.0 && abs(world_z - zp.z) < 24.0) {
+						float z_wall_ok = (!occ_vol || z_dist < 6.5 || sample_occ(mix(base_xy, zp.xy, 0.5)) < 0.85) ? 1.0 : 0.0;
+						if (z_wall_ok > 0.5) {
+							float z_a = zp.w * z_dark_need;
+							float fwd_dot = (z_dist > 1.0) ? dot(d_xy / z_dist, u_dark_z_dir[zi]) : 1.0;
+							float cone = smoothstep(0.18, 0.80, fwd_dot);
+							float self_zone = smoothstep(8.0, 3.2, z_dist);
+							float dir_glow = smoothstep(28.0, 4.0, z_dist) * max(cone, self_zone * 0.45) * z_a;
+							total_light += vec3(0.08, 0.26, 0.11) * dir_glow;
+							if (self_zone > 0.01) {
+								float z_rim = smoothstep(0.18, 0.85, edge_mag) * self_zone * z_a;
+								total_light += vec3(0.14, 0.44, 0.18) * z_rim;
+							}
+						}
+					}
+				}
 			}
 		}
 

@@ -10,6 +10,7 @@ extends Node2D
 const SHADER_STACK := preload("res://shaders/stack_lighting.gdshader")
 const SHADER_OUTLINE := preload("res://shaders/stack_outline.gdshader")
 const MAX_LIGHTS := 16
+const MAX_DARK_Z := 8
 const Z_BUCKETS := 460
 const Z_BUCKET_SCALE := 2.0  # 0.5 world-unit height resolution (covers z = 0..229.5 for true-scale 5-story buildings!)
 
@@ -19,7 +20,7 @@ var muzzle_flashes: Array[Dictionary] = []
 var particles: Array[Dictionary] = []
 var slashes: Array[Dictionary] = []
 var sound_ripples: Array[Dictionary] = []
-var dark_eyes: Array[Dictionary] = []
+var dark_zombies: Array[Dictionary] = []
 var leaves: Array[Dictionary] = []
 var blood_pools: Array[Dictionary] = []
 var active_lights: Array[Dictionary] = []
@@ -59,6 +60,8 @@ var _fx_node := Node2D.new()
 var _u_pos: Array[Vector4] = []
 var _u_col: Array[Vector4] = []
 var _u_dir: Array[Vector2] = []
+var _u_dark_z_pos: Array[Vector4] = []
+var _u_dark_z_dir: Array[Vector2] = []
 
 
 func _ready() -> void:
@@ -72,6 +75,11 @@ func _ready() -> void:
 		_u_pos[i] = Vector4.ZERO
 		_u_col[i] = Vector4.ZERO
 		_u_dir[i] = Vector2.RIGHT
+	_u_dark_z_pos.resize(MAX_DARK_Z)
+	_u_dark_z_dir.resize(MAX_DARK_Z)
+	for i in MAX_DARK_Z:
+		_u_dark_z_pos[i] = Vector4.ZERO
+		_u_dark_z_dir[i] = Vector2.RIGHT
 
 	_z_buckets.resize(Z_BUCKETS)
 	for b in Z_BUCKETS:
@@ -170,9 +178,19 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	_stack_mat.set_shader_parameter("u_occ_origin", occ_origin)
 	_stack_mat.set_shader_parameter("u_occ_ax", occ_ax)
 	_stack_mat.set_shader_parameter("u_occ_ay", occ_ay)
+	var dz_count := mini(dark_zombies.size(), MAX_DARK_Z)
+	for i in dz_count:
+		var dz: Dictionary = dark_zombies[i]
+		var zp: Vector2 = dz.pos
+		_u_dark_z_pos[i] = Vector4(zp.x, zp.y, float(dz.z), float(dz.alpha))
+		_u_dark_z_dir[i] = Vector2(dz.dir)
+
 	_stack_mat.set_shader_parameter("u_occ_size", occ_size)
 	_stack_mat.set_shader_parameter("u_occ_params", occ_params)
 	_stack_mat.set_shader_parameter("u_player_pos", player_pos_3d)
+	_stack_mat.set_shader_parameter("u_dark_z_count", dz_count)
+	_stack_mat.set_shader_parameter("u_dark_z_pos", _u_dark_z_pos)
+	_stack_mat.set_shader_parameter("u_dark_z_dir", _u_dark_z_dir)
 
 	if ground_mat != null:
 		ground_mat.set_shader_parameter("u_sun_dir", sun_dir)
@@ -190,6 +208,9 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		ground_mat.set_shader_parameter("u_occ_size", occ_size)
 		ground_mat.set_shader_parameter("u_occ_params", occ_params)
 		ground_mat.set_shader_parameter("u_player_pos", player_pos_3d)
+		ground_mat.set_shader_parameter("u_dark_z_count", dz_count)
+		ground_mat.set_shader_parameter("u_dark_z_pos", _u_dark_z_pos)
+		ground_mat.set_shader_parameter("u_dark_z_dir", _u_dark_z_dir)
 
 	# Smooth dawn/dusk fade for directional Sun shadows (hidden completely at deep night -> zero GPU cost!)
 	var sun_strength := clampf(1.0 - night_mix * 1.15, 0.0, 1.0)
@@ -646,33 +667,6 @@ func _draw_fx() -> void:
 		if bool(sr.get("loud", false)) and rad > 7.0:
 			var col_inner := Color(c.r, c.g, c.b, c.a * fade * 0.52)
 			_fx_node.draw_arc(center, rad * 0.56, 0.0, TAU, 14, col_inner, 0.95)
-
-	# 4. Dark-Environment Zombie Glowing Red Eyes + Subtle Forward Gaze Glow Cone (shows position & facing in pitch black!)
-	for de in dark_eyes:
-		var a := float(de.alpha)
-		if a <= 0.02:
-			continue
-		var head_p := Vector2(de.pos) + up_dir * float(de.z)
-		var fwd := Vector2.RIGHT.rotated(float(de.angle))
-		var side := Vector2(-fwd.y, fwd.x)
-		var eye_base := head_p + fwd * 2.1
-		var left_e := eye_base - side * 1.45
-		var right_e := eye_base + side * 1.45
-		var cone_len := float(de.cone_len)
-		var cone_w := cone_len * 0.42
-		var tip_l := eye_base + fwd * cone_len - side * cone_w
-		var tip_r := eye_base + fwd * cone_len + side * cone_w
-		# Subtle crimson forward gaze mist (fades smoothly to 0 so it hints facing direction without looking like a laser!)
-		var c_near := Color(0.95, 0.14, 0.12, 0.24 * a)
-		var c_far := Color(0.85, 0.06, 0.06, 0.0)
-		_fx_node.draw_polygon(PackedVector2Array([left_e, right_e, tip_r, tip_l]), PackedColorArray([c_near, c_near, c_far, c_far]))
-		# Soft red eye halo + crisp twin red pixel cores
-		var halo_c := Color(0.92, 0.10, 0.10, 0.36 * a)
-		var core_c := Color(1.0, 0.22, 0.18, 0.96 * a)
-		_fx_node.draw_rect(Rect2(left_e - Vector2(1.3, 1.3), Vector2(2.6, 2.6)), halo_c)
-		_fx_node.draw_rect(Rect2(right_e - Vector2(1.3, 1.3), Vector2(2.6, 2.6)), halo_c)
-		_fx_node.draw_rect(Rect2(left_e - Vector2(0.6, 0.6), Vector2(1.2, 1.2)), core_c)
-		_fx_node.draw_rect(Rect2(right_e - Vector2(0.6, 0.6), Vector2(1.2, 1.2)), core_c)
 
 
 func _sort_depth(a: Dictionary, b: Dictionary) -> bool:

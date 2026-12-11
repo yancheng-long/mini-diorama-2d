@@ -2426,7 +2426,7 @@ func _render_frame() -> void:
 		})
 
 	# Always render full continuous slices (lod_step = 1) so hordes NEVER develop horizontal gaps!
-	var dark_eyes_list: Array[Dictionary] = []
+	var dark_z_list: Array[Dictionary] = []
 	for actor in crowd.residents:
 		var z_apt_st := int(actor.get("apt_stage", -1))
 		var z_apt_u := int(actor.get("apt_unit", 0))
@@ -2455,27 +2455,30 @@ func _render_frame() -> void:
 			"indoor_shadow": (not flat_corpse) and (z_apt_st >= 0),
 			"shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 		})
-		# Dark-environment glowing red zombie eyes + subtle forward gaze glow cone!
-		if actor.infected and not actor.fallen and not actor.head_blown and not bool(actor.get("skeleton", false)):
-			var room_visible := true
-			if z_apt_u > 0 and apt.active_unit_id == z_apt_u and apt.units.has(z_apt_u):
-				var z_room: String = apt._room_at_world(bool(apt.units[z_apt_u].is_east), actor.pos)
-				if z_room != "" and float(apt.room_cap_alpha.get(z_room, 1.0)) >= 0.72:
-					room_visible = false
-			if room_visible:
-				var lum := light_probe.sample_luminance(actor.pos, float(actor.climb_z) + 12.0)
-				if lum < LightingProbe.MIN_INTERACT_LUMINANCE:
-					var dark_k := clampf((LightingProbe.MIN_INTERACT_LUMINANCE - lum) / 0.12, 0.0, 1.0)
-					var ai_st := String(actor.get("ai_state", "lurk"))
-					var alert_k := 1.0 if (ai_st == "frenzy" or ai_st == "startle") else 0.74
-					var head_z := float(actor.climb_z) + (4.5 if actor.crawling else 18.8 * float(actor.spacing) * _renderer.layer_spacing)
-					dark_eyes_list.append({
-						"pos": Vector2(actor.pos) + Vector2(actor.lean) * 1.15,
-						"z": head_z,
-						"angle": u_ang,
-						"alpha": dark_k * alert_k,
-						"cone_len": 20.0 if alert_k > 0.9 else 15.0,
-					})
+		# Dark-environment directional eerie green glow + subtle outer rim (exact same zero-cost shader pattern as player!)
+		if actor.infected and not actor.fallen and not bool(actor.get("skeleton", false)):
+			var d_sq: float = Vector2(actor.pos).distance_squared_to(player_pos)
+			if d_sq < 48400.0: # within 220u of player
+				var room_visible := true
+				if z_apt_u > 0 and apt.active_unit_id == z_apt_u and apt.units.has(z_apt_u):
+					var z_room: String = apt._room_at_world(bool(apt.units[z_apt_u].is_east), actor.pos)
+					if z_room != "" and float(apt.room_cap_alpha.get(z_room, 1.0)) >= 0.72:
+						room_visible = false
+				if room_visible:
+					var lum := light_probe.sample_luminance(actor.pos, float(actor.climb_z) + 12.0)
+					if lum < LightingProbe.MIN_INTERACT_LUMINANCE:
+						var dark_k := clampf((LightingProbe.MIN_INTERACT_LUMINANCE - lum) / 0.12, 0.0, 1.0)
+						var ai_st := String(actor.get("ai_state", "lurk"))
+						var alert_k := 1.0 if (ai_st == "frenzy" or ai_st == "startle") else 0.78
+						dark_z_list.append({
+							"pos": Vector2(actor.pos),
+							"z": float(actor.climb_z),
+							"dir": Vector2.RIGHT.rotated(u_ang),
+							"alpha": dark_k * alert_k,
+							"d_sq": d_sq,
+						})
+	if dark_z_list.size() > StackRenderer2D.MAX_DARK_Z:
+		dark_z_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.d_sq) < float(b.d_sq))
 
 	# Hollow Cutaway 3x HD Class-C Motorhome (EXACT same world-space logic as Convenience Store!)
 	_rv_floor.position = rv.pos
@@ -2668,7 +2671,7 @@ func _render_frame() -> void:
 		})
 
 	_renderer.items = _draw_items
-	_renderer.dark_eyes = dark_eyes_list
+	_renderer.dark_zombies = dark_z_list
 	_renderer.active_lights = shader_lights
 	_renderer.player_pos_3d = Vector3(player_pos.x, player_pos.y, apt.player_z if apt.in_building else 0.0)
 	_renderer.outline_color = _hover_outline_color_for(_hovered_interact)
