@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cy8agjr2jnnix"
-path="res://.godot/imported/car_0.png-3b32cf348211cbcd2d0efb8d7b55e271.ctex"
+uid="uid://bfbytfwg3c7px"
+path="res://.godot/imported/traffic_sedan.png-8077ca2ed67406cb7104ea84591b1df1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/car_0.png"
-dest_files=["res://.godot/imported/car_0.png-3b32cf348211cbcd2d0efb8d7b55e271.ctex"]
+source_file="res://assets/sprites/traffic_sedan.png"
+dest_files=["res://.godot/imported/traffic_sedan.png-8077ca2ed67406cb7104ea84591b1df1.ctex"]
 
 [params]
 

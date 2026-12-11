@@ -16,6 +16,7 @@ const RV_SP_MUL := 1.15
 const INNER_PLAYER_SCALE := 1.0
 const MAX_FWD := 142.0
 const MAX_REV := -58.0
+const TIRE_RADIUS := 5.0
 const ACCEL := 148.0
 const BRAKE := 260.0
 
@@ -23,6 +24,7 @@ var pos := Vector2(4.0, 4.0)
 var angle := 0.0
 var speed := 0.0
 var steer := 0.0
+var wheel_phase := 0.0
 var headlights_on := true
 var suspension_lean := Vector2.ZERO
 var squash := Vector2.ONE
@@ -522,6 +524,12 @@ func append_draw_items(
 		"lean_vec": draw_lean, "z_offset": terrain_z, "shadow_slice": 2, "lod_step": 1, "_depth": 0.0,
 	})
 
+	VehicleVisuals.append_wheels(
+		draw_items, pos, draw_ang, squash, terrain_z, draw_lean,
+		47.0 * RV_SP_MUL * RV_SCALE * layer_spacing * squash.y, layer_spacing,
+		Vector2(30, -32), 21.2, TIRE_RADIUS, 4.4, steer * 0.48, wheel_phase
+	)
+
 	# 2. Hinged Side Entry Door (matches exact body lean slope per height slice -> zero gap when driving!)
 	var door_hinge := Vector2(10.5, 21.0)
 	var door_local := door_hinge + Vector2(6.0, 0.0).rotated(door_angle)
@@ -666,6 +674,7 @@ func tick_driving(delta: float, world: WorldData, crowd: CrowdSystem, combat: Co
 	suspension_lean = suspension_lean.lerp(pitch_lean + roll_lean, minf(1.0, delta * 10.0))
 
 	# Smooth anti-jam capsule sliding collision (allows sliding along walls & effortless unstuck recovery!)
+	var wheel_start := pos
 	var step := fwd * speed * delta
 	var cur_ov := _overlap_score(pos, angle, world)
 	var target_p := pos + step
@@ -698,6 +707,8 @@ func tick_driving(delta: float, world: WorldData, crowd: CrowdSystem, combat: Co
 				speed *= 0.25
 				if spd_abs > 18.0:
 					shake = maxf(shake, 2.2)
+
+	wheel_phase = VehicleVisuals.advance_wheel_phase(wheel_phase, (pos - wheel_start).dot(fwd), TIRE_RADIUS)
 
 	if spd_abs > 28.0 and randf() < delta * (26.0 if handbrake else 12.0):
 		var rear_l := pos + Vector2(-34.0, -18.0).rotated(angle)

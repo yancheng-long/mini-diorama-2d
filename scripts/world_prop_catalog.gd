@@ -60,6 +60,24 @@ static func get_catalog() -> Dictionary:
 			"shadow_h": 0.0,
 			"rule": "紧贴花岗岩路缘 (+8u)，多位于路口或商铺拐角附近，间隔 >= 160u",
 		},
+		"yj_vehicle_signal": {
+			"name": "老式车行信号灯", "category": "street_furniture", "zone": "road_edge",
+			"tex": WorldData.TEX_YJ_VEHICLE_SIGNAL, "slices": 50,
+			"col_size": Vector2(5, 5), "clearance_r": 6.0, "min_spacing": 33.0, "shadow_h": 42.0,
+			"rule": "杆底在路缘外，灯箱朝向管控车道",
+		},
+		"yj_ped_signal": {
+			"name": "行人小信号灯", "category": "street_furniture", "zone": "sidewalk_curb",
+			"tex": WorldData.TEX_YJ_PED_SIGNAL, "slices": 36,
+			"col_size": Vector2(5, 5), "clearance_r": 5.0, "min_spacing": 24.0, "shadow_h": 30.0,
+			"rule": "放在斑马线两侧的路缘外，保留过街入口",
+		},
+		"yj_street_sign": {
+			"name": "蓝底双向路名牌", "category": "street_furniture", "zone": "sidewalk_curb",
+			"tex": WorldData.TEX_YJ_STREET_SIGN, "slices": 43,
+			"col_size": Vector2(5, 5), "clearance_r": 6.0, "min_spacing": 44.0, "shadow_h": 34.0,
+			"rule": "两块牌分别平行于各自指示的道路",
+		},
 		"street_lamp": {
 			"name": "街角路灯",
 			"category": "street_furniture",

@@ -1,6 +1,7 @@
 import math
 import os
 from PIL import Image
+from gen_yongjia_pavement import asphalt_rgb, yellow_paint_rgb
 
 ROOT = r"C:\Users\admin\.gemini\antigravity\scratch\mini-diorama-2d"
 SPRITES = os.path.join(ROOT, "assets", "sprites")
@@ -68,7 +69,7 @@ def gen_overpass_pier_hd():
 def gen_overpass_deck_hd():
     # Full 2-lane width matching existing street (112u asphalt + 3u barriers each side = 118u total!), 96x118, 13 slices!
     # - s=0..4: Prestressed concrete box girder underside with cantilever wings
-    # - s=5..6: Granular weathered asphalt (112u wide -> easily fits 2 RVs/cars passing!) + double yellow center + dashed white lanes
+    # - s=5..6: Granular weathered asphalt (112u wide -> easily fits 2 RVs/cars passing!) + weathered dashed yellow center
     # - s=7..9: Curved concrete New Jersey crash barriers
     # - s=10..12: Pale sage-green corrugated metallic sound barriers + steel H-posts every 16px!
     sw, sh_h, slices = 96, 118, 13
@@ -82,26 +83,22 @@ def gen_overpass_deck_hd():
             inset = max(3, 18 - s * 4)
             for y in range(inset, sh_h - inset):
                 for x in range(sw):
-                    seam = 0.88 if (x == 0 or x == sw - 1) else 1.0
                     n = 0.95 + 0.08 * hash2(x, y + s * 11)
-                    px[ox + x, y] = sh((118, 120, 124), zk * seam * n)
+                    px[ox + x, y] = sh((118, 120, 124), zk * n)
         elif s <= 6:
             for y in range(1, sh_h - 1):
                 for x in range(sw):
-                    n = (hash2(x, y) - 0.5) * 10.0
-                    if x == 0 or x == sw - 1:
-                        px[ox + x, y] = sh((84, 88, 94), zk)
-                        continue
                     if y < 5 or y >= sh_h - 5:
                         px[ox + x, y] = sh((146, 148, 152), zk)
-                    elif abs(y - (cy_mid - 1.5)) <= 0.6 or abs(y - (cy_mid + 1.5)) <= 0.6:
-                        px[ox + x, y] = sh((184, 150, 56), zk)
-                    elif (y == 31 or y == 86) and (x % 22 < 11):
-                        px[ox + x, y] = sh((192, 194, 196), zk)
-                    else:
-                        ay = abs(y - cy_mid)
-                        wear = 5.5 if (abs(ay - 20) <= 3 or abs(ay - 36) <= 3) else 0.0
-                        px[ox + x, y] = (c8(60 + n - wear), c8(63 + n - wear), c8(68 + n - wear), 255)
+                        continue
+                    h_grain, h_coarse = hash2(x, y), hash2(x // 3, y // 3)
+                    grain = (h_grain - 0.5) * 10.0 + (h_coarse - 0.5) * 8.0
+                    offset = abs(y - cy_mid)
+                    rgb = asphalt_rgb(x, y - cy_mid, offset, grain, h_coarse)
+                    # Three periods per atlas slice keep the dash spacing at tile boundaries.
+                    if offset <= 1 and 7 <= x % 32 < 25 and h_grain * 0.25 + h_coarse * 0.75 > 0.22:
+                        rgb = yellow_paint_rgb(grain)
+                    px[ox + x, y] = sh(rgb, 1.0)
         elif s <= 9:
             thick = 4 if s == 7 else 3
             for x in range(sw):

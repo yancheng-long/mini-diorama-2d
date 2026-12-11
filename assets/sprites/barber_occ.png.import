@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://hghakca6r6df"
-path="res://.godot/imported/car_4.png-5ecfb081c692b31b692f0d5654a5e415.ctex"
+uid="uid://403smxvim3at"
+path="res://.godot/imported/barber_occ.png-bae68e4b915c0bfa44f5a2f32c32da99.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/car_4.png"
-dest_files=["res://.godot/imported/car_4.png-5ecfb081c692b31b692f0d5654a5e415.ctex"]
+source_file="res://assets/sprites/barber_occ.png"
+dest_files=["res://.godot/imported/barber_occ.png-bae68e4b915c0bfa44f5a2f32c32da99.ctex"]
 
 [params]
 

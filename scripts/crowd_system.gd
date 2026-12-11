@@ -132,17 +132,19 @@ func _apply_zombie_gait(
 
 func _build_traffic() -> void:
 	var defs := [
-		{"pos": Vector2(-34, -220), "dir": Vector2(0, 1), "speed": 58.0, "tex": WorldData.TEX_CARS[0]},
-		{"pos": Vector2(34, 210), "dir": Vector2(0, -1), "speed": 54.0, "tex": WorldData.TEX_CARS[1]},
-		{"pos": Vector2(220, -34), "dir": Vector2(-1, 0), "speed": 52.0, "tex": WorldData.TEX_CARS[2]},
-		{"pos": Vector2(-230, 34), "dir": Vector2(1, 0), "speed": 62.0, "tex": WorldData.TEX_CARS[3]},
-		{"pos": Vector2(-380, 34), "dir": Vector2(1, 0), "speed": 56.0, "tex": WorldData.TEX_CARS[4]},
-		{"pos": Vector2(-34, 110), "dir": Vector2(0, 1), "speed": 60.0, "tex": WorldData.TEX_CARS[5]},
+		{"pos": Vector2(-34, -220), "dir": Vector2(0, 1), "speed": 58.0, "model": 0},
+		{"pos": Vector2(34, 210), "dir": Vector2(0, -1), "speed": 54.0, "model": 1},
+		{"pos": Vector2(220, -34), "dir": Vector2(-1, 0), "speed": 52.0, "model": 2},
+		{"pos": Vector2(-230, 34), "dir": Vector2(1, 0), "speed": 62.0, "model": 0},
+		{"pos": Vector2(-380, 34), "dir": Vector2(1, 0), "speed": 56.0, "model": 1},
+		{"pos": Vector2(-34, 110), "dir": Vector2(0, 1), "speed": 60.0, "model": 2},
 	]
 	for d in defs:
 		cars.append({
 			"pos": d.pos, "dir": d.dir, "speed": d.speed, "cur_speed": d.speed,
-			"tex": d.tex, "rot": d.dir.angle(),
+			"model": d.model, "paint": randi_range(0, VehicleVisuals.PAINT_ROWS - 1),
+			"rot": d.dir.angle(), "turn_travel": -1.0,
+			"steer_angle": 0.0, "wheel_phase": 0.0,
 		})
 
 
@@ -495,19 +497,55 @@ func _tick_gibs(delta: float) -> void:
 
 func _tick_traffic(delta: float, player_pos: Vector2) -> void:
 	for car in cars:
-		var ahead: Vector2 = car.pos + car.dir * 26.0
+		var model: Dictionary = VehicleVisuals.MODELS[int(car.model)]
+		var nose: float = float(model.length) * 0.5
+		var ahead: Vector2 = car.pos + car.dir * (nose + 12.0)
 		var blocked := ahead.distance_squared_to(player_pos) < 324.0
 		if not blocked:
 			for other in cars:
 				if other != car and ahead.distance_squared_to(other.pos) < 784.0:
 					blocked = true
 					break
+		var previous_speed: float = car.cur_speed
 		car.cur_speed = lerpf(car.cur_speed, 0.0 if blocked else float(car.speed), minf(1.0, delta * 5.0))
-		car.pos += car.dir * car.cur_speed * delta
+		var travel: float = car.cur_speed * delta
+		car.wheel_phase = VehicleVisuals.advance_wheel_phase(car.wheel_phase, travel, model.tire_radius)
+		_advance_traffic(car, travel, float(model.axles.x - model.axles.y))
+		if delta > 0.0:
+			VehicleVisuals.tick_traffic_suspension(car, (float(car.cur_speed) - previous_speed) / delta, delta)
 		if car.pos.x > 460.0: car.pos.x = -460.0
 		elif car.pos.x < -460.0: car.pos.x = 460.0
 		if car.pos.y > 460.0: car.pos.y = -460.0
 		elif car.pos.y < -460.0: car.pos.y = 460.0
+
+
+func _advance_traffic(car: Dictionary, travel: float, wheelbase: float) -> void:
+	const TURN_RADIUS := 36.0
+	const TURN_LENGTH := TURN_RADIUS * PI * 0.5
+	if float(car.turn_travel) < 0.0:
+		var start_distance: float = -(34.0 + TURN_RADIUS) - Vector2(car.pos).dot(Vector2(car.dir))
+		if start_distance < 0.0 or travel < start_distance:
+			car.pos += car.dir * travel
+			return
+		car.pos += car.dir * start_distance
+		travel -= start_distance
+		car.turn_origin = car.pos
+		car.turn_dir = car.dir
+		car.turn_travel = 0.0
+
+	car.turn_travel += travel
+	var turn_dir: Vector2 = car.turn_dir
+	var right := turn_dir.orthogonal() * -1.0
+	var bend := minf(float(car.turn_travel), TURN_LENGTH) / TURN_RADIUS
+	car.dir = turn_dir.rotated(bend)
+	car.rot = car.dir.angle()
+	car.pos = Vector2(car.turn_origin) + TURN_RADIUS * (turn_dir * sin(bend) + right * (1.0 - cos(bend)))
+	car.steer_angle = atan(wheelbase / TURN_RADIUS)
+	if float(car.turn_travel) >= TURN_LENGTH:
+		car.pos += car.dir * (float(car.turn_travel) - TURN_LENGTH)
+		car.turn_travel = -1.0
+		car.steer_angle = 0.0
+
 
 
 func _tick_residents(

@@ -23,6 +23,26 @@ def hash2(x: int, y: int) -> float:
     return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0
 
 
+def asphalt_rgb(wx, wy, cross_road_offset, grain, h_coarse):
+    """The shared Yongjia asphalt surface, before road markings."""
+    r, g, b = 60.0 + grain, 63.0 + grain, 68.0 + grain
+    if cross_road_offset is not None:
+        t_dist = min(abs(cross_road_offset - 20), abs(cross_road_offset - 36))
+        if t_dist <= 5:
+            wear = (1.0 - t_dist / 5.0) * 6.5
+            r, g, b = r - wear, g - wear, b - wear
+        if cross_road_offset >= ROAD_HALF - 2:
+            r, g, b = r - 14.0, g - 14.0, b - 12.0
+    crack_v = math.sin(wx * 0.045 + math.sin(wy * 0.03) * 2.2) + math.cos(wy * 0.052 + math.sin(wx * 0.025) * 1.8)
+    if abs(crack_v) < 0.018 and h_coarse > 0.52:
+        r, g, b = r - 12.0, g - 12.0, b - 11.0
+    return r, g, b
+
+
+def yellow_paint_rgb(grain):
+    return 178.0 + grain * 0.5, 144.0 + grain * 0.5, 56.0 + grain * 0.3
+
+
 def build_pavement():
     img = Image.new("RGBA", (W, H), (0, 0, 0, 255))
     px = img.load()
@@ -55,39 +75,17 @@ def build_pavement():
             grain = (h_grain - 0.5) * 10.0 + (h_coarse - 0.5) * 8.0
 
             if in_road:
-                # 1. Weathered Shanghai/Yongjia Rd dark-slate asphalt
-                r, g, b = 60.0 + grain, 63.0 + grain, 68.0 + grain
-
-                # Subtle darker twin tire-wear tracks in each lane (offset ~26u from center)
-                if in_road_x and not in_road_y:
-                    t_dist = min(abs(ax - 20), abs(ax - 36))
-                    if t_dist <= 5:
-                        wear = (1.0 - t_dist / 5.0) * 6.5
-                        r -= wear; g -= wear; b -= wear
-                elif in_road_y and not in_road_x:
-                    t_dist = min(abs(ay - 20), abs(ay - 36))
-                    if t_dist <= 5:
-                        wear = (1.0 - t_dist / 5.0) * 6.5
-                        r -= wear; g -= wear; b -= wear
-
-                # Gutter shadow right beside granite curb (2px dark strip)
-                on_gutter = (in_road_x and not in_road_y and ax >= ROAD_HALF - 2) or (in_road_y and not in_road_x and ay >= ROAD_HALF - 2)
-                if on_gutter:
-                    r -= 14.0; g -= 14.0; b -= 12.0
-
-                # Subtle fine tarmac crack lines
-                crack_v = math.sin(wx * 0.045 + math.sin(wy * 0.03) * 2.2) + math.cos(wy * 0.052 + math.sin(wx * 0.025) * 1.8)
-                if abs(crack_v) < 0.018 and h_coarse > 0.52:
-                    r -= 12.0; g -= 12.0; b -= 11.0
+                cross_road_offset = ax if in_road_x and not in_road_y else ay if in_road_y and not in_road_x else None
+                r, g, b = asphalt_rgb(wx, wy, cross_road_offset, grain, h_coarse)
 
                 # Weathered dashed yellow center line (Yongjia Rd signature, stops before crosswalks!)
                 paint_wear = h_grain * 0.25 + h_coarse * 0.75
                 if in_road_x and not in_road_y and ay >= 86 and ax <= 1:
                     if ((wy + 480) % 34) < 18 and paint_wear > 0.22:
-                        r, g, b = 178.0 + grain * 0.5, 144.0 + grain * 0.5, 56.0 + grain * 0.3
+                        r, g, b = yellow_paint_rgb(grain)
                 elif in_road_y and not in_road_x and ax >= 86 and ay <= 1:
                     if ((wx + 480) % 34) < 18 and paint_wear > 0.22:
-                        r, g, b = 178.0 + grain * 0.5, 144.0 + grain * 0.5, 56.0 + grain * 0.3
+                        r, g, b = yellow_paint_rgb(grain)
 
                 # Worn white zebra crosswalks (58..76 from center) & stop line (81..82)
                 if in_road_x and not in_road_y:

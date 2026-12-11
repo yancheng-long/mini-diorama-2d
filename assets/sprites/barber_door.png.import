@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c8qveopbdklq0"
-path="res://.godot/imported/car_5.png-a2df2fd0352fb92be8b9619847f78ad8.ctex"
+uid="uid://dvq6gss36irje"
+path="res://.godot/imported/barber_door.png-8070793956fef6c3253a6d54ae988a38.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/car_5.png"
-dest_files=["res://.godot/imported/car_5.png-a2df2fd0352fb92be8b9619847f78ad8.ctex"]
+source_file="res://assets/sprites/barber_door.png"
+dest_files=["res://.godot/imported/barber_door.png-8070793956fef6c3253a6d54ae988a38.ctex"]
 
 [params]
 

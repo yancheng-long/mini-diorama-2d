@@ -132,6 +132,18 @@ func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
 		if dist >= rad:
 			continue
 		var cone_cos := float(lt.get("cone_cos", -1.0))
+		var att := 1.0 - (dist / rad)
+		att = att * att
+		if cone_cos > -0.5:
+			var d_xy := world_xy - lp
+			var d_len := d_xy.length()
+			var to_px := d_xy / maxf(d_len, 0.0001)
+			var ldir2: Vector2 = lt.get("dir", Vector2.RIGHT)
+			var eff_cone := lerpf(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len))
+			var cone_weight := smoothstep(eff_cone, eff_cone + 0.28, to_px.dot(ldir2))
+			if cone_weight == 0.0:
+				continue
+			att *= cone_weight
 		var l_vis := 1.0
 		if occ_vol and cone_cos > -0.5:
 			var seg := lp - world_xy
@@ -147,15 +159,6 @@ func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
 					break
 		if l_vis <= 0.01:
 			continue
-		var att := 1.0 - (dist / rad)
-		att = att * att
-		if cone_cos > -0.5:
-			var d_xy := world_xy - lp
-			var d_len := d_xy.length()
-			var to_px := d_xy / maxf(d_len, 0.0001)
-			var ldir2: Vector2 = lt.get("dir", Vector2.RIGHT)
-			var eff_cone := lerpf(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len))
-			att *= smoothstep(eff_cone, eff_cone + 0.28, to_px.dot(ldir2))
 		var col: Color = lt.color
 		total_r += col.r * att * l_vis
 		total_g += col.g * att * l_vis

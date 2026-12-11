@@ -251,6 +251,18 @@ void fragment() {
 		if (dist < rad) {
 			float l_vis = 1.0;
 			float cone_cos = u_light_col[i].w;
+			float cone_weight = 1.0;
+			if (cone_cos > -0.5) {
+				vec2 d_xy = v_world_pos - lpos.xy;
+				float d_len = length(d_xy);
+				vec2 to_px_xy = d_xy / max(d_len, 0.0001);
+				float spot_dot = dot(to_px_xy, u_light_dir[i]);
+				float eff_cone = mix(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len));
+				cone_weight = smoothstep(eff_cone, eff_cone + 0.28, spot_dot);
+				if (cone_weight == 0.0) {
+					continue;
+				}
+			}
 			if (occ_active > 0.5 && cone_cos > -0.5) {
 				vec2 seg = lpos.xy - v_world_pos;
 				float seg_len = length(seg);
@@ -272,14 +284,7 @@ void fragment() {
 				float att = 1.0 - (dist / rad);
 				att = att * att;
 
-				if (cone_cos > -0.5) {
-					vec2 d_xy = v_world_pos - lpos.xy;
-					float d_len = length(d_xy);
-					vec2 to_px_xy = d_xy / max(d_len, 0.0001);
-					float spot_dot = dot(to_px_xy, u_light_dir[i]);
-					float eff_cone = mix(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len));
-					att *= smoothstep(eff_cone, eff_cone + 0.28, spot_dot);
-				}
+				att *= cone_weight;
 
 				float l_ndl = max(dot(normal, ldir), 0.15);
 				vec3 contrib = u_light_col[i].rgb * att * l_vis * l_ndl;

@@ -20,14 +20,6 @@ const TEX_ZOMBIES := [
 const TEX_ZOMBIE_BURN_1 := preload("res://assets/sprites/zombie_burn_1.png")
 const TEX_ZOMBIE_BURN_2 := preload("res://assets/sprites/zombie_burn_2.png")
 const TEX_ZOMBIE_SKELETON := preload("res://assets/sprites/zombie_skeleton.png")
-const TEX_CARS := [
-	preload("res://assets/sprites/car_0.png"),
-	preload("res://assets/sprites/car_1.png"),
-	preload("res://assets/sprites/car_2.png"),
-	preload("res://assets/sprites/car_3.png"),
-	preload("res://assets/sprites/car_4.png"),
-	preload("res://assets/sprites/car_5.png"),
-]
 const TEX_SHOP_FLOOR := preload("res://assets/sprites/shop_2020_floor.png")
 const TEX_SHOP_WALL_BACK := preload("res://assets/sprites/shop_wall_back.png")
 const TEX_SHOP_WALL_FRONT := preload("res://assets/sprites/shop_wall_front.png")
@@ -111,6 +103,9 @@ const TEX_SHELF := preload("res://assets/sprites/prop_shelf.png")
 const TEX_FRIDGE := preload("res://assets/sprites/prop_fridge.png")
 const TEX_FRIDGE_OPENED := preload("res://assets/sprites/prop_fridge_opened.png")
 const TEX_UI_FRIDGE_HD := preload("res://assets/sprites/ui_fridge_hd_stack.png")
+const TEX_DISPLAY_CABINET := preload("res://assets/sprites/barber_cabinet.png")
+const TEX_DISPLAY_CABINET_OPEN := preload("res://assets/sprites/barber_cabinet_open.png")
+const TEX_UI_DISPLAY_CABINET := preload("res://assets/sprites/barber_cabinet_ui.png")
 const TEX_UI_RV_FRIDGE_HD := preload("res://assets/sprites/ui_rv_fridge_hd_stack.png")
 const TEX_UI_RV_CABINET_HD := preload("res://assets/sprites/ui_rv_cabinet_hd_stack.png")
 const TEX_UI_NAV_BTN := preload("res://assets/sprites/ui_nav_btn_stack.png")
@@ -185,6 +180,9 @@ const TEX_LAMP := preload("res://assets/sprites/lamp.png")
 const TEX_YJ_GUARDRAIL := preload("res://assets/sprites/prop_yj_guardrail.png")
 const TEX_YJ_PHONE_BOOTH := preload("res://assets/sprites/prop_yj_phone_booth.png")
 const TEX_YJ_UTILITY_POLE := preload("res://assets/sprites/prop_yj_utility_pole.png")
+const TEX_YJ_VEHICLE_SIGNAL := preload("res://assets/sprites/prop_yj_vehicle_signal.png")
+const TEX_YJ_PED_SIGNAL := preload("res://assets/sprites/prop_yj_ped_signal.png")
+const TEX_YJ_STREET_SIGN := preload("res://assets/sprites/prop_yj_street_sign.png")
 const TEX_YJ_HYDRANT := preload("res://assets/sprites/prop_yj_hydrant.png")
 const TEX_OVERPASS_PIER := preload("res://assets/sprites/env_overpass_pier_hd.png")
 const TEX_OVERPASS_DECK := preload("res://assets/sprites/env_overpass_deck_hd.png")
@@ -226,6 +224,7 @@ var terrain := TerrainSystem.new()
 var chunks := WorldChunkManager.new()
 
 var static_props: Array[Dictionary] = []
+var barber := BarberShop.new()
 var overpass_deck_visuals: Array[Dictionary] = []
 var overpass_ramp_visuals: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
@@ -294,6 +293,7 @@ static func destructible_spring_fx(obj: Dictionary) -> Dictionary:
 
 func build_district() -> void:
 	static_props.clear()
+	chunks.clear()
 	colliders.clear()
 	shadow_casters.clear()
 	lamps.clear()
@@ -494,6 +494,19 @@ func build_district() -> void:
 		static_props.append(_make_item(TEX_YJ_HYDRANT, 11, 1, 0, hp, 0.0, 1))
 		colliders.append(Rect2(hp - Vector2(2.8, 2.8), Vector2(5.6, 5.6)))
 
+	# The signal faces point toward the controlled approaches. Pole bases stay outside the zebra crossings.
+	for placement in [
+		["yj_vehicle_signal", Vector2(-65, -68), 0.0],
+		["yj_vehicle_signal", Vector2(65, 68), PI],
+		["yj_ped_signal", Vector2(-82, 64), PI],
+		["yj_ped_signal", Vector2(82, -64), 0.0],
+		["yj_street_sign", Vector2(-89, -69), 0.0],
+	]:
+		var prop := WorldPropCatalog.make_prop_bundle(String(placement[0]), placement[1], float(placement[2]))
+		static_props.append(prop.item)
+		colliders.append(prop.collider)
+		shadow_casters.append(prop.shadow_caster)
+
 	# Step A3: Bespoke 1:1 Yan'an-Style Elevated Overpass Viaduct Sample (y = +356 spanning cleanly over the N-S Avenue!)
 	# - Full 2-lane width (118u total = 112u asphalt matching the existing street -> fits 2 opposing vehicles side by side!)
 	# - Ultra-gentle HALF-SLOPE 4.9-degree ramps (5 segments x 96u = 480u run for 43.5 Z rise!)
@@ -506,8 +519,7 @@ func build_district() -> void:
 	var ov_half_w := 59.0
 	terrain.add_ramp(Rect2(-576.0, ov_y - 55.0, 480.0, 110.0), "x", 0.0, TerrainSystem.OVERPASS_Z, true)
 	terrain.add_ramp(Rect2(  96.0, ov_y - 55.0, 480.0, 110.0), "x", TerrainSystem.OVERPASS_Z, 0.0, true)
-	terrain.add_overpass_deck(Rect2(-96.0, ov_y - ov_half_w, 96.0, 118.0), TerrainSystem.OVERPASS_Z, "ov_w")
-	terrain.add_overpass_deck(Rect2(  0.0, ov_y - ov_half_w, 96.0, 118.0), TerrainSystem.OVERPASS_Z, "ov_e")
+	terrain.add_overpass_deck(Rect2(-96.0, ov_y - ov_half_w, 192.0, 118.0), TerrainSystem.OVERPASS_Z, "overpass")
 	# Layer 1 side crash barriers along deck & ramps (prevents driving off the side!)
 	terrain.layer1_colliders.append(Rect2(-576.0, ov_y - ov_half_w - 1.0, 1152.0, 5.0))
 	terrain.layer1_colliders.append(Rect2(-576.0, ov_y + ov_half_w - 4.0, 1152.0, 5.0))
@@ -522,31 +534,46 @@ func build_district() -> void:
 			var pp := Vector2(px0, py0)
 			static_props.append(_make_item(TEX_OVERPASS_PIER, 45, 1, 0, pp, 0.0, 1))
 			terrain.layer0_colliders.append(Rect2(pp - Vector2(7.5, 7.5), Vector2(15.0, 15.0)))
-	# Flat-Deck Angled Ramp Strips with Smooth Curved Transition Bends (ZERO stair-step artifacts, 360-deg camera-aware!)
-	# 10 overlapping 48u strips per 480u ramp; bend_k = 0.48 at bottom/top transitions smoothly bends into flat road/deck!
-	var slope_mag := TerrainSystem.OVERPASS_Z / 480.0
-	for k in 10:
-		var frac := (float(k) + 0.5) / 10.0
-		var bend_k := 0.48 if (k == 0 or k == 9) else 1.0
-		var z_strip := lerpf(-4.2, 38.0, frac)
-		overpass_ramp_visuals.append({
-			"pos": Vector2(-576.0 + frac * 480.0, ov_y), "z": z_strip,
-			"slope_vec": Vector2(slope_mag, 0.0), "bend_k": bend_k,
-		})
-		overpass_ramp_visuals.append({
-			"pos": Vector2( 576.0 - frac * 480.0, ov_y), "z": z_strip,
-			"slope_vec": Vector2(-slope_mag, 0.0), "bend_k": bend_k,
-		})
-	# 2 Full-Width 118u Elevated Viaduct Deck Segments (base_z = 38.0 -> asphalt surface at slice 6 = 43.1 Z; smooth overhead cutaway!)
-	for seg in [["ov_w", -48.0], ["ov_e", 48.0]]:
-		overpass_deck_visuals.append({"id": String(seg[0]), "pos": Vector2(float(seg[1]), ov_y), "z": 38.0})
+	# Rendering and terrain share the ramp extents and elevation profile.
+	for ramp in terrain.ramps:
+		var rect: Rect2 = ramp.rect
+		var strip_count := ceili(rect.size.x / 48.0)
+		var strip_length := rect.size.x / float(strip_count)
+		for k in strip_count:
+			var start := Vector2(rect.position.x + k * strip_length, rect.get_center().y)
+			var end := start + Vector2(strip_length, 0.0)
+			var z0 := terrain.sample_ramp_z(ramp, start)
+			var z1 := terrain.sample_ramp_z(ramp, end)
+			overpass_ramp_visuals.append({
+				"pos": (start + end) * 0.5, "surface_z": (z0 + z1) * 0.5,
+				"grade": (z1 - z0) / strip_length,
+				"source": Rect2(float(k % 2) * 48.0, 0.0, 48.0, 118.0),
+				"scale_x": strip_length / 48.0,
+			})
+	for deck in terrain.overpass_decks:
+		var rect: Rect2 = deck.rect
+		var tile_count := ceili(rect.size.x / 96.0)
+		var tile_length := rect.size.x / float(tile_count)
+		for k in tile_count:
+			var center := Vector2(rect.position.x + (k + 0.5) * tile_length, rect.get_center().y)
+			overpass_deck_visuals.append({
+				"id": deck.id, "pos": center, "surface_z": deck.z, "scale_x": tile_length / 96.0,
+			})
+
+	barber.setup(colliders)
+	_add_searchable_container(
+		"barber_display", "glass_display_cabinet", BarberShop.CORNER + Vector2(89, 29),
+		Vector2(26, 9), TEX_DISPLAY_CABINET, TEX_DISPLAY_CABINET_OPEN, TEX_UI_DISPLAY_CABINET
+	)
+	# Like the fridges, the cabinet blocks movement but must not occlude its own interaction point.
+	chunks.register_collider(colliders.pop_back())
+	shadow_casters.append({"rect": Rect2(BarberShop.CORNER + Vector2(2, 4), BarberShop.SIZE - Vector2(4, 7)), "height": 29.75})
 
 	# 3 Collectible mineral water bottles inside the convenience store!
 	# (1 on the checkout counter, 1 in front of the cold drink fridge, 1 by the grocery aisle)
 	bottles.append({"id": 0, "pos": Vector2(102, -124), "z_offset": 12.8, "collected": false})
 	bottles.append({"id": 1, "pos": Vector2(128, -148), "z_offset": 0.0, "collected": false})
 	bottles.append({"id": 2, "pos": Vector2(134, -126), "z_offset": 0.0, "collected": false})
-
 
 func _add_prop_box(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2) -> void:
 	static_props.append(_make_item(tex, slices, 1, 0, pos, 0.0, 1))
@@ -591,6 +618,8 @@ func collides(pos: Vector2, radius: float, road_layer: int = 0) -> bool:
 	if chunks.collides(pos, radius, road_layer):
 		return true
 	if road_layer == 0:
+		if not barber.door_open and BarberShop.DOOR_RECT.grow(radius).has_point(pos):
+			return true
 		for r in colliders:
 			if r.grow(radius).has_point(pos):
 				return true
@@ -713,6 +742,18 @@ func find_nearest_shadow_spot(from_pos: Vector2, sun_dir: Vector3, rv: RvSystem 
 			best_score = score
 			best_p = cand
 	return best_p
+
+
+static func step_shop_door(angle: float, opened: bool, delta: float) -> float:
+	return lerpf(angle, -1.45 if opened else 0.0, minf(1.0, delta * 8.0))
+
+
+static func step_shop_roof(progress: float, inside: bool, delta: float) -> float:
+	return move_toward(progress, 0.0 if inside else 1.0, delta * 2.05)
+
+
+static func shop_roof_opacity(progress: float) -> float:
+	return smoothstep(0.0, 1.0, progress)
 
 
 static func _make_item(tex: Texture2D, slices: int, rows: int, row: int, pos: Vector2, rot: float, sh_slice: int) -> Dictionary:

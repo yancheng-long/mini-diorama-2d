@@ -294,6 +294,18 @@ void fragment() {
 			if (dist < rad) {
 				float l_vis = 1.0;
 				float cone_cos = u_light_col[i].w;
+				float cone_weight = 1.0;
+				if (cone_cos > -0.5) {
+					vec2 d_xy = base_xy - lpos.xy;
+					float d_len = length(d_xy);
+					vec2 to_px_xy = d_xy / max(d_len, 0.0001);
+					float spot_dot = dot(to_px_xy, u_light_dir[i]);
+					float eff_cone = mix(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len));
+					cone_weight = smoothstep(eff_cone, eff_cone + 0.28, spot_dot);
+					if (cone_weight == 0.0) {
+						continue;
+					}
+				}
 				if (occ_vol && cone_cos > -0.5) {
 					vec2 p_from = base_xy + normal.xy * (step_len * 0.8);
 					vec2 seg = lpos.xy - p_from;
@@ -315,15 +327,7 @@ void fragment() {
 					vec3 ldir = to_l / max(dist, 0.001);
 					float att = 1.0 - (dist / rad);
 					att = att * att;
-					if (cone_cos > -0.5) {
-						vec2 d_xy = base_xy - lpos.xy;
-						float d_len = length(d_xy);
-						vec2 to_px_xy = d_xy / max(d_len, 0.0001);
-						float spot_dot = dot(to_px_xy, u_light_dir[i]);
-						// Naturally widen cone at close-up range (<24u) so items right in front of the flashlight are brightly lit!
-						float eff_cone = mix(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len));
-						att *= smoothstep(eff_cone, eff_cone + 0.28, spot_dot);
-					}
+					att *= cone_weight;
 					float l_ndl = max(dot(normal, ldir), 0.0);
 					total_light += u_light_col[i].rgb * att * l_vis * (l_ndl * 0.88 + 0.12);
 					if (is_glass) {

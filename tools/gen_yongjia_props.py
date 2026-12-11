@@ -1,6 +1,6 @@
 import math
 import os
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = r"C:\Users\admin\.gemini\antigravity\scratch\mini-diorama-2d"
 SPRITES = os.path.join(ROOT, "assets", "sprites")
@@ -184,9 +184,93 @@ def gen_hydrant():
     img.save(os.path.join(SPRITES, "prop_yj_hydrant.png"))
 
 
+def junction_stack(name, width, depth, count, render):
+    atlas = Image.new("RGBA", (width * count, depth))
+    for z in range(count):
+        tile = Image.new("RGBA", (width, depth))
+        render(ImageDraw.Draw(tile), z)
+        atlas.paste(tile, (z * width, 0))
+    atlas.save(os.path.join(SPRITES, name + ".png"))
+
+
+def signal_pole(draw, z, x, y, pole_top):
+    if z < 2:
+        draw.rectangle((x - 2, y - 2, x + 2, y + 2), fill=(86, 89, 86))
+    if z <= pole_top:
+        draw.rectangle((x - 1, y - 1, x + 1, y + 1), fill=(117, 126, 124))
+        draw.point((x - 1, y + 1), fill=(156, 163, 155))
+        draw.point((x + 1, y - 1), fill=(81, 91, 92))
+
+
+def gen_vehicle_signal():
+    def paint(draw, z):
+        signal_pole(draw, z, 7, 4, 42)
+        if z in (36, 42):
+            draw.line((3, 4, 7, 4), fill=(103, 111, 108))
+        if 31 <= z <= 49:
+            draw.rounded_rectangle((0, 2, 6, 6), radius=1, fill=(42, 47, 47), outline=(99, 105, 103))
+            draw.line((1, 6, 5, 6), fill=(40, 44, 44))
+        for center_z, lamp in ((35, (42, 58, 50)), (40, (59, 51, 38)), (45, (200, 63, 44))):
+            dz = abs(z - center_z)
+            if dz == 2:
+                draw.line((1, 7, 5, 7), fill=(36, 43, 43))
+            elif dz <= 1:
+                draw.line((2 if dz else 1, 7, 4 if dz else 5, 7), fill=lamp)
+                if not dz and center_z == 45:
+                    draw.point((3, 7), fill=(238, 114, 72))
+    junction_stack("prop_yj_vehicle_signal", 15, 9, 50, paint)
+
+
+def gen_ped_signal():
+    def paint(draw, z):
+        signal_pole(draw, z, 5, 4, 25)
+        if 24 <= z <= 35:
+            draw.rounded_rectangle((2, 2, 8, 6), radius=1, fill=(41, 46, 45), outline=(87, 92, 88))
+        if z in (24, 30, 35):
+            draw.line((2, 7, 8, 7), fill=(38, 43, 43))
+        if z in (31, 32, 34):
+            draw.point((5, 7), fill=(213, 68, 47))
+        if z in (31, 33):
+            for x in (4, 6):
+                draw.point((x, 7), fill=(181, 53, 38))
+        if 26 <= z <= 28:
+            draw.line((4, 7, 6, 7), fill=(45, 57, 49))
+    junction_stack("prop_yj_ped_signal", 11, 9, 36, paint)
+
+
+def gen_street_sign():
+    font_path = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "msyh.ttc")
+    font = ImageFont.truetype(font_path, 7)
+    names = []
+    for name in ("永嘉路", "太原路"):
+        bitmap = Image.new("L", (23, 7))
+        ImageDraw.Draw(bitmap).text((1, -1), name, font=font, fill=255)
+        names.append(bitmap)
+
+    def paint(draw, z):
+        signal_pole(draw, z, 12, 12, 41)
+        for start, axis, name in ((27, "x", names[0]), (35, "y", names[1])):
+            if not start <= z <= start + 7:
+                continue
+            border = z in (start, start + 7)
+            blue = (65, 109, 147)
+            white = (198, 206, 191)
+            for side in (11, 13):
+                for i in range(1, 24):
+                    back = side == (11 if axis == "x" else 13)
+                    glyph_x = 23 - i if back else i - 1
+                    ink = not border and name.getpixel((glyph_x, start + 6 - z)) > 96
+                    color = white if border or i in (1, 23) or ink else blue
+                    draw.point((i, side) if axis == "x" else (side, i), fill=color)
+    junction_stack("prop_yj_street_sign", 25, 25, 43, paint)
+
+
 if __name__ == "__main__":
     gen_guardrail()
     gen_phone_booth()
     gen_utility_pole()
     gen_hydrant()
+    gen_vehicle_signal()
+    gen_ped_signal()
+    gen_street_sign()
     print("Generated all 4 bespoke 1:1 Yongjia Rd streetscape props!")

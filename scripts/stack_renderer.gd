@@ -48,6 +48,8 @@ var view_half_extents: Vector2 = Vector2(360.0, 220.0)
 var _stack_mat := ShaderMaterial.new()
 var _outline_mat := ShaderMaterial.new()
 var _visible_cache: Array[Dictionary] = []
+var _view_up := Vector2.UP
+var _view_right := Vector2.RIGHT
 var _z_buckets: Array = []
 var _blood_node := Node2D.new()
 var _sun_shadow_group := CanvasGroup.new()
@@ -131,6 +133,8 @@ func _ready() -> void:
 
 func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	var up_dir := Vector2.UP.rotated(camera_rotation)
+	_view_up = up_dir
+	_view_right = -up_dir.orthogonal()
 	var down_dir := -up_dir
 	# Rotation-safe frustum radius so rotating the camera NEVER pops wide buildings or items near edges!
 	var view_rad := view_half_extents.length() + 340.0
@@ -289,6 +293,22 @@ func _tree_wind_sample(pos: Vector2, frac: float, sway: float, trunk_frac: float
 	return Vector4(wave * 0.22 * amp, cos(phase * 0.82 + 0.4) * 0.10 * amp, sin(phase * 0.75) * 0.004 * amp, w)
 
 
+func _sweep_reaches_view(start: Vector2, end: Vector2, radius: float) -> bool:
+	# All slices lie along this sweep. A circle enclosing the whole footprint
+	# covers arbitrary rotations, split-body poses and pixel rasterization.
+	var a := start - view_center
+	var b := end - view_center
+	var limit_x := view_half_extents.x + radius
+	var ax := a.dot(_view_right)
+	var bx := b.dot(_view_right)
+	if minf(ax, bx) > limit_x or maxf(ax, bx) < -limit_x:
+		return false
+	var limit_y := view_half_extents.y + radius
+	var ay := a.dot(_view_up)
+	var by := b.dot(_view_up)
+	return minf(ay, by) <= limit_y and maxf(ay, by) >= -limit_y
+
+
 func _draw_sun_shadows() -> void:
 	# Directional Sun Shadows (CanvasGroup self_modulate smoothly fades them in at dawn & out at dusk!)
 	var proj := WorldData.shadow_proj_vec(sun_dir)
@@ -318,6 +338,10 @@ func _draw_sun_shadows() -> void:
 		var u_row: int = item.get("upper_row", row)
 		var wind_sway := float(item.get("wind_sway", 0.0))
 		var trunk_frac := float(item.get("wind_trunk_frac", 0.34))
+		var p: Vector2 = item.pos
+		var radius := (sub.size * sc).length() * 0.5 + 3.0 + absf(wind_sway)
+		if not _sweep_reaches_view(p, p + proj * (float(slices - 1) * step_h), radius):
+			continue
 		var inv_max := 1.0 / float(maxi(1, slices - 1))
 		var stride := 2 if (slices >= 36 and item.lod_step > 1) else 1
 		var i := 0
@@ -336,7 +360,7 @@ func _draw_sun_shadows() -> void:
 					off += Vector2(ws.x, ws.y)
 					ang_use += ws.z
 					cur_stride = 3
-			_sun_shadow_node.draw_set_transform(item.pos + off, ang_use, sc)
+			_sun_shadow_node.draw_set_transform(p + off, ang_use, sc)
 			_sun_shadow_node.draw_texture_rect_region(tex, dst, src, sh_col)
 			i += cur_stride
 
@@ -402,6 +426,10 @@ func _draw_light_shadows() -> void:
 			var sp_mul: float = item.spacing_mul
 			var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 			var step_h := layer_spacing * sp_mul * sc.y
+			var shadow_end := p + best_dir * (float(slices - 1) * step_h * best_ratio * len_scale)
+			var radius := (Vector2(sw, sh) * sc).length() * 0.5 + 3.0
+			if not _sweep_reaches_view(p, shadow_end, radius):
+				continue
 			var split_l: int = item.get("split_layer", -1)
 			var u_rot: float = item.get("upper_rot", item.rot)
 			var u_row: int = item.get("upper_row", row)
@@ -415,6 +443,26 @@ func _draw_light_shadows() -> void:
 				_shadow_node.draw_set_transform(p + off, ang_use, sc)
 				_shadow_node.draw_texture_rect_region(tex, dst, src, sh_col)
 				i += 1
+
+
+func _draw_glass_pane(pane: PackedVector3Array, band: int, tex: Texture2D, origin: Vector2, up_dir: Vector2) -> void:
+	# Split only for depth ordering. Each half is one continuous sloped surface.
+	var t0 := float(band) * 0.5
+	var t1 := t0 + 0.5
+	var vertices := [
+		pane[0].lerp(pane[2], t0), pane[1].lerp(pane[3], t0),
+		pane[1].lerp(pane[3], t1), pane[0].lerp(pane[2], t1),
+	]
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for vertex: Vector3 in vertices:
+		points.append(origin + Vector2(vertex.x, vertex.y) + up_dir * vertex.z)
+		colors.append(Color((vertex.z + Z_MIN_OFFSET) / 320.0, 0.0, 0.0, 1.0))
+	if absf((points[1] - points[0]).cross(points[3] - points[0])) <= 0.001:
+		return
+	var uvs := PackedVector2Array([Vector2(0.0, 1.0 - t0), Vector2(1.0, 1.0 - t0), Vector2(1.0, 1.0 - t1), Vector2(0.0, 1.0 - t1)])
+	draw_set_transform(Vector2.ZERO)
+	draw_polygon(points, colors, uvs, tex)
 
 
 func _draw() -> void:
@@ -447,19 +495,49 @@ func _draw() -> void:
 		var base_z: float = item.get("z_offset", 0.0)
 		var lod_step: int = item.lod_step
 		var inv_max := 1.0 / float(maxi(1, slices - 1))
+		var lean := Vector2(item.lean_vec)
+		var sway := float(item.get("wind_sway", 0.0))
+		var has_grade := item.has("surface_grade")
+		var grade := float(item.get("surface_grade", 0.0))
+		var indoor_shadow := bool(item.get("indoor_shadow", false))
+		var crack_stage := int(item.get("crack_stage", 0))
+		var p: Vector2 = item.pos
+		var start := p + up_dir * base_z
+		var end := start + up_dir * (step * float(slices - 1)) + lean * 5.0
+		var radius := (sub.size * sc).length() * 0.5 + 3.0 + absf(sway)
+		if grade != 0.0:
+			radius += (absf(sub.size.x * sc.x) * 0.5 + 1.0) * absf(grade)
+		# Indoor shadows and crack strokes can extend beyond the sprite footprint.
+		if not indoor_shadow and crack_stage == 0 and not _sweep_reaches_view(start, end, radius):
+			continue
 		meta_list[idx] = {
-			"item": item, "tex": tex, "sw": sw, "sh": sh, "sub": sub,
+			"tex": tex, "sw": sw, "sh": sh, "sub": sub,
+			"pos": p, "rot": float(item.rot), "rows": rows, "slices": slices,
+			"has_grade": has_grade, "grade": grade, "holo": float(item.get("holo", 0.0)),
 			"dst": Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y),
-			"sc": sc, "row": row, "flash": float(item.flash), "outline": float(item.outline),
-			"lean_vec": Vector2(item.lean_vec), "opacity": float(item.get("opacity", 1.0)),
+			"sc": sc, "row": row, "flash": float(item.flash), "crack_stage": crack_stage,
+			"lean_vec": lean, "opacity": float(item.get("opacity", 1.0)),
 			"split_l": int(item.get("split_layer", -1)),
 			"u_rot": float(item.get("upper_rot", item.rot)),
 			"u_row": int(item.get("upper_row", row)),
-			"wind_sway": float(item.get("wind_sway", 0.0)),
+			"wind_sway": sway,
 			"wind_trunk_frac": float(item.get("wind_trunk_frac", 0.34)),
 			"inv_max": inv_max,
 		}
-		if bool(item.get("indoor_shadow", false)):
+		if item.has("glass_panes"):
+			meta_list[idx]["glass_panes"] = item.glass_panes
+			meta_list[idx]["glass_tex"] = item.glass_tex
+			var panes: Array = item.glass_panes
+			for pane_idx in panes.size():
+				var pane: PackedVector3Array = panes[pane_idx]
+				for band in 2:
+					var z := lerpf(pane[0].z, pane[2].z, 0.25 + float(band) * 0.5)
+					var glass_bin := clampi(int(round((z + Z_MIN_OFFSET) * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
+					var glass_bucket: Array = _z_buckets[glass_bin]
+					glass_bucket.append(idx)
+					glass_bucket.append(-2 - pane_idx * 2 - band)
+					glass_bucket.append(z)
+		if indoor_shadow:
 			# Place shadow at base_z + 1.35 -> strictly ABOVE the 2-slice floor slab (z=0..1 -> +0.89)
 			# and strictly UNDER the character's body! Works on Ground, 1F..5F, Balconies, Rooftop & RV!
 			var sh_z := base_z + 1.35
@@ -471,7 +549,12 @@ func _draw() -> void:
 		var i := 0
 		while i < slices:
 			var z_h := base_z + float(i) * step
-			var bin := clampi(int(round((z_h + Z_MIN_OFFSET) * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
+			var sort_z := z_h
+			if i < 6 and has_grade:
+				# Adjacent ramp strips can differ in center Z by an entire strip's rise.
+				# Their concrete undersides must still sort behind the shared asphalt.
+				sort_z -= 6.0
+			var bin := clampi(int(round((sort_z + Z_MIN_OFFSET) * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
 			var bucket: Array = _z_buckets[bin]
 			bucket.append(idx)
 			bucket.append(i)
@@ -495,20 +578,23 @@ func _draw() -> void:
 			k += 3
 
 			var m := meta_list[idx]
-			var item: Dictionary = m.item
+			if i < -1:
+				var band_index := -i - 2
+				_draw_glass_pane(m.glass_panes[band_index / 2], band_index % 2, m.glass_tex, m.pos, up_dir)
+				continue
 			if i == -1:
 				# Exact 1-Pass 24-Slice Pixel-Art Shadow Union (100% identical to outdoor street CanvasGroup shadow!)
 				if sun_fade > 0.01:
-					var s_base: Vector2 = item.pos + up_dir * z_h
+					var s_base: Vector2 = m.pos + up_dir * z_h
 					var s_sc: Vector2 = m.sc
 					var s_op: float = m.opacity
 					var s_tex: Texture2D = m.tex
-					var s_rows: int = int(item.rows)
+					var s_rows: int = int(m.rows)
 					var s_row: int = int(m.row)
 					var src0 := Rect2(0.0, float(s_row) * float(m.sh), float(m.sw), float(m.sh))
 					var q_dst := Rect2(-38.0, -38.0, 76.0, 76.0)
 					var s_enc := Color(float(s_row) / 25.0, float(s_rows) / 25.0, 0.65, 0.36 * sun_fade * s_op)
-					draw_set_transform(s_base, float(item.rot), s_sc)
+					draw_set_transform(s_base, float(m.rot), s_sc)
 					draw_texture_rect_region(s_tex, q_dst, src0, s_enc)
 				continue
 			var tex: Texture2D = m.tex
@@ -516,16 +602,15 @@ func _draw() -> void:
 			var dst: Rect2 = m.dst
 			var sc: Vector2 = m.sc
 			var opacity: float = m.opacity
-			var outline: float = m.outline
 			var frac := float(i) * float(m.inv_max)
-			var layer_pos: Vector2 = item.pos + up_dir * z_h + Vector2(m.lean_vec) * (frac * 5.0)
+			var layer_pos: Vector2 = m.pos + up_dir * z_h + Vector2(m.lean_vec) * (frac * 5.0)
 			var is_up: bool = (int(m.split_l) >= 0 and i >= int(m.split_l))
 			var r_use: int = int(m.u_row) if is_up else int(m.row)
-			var ang_use: float = float(m.u_rot) if is_up else float(item.rot)
-			var b_enc: float = float(item.get("holo", 0.0))
+			var ang_use: float = float(m.u_rot) if is_up else float(m.rot)
+			var b_enc: float = m.holo
 			var w_sway: float = float(m.wind_sway)
 			if w_sway > 0.0:
-				var ws := _tree_wind_sample(item.pos, frac, w_sway, float(m.wind_trunk_frac))
+				var ws := _tree_wind_sample(m.pos, frac, w_sway, float(m.wind_trunk_frac))
 				layer_pos += Vector2(ws.x, ws.y)
 				ang_use += ws.z
 				if b_enc < 0.5:
@@ -533,11 +618,24 @@ func _draw() -> void:
 			var src := Rect2(i * float(m.sw) + sub.position.x, r_use * float(m.sh) + sub.position.y, sub.size.x, sub.size.y)
 
 			var enc := Color(clampf((z_h + Z_MIN_OFFSET) / 320.0, 0.0, 1.0), float(m.flash), b_enc, opacity)
-			draw_set_transform(layer_pos, ang_use, sc)
+			if m.has_grade:
+				# Project the same endpoint height on both sides of each join.
+				# Bleed half a world pixel across each edge to cover rasterization at rotated joins.
+				# Sample inside the atlas slice so the lighting shader never sees a
+				# neighboring height slice when reconstructing the surface normal.
+				src.position.x += 2.0
+				src.size.x -= 4.0
+				var bleed := 0.5 / sc.x
+				dst.position.x -= bleed
+				dst.size.x += bleed * 2.0
+				var slope_axis := Vector2.RIGHT + up_dir * float(m.grade)
+				draw_set_transform_matrix(Transform2D(slope_axis * sc.x, Vector2.DOWN * sc.y, layer_pos))
+			else:
+				draw_set_transform(layer_pos, ang_use, sc)
 			draw_texture_rect_region(tex, dst, src, enc)
 			# Progressive dark fracture cracks on damaged destructible doors & movable props (zero extra textures!)
-			var c_stage: int = int(item.get("crack_stage", 0))
-			if c_stage >= 1 and (i == int(item.slices) - 1 or i == int(item.slices) / 2):
+			var c_stage: int = m.crack_stage
+			if c_stage >= 1 and (i == int(m.slices) - 1 or i == int(m.slices) / 2):
 				var cr_col := Color(0.0, 0.0, 0.80, 0.82 * opacity)
 				var hw := minf(sub.size.x, 14.0) * 0.38
 				var hh := minf(sub.size.y, 14.0) * 0.38

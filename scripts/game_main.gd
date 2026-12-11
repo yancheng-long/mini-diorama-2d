@@ -40,7 +40,11 @@ var _shop_roof_t := 1.0
 var _shop_roof_alpha := 1.0
 
 # Camera & view
+const CAMERA_WHEEL_STEP := PI / 12.0
+const CAMERA_TURN_RESPONSE := 18.0
 var _cam_angle := 0.0
+var _cam_turn_remaining := 0.0
+var _cam_turn_velocity := 0.0
 var _cam_zoom := 2.95
 var _zoom_goal := 2.95
 var _cam_pos := Vector2(-34.0, -34.0)
@@ -151,6 +155,14 @@ func _ready() -> void:
 	_shop_floor.z_index = -90
 	add_child(_shop_floor)
 
+	var barber_floor := Sprite2D.new()
+	barber_floor.texture = BarberShop.FLOOR
+	barber_floor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	barber_floor.material = _ground_mat
+	barber_floor.position = BarberShop.CENTER
+	barber_floor.z_index = _shop_floor.z_index
+	add_child(barber_floor)
+
 	_rv_floor.texture = WorldData.TEX_RV_FLOOR
 	_rv_floor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_rv_floor.material = _ground_mat
@@ -194,6 +206,7 @@ func _ready() -> void:
 	_rain_mat.shader = SHADER_RAIN_SCREEN
 	_rain_overlay = ColorRect.new()
 	_rain_overlay.material = _rain_mat
+	_rain_overlay.visible = false
 	_rain_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_rain_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	post_layer.add_child(_rain_overlay)
@@ -378,6 +391,14 @@ func _is_any_modal_ui_open() -> bool:
 	return hud.backpack.is_open or hud.item_inspect.is_open or hud.manual_paper.is_open or hud.water_tank.is_open or hud.blueprint_build.is_open or hud.lockpick_ui.is_open or hud.radio_menu.is_open or hud.smartwatch.expanded
 
 
+func _camera_input_locked() -> bool:
+	return (
+		_is_any_modal_ui_open() or hud.quick_wheel.is_open or _bag_open_delay > 0.0
+		or _interact_t > 0.0 or not _active_search.is_empty() or not _drag_table.is_empty()
+		or _aiming or rv.is_in_transit() or _exit_drive_hold_t > 0.0
+	)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_has_pointer = true
@@ -427,10 +448,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_1, KEY_2, KEY_3, KEY_4:
 				hud.hotbar.select_slot(event.physical_keycode - KEY_1)
-			KEY_MINUS:
-				_zoom_goal = clampf(_zoom_goal - 0.35, 1.55, 5.5)
-			KEY_EQUAL:
-				_zoom_goal = clampf(_zoom_goal + 0.35, 1.55, 5.5)
+			KEY_MINUS, KEY_EQUAL:
+				if not _camera_input_locked():
+					var zoom_step := 0.35 if event.physical_keycode == KEY_EQUAL else -0.35
+					_zoom_goal = clampf(_zoom_goal + zoom_step, 1.55, 5.5)
 			KEY_M:
 				if not _dead:
 					model_index = (model_index + 1) % WorldData.TEX_OUTFITS.size()
@@ -494,16 +515,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if _is_any_modal_ui_open() or hud.quick_wheel.is_open:
 			return
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and event.pressed:
+			if _camera_input_locked():
+				return
+			var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
 			if event.ctrl_pressed:
-				_zoom_goal = clampf(_zoom_goal + 0.35, 1.55, 5.5)
+				_zoom_goal = clampf(_zoom_goal + direction * 0.35, 1.55, 5.5)
 			else:
-				hud.hotbar.cycle_slot(-1)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			if event.ctrl_pressed:
-				_zoom_goal = clampf(_zoom_goal - 0.35, 1.55, 5.5)
-			else:
-				hud.hotbar.cycle_slot(1)
+				var steps: float = event.factor if event.factor > 0.0 else 1.0
+				_cam_turn_remaining -= direction * CAMERA_WHEEL_STEP * steps
 		elif event.button_index == MOUSE_BUTTON_RIGHT and not _dead:
 			if rv.driving:
 				if event.pressed:
@@ -785,6 +805,8 @@ func _has_line_of_sight(from_pos: Vector2, to_pos: Vector2, ignore_door: bool = 
 			continue
 		if _segment_hits_rect(from_pos, to_pos, world.colliders[i]):
 			return false
+	if not ignore_door and not world.barber.door_open and _segment_hits_rect(from_pos, to_pos, BarberShop.DOOR_RECT):
+		return false
 	if not ignore_door and not world.door_open and not world.door_broken:
 		var door_rect := Rect2(WorldData.DOOR_POS - Vector2(10.0, 3.0), Vector2(20.0, 6.0))
 		if _segment_hits_rect(from_pos, to_pos, door_rect):
@@ -994,16 +1016,24 @@ func _route_pickup(
 
 func do_interact(target: Dictionary) -> void:
 	var target_pos: Vector2 = target.get("pos", WorldData.DOOR_POS)
-	if target.kind != "door" and target.kind != "apt_door" and target.kind != "apt_roof_door" and not _has_line_of_sight(player_pos, target_pos):
+	if target.kind != "door" and target.kind != "barber_door" and target.kind != "apt_door" and target.kind != "apt_roof_door" and not _has_line_of_sight(player_pos, target_pos):
 		return
 	if _target_requires_light(String(target.kind)):
 		var tz := apt.player_z + 6.0 if apt.in_building else 6.0
 		if not _is_target_lit_enough(target_pos, tz):
 			return
 
-	if target.kind == "door":
-		target_pos = WorldData.DOOR_POS
-		world.door_open = not world.door_open
+	if target.kind in ["door", "barber_door"]:
+		if target.kind == "barber_door":
+			target_pos = BarberShop.DOOR_CENTER
+			if player_pos.distance_to(target_pos) > 26.0 or not _has_line_of_sight(player_pos, target_pos, true):
+				return
+			if world.barber.door_open and BarberShop.DOOR_RECT.grow(5.0).has_point(player_pos):
+				return
+			world.barber.door_open = not world.barber.door_open
+		else:
+			target_pos = WorldData.DOOR_POS
+			world.door_open = not world.door_open
 		combat.play_sfx(SFX_DOOR, -4.0, 0.05)
 		crowd.emit_noise(target_pos, 75.0, 0.0, false)
 	elif target.kind == "apt_door":
@@ -1324,14 +1354,17 @@ func _process(delta: float) -> void:
 					})
 		_ground_mat.set_shader_parameter("u_rain_intensity", _rain_intensity)
 		_ground_mat.set_shader_parameter("u_wetness", _rain_wetness)
-		var indoor_mix := 1.0 if (rv.is_point_inside(player_pos) or WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)) else 0.0
-		var wind_slant := (0.28 if _gust else 0.16) + sin(_elapsed * 0.65) * 0.05
-		_rain_mat.set_shader_parameter("u_rain_intensity", _rain_intensity)
-		_rain_mat.set_shader_parameter("u_wind", wind_slant)
-		_rain_mat.set_shader_parameter("u_cam_pos", _camera.position)
-		_rain_mat.set_shader_parameter("u_indoor_mix", indoor_mix)
-		_rain_mat.set_shader_parameter("u_night_mix", _night_mix)
-		_rain_mat.set_shader_parameter("u_lightning", _rain_lightning)
+		# Fully dry frames are transparent in rain_screen.gdshader.
+		_rain_overlay.visible = _rain_intensity > 0.005
+		if _rain_overlay.visible:
+			var indoor_mix := 1.0 if (rv.is_point_inside(player_pos) or WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)) else 0.0
+			var wind_slant := (0.28 if _gust else 0.16) + sin(_elapsed * 0.65) * 0.05
+			_rain_mat.set_shader_parameter("u_rain_intensity", _rain_intensity)
+			_rain_mat.set_shader_parameter("u_wind", wind_slant)
+			_rain_mat.set_shader_parameter("u_cam_pos", _camera.position)
+			_rain_mat.set_shader_parameter("u_indoor_mix", indoor_mix)
+			_rain_mat.set_shader_parameter("u_night_mix", _night_mix)
+			_rain_mat.set_shader_parameter("u_lightning", _rain_lightning)
 		if rv.tick_rain_and_water(world_dt, _rain_intensity):
 			var xp_spg := get_viewport().get_canvas_transform() * (rv.water_tank_pos() + Vector2.UP.rotated(_cam_angle) * 28.0)
 			hud.spawn_float_toast(xp_spg, "蓄水过滤海绵已耗尽！请更换新海绵", Color("f26854"))
@@ -1526,10 +1559,11 @@ func _tick_player(delta: float) -> void:
 	_player_squash = _player_squash.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
 	_wear_bag_squash = _wear_bag_squash.lerp(Vector2.ONE, minf(1.0, delta * 12.0))
 	_player_lean = _player_lean.lerp(Vector2.ZERO, minf(1.0, delta * 11.0))
-	_door_angle = lerpf(_door_angle, -1.45 if world.door_open else 0.0, minf(1.0, delta * 8.0))
+	_door_angle = WorldData.step_shop_door(_door_angle, world.door_open, delta)
+	world.barber.tick(delta, player_pos)
 	var inside_shop := WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)
-	_shop_roof_t = move_toward(_shop_roof_t, 0.0 if inside_shop else 1.0, delta * 2.05)
-	_shop_roof_alpha = _shop_roof_t * _shop_roof_t * (3.0 - 2.0 * _shop_roof_t)
+	_shop_roof_t = WorldData.step_shop_roof(_shop_roof_t, inside_shop, delta)
+	_shop_roof_alpha = WorldData.shop_roof_opacity(_shop_roof_t)
 
 	if _held and _aiming and not _dead and combat.fire_delay <= 0.0:
 		try_fire()
@@ -1985,7 +2019,7 @@ func _hover_outline_color_for(hov: Dictionary) -> Color:
 func _target_requires_light(kind: String) -> bool:
 	# Doors remain tactilely usable so the player never gets trapped in a pitch-black room;
 	# ALL items, containers, pickups, and equipment strictly require sufficient luminance!
-	return not (kind in ["door", "rv_door", "rv_cab_door", "apt_door", "apt_roof_door"])
+	return not (kind in ["door", "barber_door", "rv_door", "rv_cab_door", "apt_door", "apt_roof_door"])
 
 
 func _is_target_lit_enough(target_pos: Vector2, z_h: float) -> bool:
@@ -2175,6 +2209,15 @@ func _find_hover_candidate() -> void:
 				return
 		return
 
+	var barber := world.barber
+	if _mouse_in_stack(mouse_world, barber.door_leaf_center(), barber.door_angle, BarberShop.DOOR, BarberShop.DOOR_SLICES) and _has_line_of_sight(player_pos, BarberShop.DOOR_CENTER, true):
+		_hovered_interact = {
+			"kind": "barber_door", "name": "门", "action": "关闭" if barber.door_open else "打开",
+			"in_range": player_pos.distance_to(BarberShop.DOOR_CENTER) <= 26.0,
+			"pos": BarberShop.DOOR_CENTER, "top_z": BarberShop.DOOR_SLICES * _renderer.layer_spacing,
+		}
+		return
+
 	# 3. Convenience Store Glass Door (exact stacked silhouette hit test!)
 	var door_tex: Texture2D = WorldData.TEX_DOOR_BROKEN if world.door_broken else WorldData.TEX_DOOR
 	if _mouse_in_stack(mouse_world, WorldData.DOOR_POS, _door_angle, door_tex, 26, Vector2.ONE, 1.0, 0.0, 2.5) and _has_line_of_sight(player_pos, WorldData.DOOR_POS, true):
@@ -2269,14 +2312,30 @@ func _find_hover_candidate() -> void:
 				return
 
 
-func _tick_camera(delta: float) -> void:
-	var cam_turn := 0.0
-	if Input.is_physical_key_pressed(KEY_Q):
-		cam_turn -= 1.0
-	if Input.is_physical_key_pressed(KEY_E):
-		cam_turn += 1.0
-	_cam_angle = wrapf(_cam_angle + cam_turn * 1.55 * delta, -PI, PI)
+func _tick_camera_turn(delta: float) -> void:
+	if _cam_turn_remaining == 0.0 and _cam_turn_velocity == 0.0:
+		return
+	if _camera_input_locked():
+		_cam_turn_remaining = 0.0
+		_cam_turn_velocity = 0.0
+		return
 
+	# Closed-form critically damped spring. Remaining angle is relative to
+	# the current yaw, so crossing ±PI does not change the turn direction.
+	var remaining := _cam_turn_remaining
+	var response := CAMERA_TURN_RESPONSE
+	var decay := exp(-response * delta)
+	var slope := response * remaining - _cam_turn_velocity
+	_cam_turn_remaining = (remaining + slope * delta) * decay
+	_cam_turn_velocity = (_cam_turn_velocity + response * slope * delta) * decay
+	if absf(_cam_turn_remaining) < 0.0004 and absf(_cam_turn_velocity) < 0.005:
+		_cam_turn_remaining = 0.0
+		_cam_turn_velocity = 0.0
+	_cam_angle = wrapf(_cam_angle + remaining - _cam_turn_remaining, -PI, PI)
+
+
+func _tick_camera(delta: float) -> void:
+	_tick_camera_turn(delta)
 	# Universal smooth interior camera zoom + Rule 17 unified elevation tracking!
 	var up_dir := Vector2.UP.rotated(_cam_angle)
 	var pre_zoom := (1.0 - _bag_open_delay / 0.26) * 0.35 if _bag_open_delay > 0.0 else 0.0
@@ -2284,7 +2343,9 @@ func _tick_camera(delta: float) -> void:
 	var target_zoom := _zoom_goal + bag_zoom_boost
 	var target_cam_pos := player_pos + up_dir * _current_actor_z()
 	var in_or_entering_rv := (not rv.driving) and (rv.is_point_inside(player_pos) or rv.transit_mode in ["enter", "sit_in", "sit_out"])
-	var shop_k := clampf(1.0 - _shop_roof_alpha, 0.0, 1.0)
+	var barber_cutaway := world.barber.roof_alpha < _shop_roof_alpha
+	var shop_roof_alpha := world.barber.roof_alpha if barber_cutaway else _shop_roof_alpha
+	var shop_k := clampf(1.0 - shop_roof_alpha, 0.0, 1.0)
 	if in_or_entering_rv:
 		var rv_k := clampf(1.0 - rv.roof_alpha, 0.0, 1.0)
 		if rv.transit_mode == "enter":
@@ -2296,7 +2357,8 @@ func _tick_camera(delta: float) -> void:
 		target_cam_pos = rv.pos + Vector2.RIGHT.rotated(rv.angle) * clampf(rv.speed * 0.30, -22.0, 42.0) + up_dir * rv.terrain_z
 	elif shop_k > 0.01:
 		target_zoom = lerpf(_zoom_goal, maxf(_zoom_goal, 4.05), shop_k) + bag_zoom_boost
-		target_cam_pos = player_pos.lerp(WorldData.SHOP_POS, 0.22 * shop_k)
+		var shop_center := BarberShop.CENTER if barber_cutaway else WorldData.SHOP_POS
+		target_cam_pos = player_pos.lerp(shop_center, 0.22 * shop_k)
 	elif apt.in_building or apt.roof_alpha < 0.99:
 		var apt_k := clampf(1.0 - apt.roof_alpha, 0.0, 1.0)
 		target_zoom = lerpf(_zoom_goal, maxf(_zoom_goal, 2.85), apt_k) + bag_zoom_boost
@@ -2325,6 +2387,8 @@ func _render_frame() -> void:
 
 	for p in world.static_props:
 		_draw_items.append(p)
+
+	world.barber.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact.get("kind", "") == "barber_door")
 
 	# Searchable containers (outer silhouette outline ONLY when hovered or actively being searched!)
 	for cont in world.searchable_containers:
@@ -2438,12 +2502,7 @@ func _render_frame() -> void:
 		})
 
 	for car in crowd.cars:
-		_draw_items.append({
-			"tex": car.tex, "slices": 18, "rows": 1, "row": 0,
-			"pos": car.pos, "rot": car.rot, "scale": Vector2.ONE,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
-			"lean_vec": Vector2.ZERO, "shadow_slice": 4, "lod_step": 1, "_depth": 0.0,
-		})
+		VehicleVisuals.append_traffic_car(_draw_items, car, _renderer.layer_spacing)
 
 	# Flying picked-up items arcing smoothly into the player's worn backpack (or hand)!
 	for fp in _flying_pickups:
@@ -2540,17 +2599,16 @@ func _render_frame() -> void:
 	})
 	rv.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search, player_pos, _cam_angle)
 	apt.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search)
-	# Step A3: Angled Flat-Deck Overpass Ramps (reusing existing TEX_OVERPASS_DECK with smooth curved transition bend/stretch!)
-	var cam_right := Vector2.RIGHT.rotated(_cam_angle)
-	for rstrip in world.overpass_ramp_visuals:
-		var sv: Vector2 = rstrip.slope_vec
-		var bk: float = float(rstrip.bend_k)
-		var pitch := -sv.dot(cam_right) * 1.45 * bk
+	# Slice 6 is the asphalt surface on the deck and ramps.
+	var asphalt_height := 6.0 * _renderer.layer_spacing
+	for strip in world.overpass_ramp_visuals:
 		_draw_items.append({
 			"tex": WorldData.TEX_OVERPASS_DECK, "slices": 13, "rows": 1, "row": 0,
-			"pos": rstrip.pos, "rot": pitch, "scale": Vector2(0.55, 1.0),
+			"pos": strip.pos, "rot": 0.0, "scale": Vector2(strip.scale_x, 1.0),
+			"sub_rect": strip.source,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0, "opacity": 1.0,
-			"lean_vec": -sv * (9.5 * bk), "z_offset": float(rstrip.z),
+			"lean_vec": Vector2.ZERO, "z_offset": float(strip.surface_z) - asphalt_height,
+			"surface_grade": float(strip.grade),
 			"no_shadow": false, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 	# Step A3: Elevated Overpass Viaduct Deck Segments (smooth local cutaway when driving/walking underneath!)
@@ -2560,11 +2618,13 @@ func _render_frame() -> void:
 			if String(od.id) == String(ov.id):
 				op = float(od.deck_alpha)
 				break
+		if op == 0.0:
+			continue
 		_draw_items.append({
 			"tex": WorldData.TEX_OVERPASS_DECK, "slices": 13, "rows": 1, "row": 0,
-			"pos": ov.pos, "rot": 0.0, "scale": Vector2.ONE,
+			"pos": ov.pos, "rot": 0.0, "scale": Vector2(ov.scale_x, 1.0),
 			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0, "opacity": op,
-			"lean_vec": Vector2.ZERO, "z_offset": float(ov.z),
+			"lean_vec": Vector2.ZERO, "z_offset": float(ov.surface_z) - asphalt_height, "surface_grade": 0.0,
 			"no_shadow": false, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 
@@ -2655,8 +2715,8 @@ func _render_frame() -> void:
 		_renderer.occ_size = Vector2(210.0, 90.0)
 		_renderer.occ_params = Vector4(rv.terrain_z, rv.terrain_z + 47.0 * RvSystem.RV_SP_MUL * RvSystem.RV_SCALE * _renderer.layer_spacing, 1.6, 1.0)
 	else:
-		# Street + Convenience Store global occupancy map (480x480 covering [-480..+480] at 2.0 world-units/px!)
-		_renderer.occ_tex = WorldData.TEX_DISTRICT_OCC
+		# Shared district occupancy with a native-resolution facade and switchable doorway.
+		_renderer.occ_tex = BarberShop.OCC_OPEN if world.barber.door_open else BarberShop.OCC_CLOSED
 		_renderer.occ_origin = Vector2(-480.0, -480.0)
 		_renderer.occ_ax = Vector2.RIGHT
 		_renderer.occ_ay = Vector2.DOWN
@@ -2723,14 +2783,15 @@ func _render_frame() -> void:
 		})
 		# Car headlights (directional spotlight cones!)
 		for car in crowd.cars:
-			var head_pos: Vector2 = car.pos + car.dir * 16.0
+			var nose: float = float(VehicleVisuals.MODELS[int(car.model)].length) * 0.5
+			var head_pos: Vector2 = car.pos + car.dir * nose
 			shader_lights.append({
 				"pos": head_pos, "z": 8.0, "radius": 115.0,
 				"color": Color(1.45, 1.32, 0.92) * _night_mix,
 				"cone_cos": 0.64, "dir": car.dir,
 			})
 			_light_items.append({
-				"pos": car.pos + car.dir * 26.0, "z": 6.0, "radius": 24.0, "rot": car.rot,
+				"pos": head_pos + car.dir * 10.0, "z": 6.0, "radius": 24.0, "rot": car.rot,
 				"scale": Vector2(1.5, 0.65),
 				"color": Color(1.0, 0.92, 0.68, 0.18 * _night_mix),
 			})

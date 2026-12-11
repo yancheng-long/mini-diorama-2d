@@ -42,7 +42,7 @@ func get_elevation(pos: Vector2, road_layer: int = 0) -> float:
 	if road_layer == 1:
 		for r in ramps:
 			if bool(r.connects_overpass) and (r.rect as Rect2).has_point(pos):
-				return _sample_ramp_z(r, pos)
+				return sample_ramp_z(r, pos)
 		for od in overpass_decks:
 			if (od.rect as Rect2).has_point(pos):
 				return float(od.z)
@@ -50,20 +50,29 @@ func get_elevation(pos: Vector2, road_layer: int = 0) -> float:
 
 	for r in ramps:
 		if (r.rect as Rect2).has_point(pos):
-			return _sample_ramp_z(r, pos)
+			return sample_ramp_z(r, pos)
 	for ez in elevation_zones:
 		if (ez.rect as Rect2).has_point(pos):
 			return float(ez.z)
 	return 0.0
 
 
-func _sample_ramp_z(r: Dictionary, pos: Vector2) -> float:
+func sample_ramp_z(r: Dictionary, pos: Vector2) -> float:
 	var rc: Rect2 = r.rect
 	var t := 0.0
 	if String(r.axis) == "x":
 		t = clampf((pos.x - rc.position.x) / maxf(1.0, rc.size.x), 0.0, 1.0)
 	else:
 		t = clampf((pos.y - rc.position.y) / maxf(1.0, rc.size.y), 0.0, 1.0)
+	if bool(r.connects_overpass):
+		var transition := 0.1
+		if t < transition:
+			t = t * t / (2.0 * transition)
+		elif t > 1.0 - transition:
+			t = 1.0 - transition - (1.0 - t) * (1.0 - t) / (2.0 * transition)
+		else:
+			t -= transition * 0.5
+		t /= 1.0 - transition
 	return lerpf(float(r.z0), float(r.z1), t)
 
 
@@ -74,9 +83,13 @@ func get_slope_vec(pos: Vector2, road_layer: int = 0) -> Vector2:
 			continue
 		var rc: Rect2 = r.rect
 		if rc.has_point(pos):
-			if String(r.axis) == "x":
-				return Vector2((float(r.z1) - float(r.z0)) / maxf(1.0, rc.size.x), 0.0)
-			return Vector2(0.0, (float(r.z1) - float(r.z0)) / maxf(1.0, rc.size.y))
+			var axis := Vector2.RIGHT if String(r.axis) == "x" else Vector2.DOWN
+			var span := rc.size.dot(axis)
+			var t := clampf((pos - rc.position).dot(axis) / maxf(1.0, span), 0.0, 1.0)
+			var grade := (float(r.z1) - float(r.z0)) / maxf(1.0, span)
+			if bool(r.connects_overpass):
+				grade *= minf(minf(t, 1.0 - t) / 0.1, 1.0) / 0.9
+			return axis * grade
 	return Vector2.ZERO
 
 
@@ -85,7 +98,7 @@ func update_road_layer(pos: Vector2, cur_layer: int) -> int:
 		if not bool(r.connects_overpass):
 			continue
 		if (r.rect as Rect2).has_point(pos):
-			var z := _sample_ramp_z(r, pos)
+			var z := sample_ramp_z(r, pos)
 			if cur_layer == 0 and z >= OVERPASS_Z * 0.56:
 				return 1
 			elif cur_layer == 1 and z <= OVERPASS_Z * 0.44:
@@ -115,5 +128,5 @@ func tick_cutaways(delta: float, player_pos: Vector2, player_layer: int) -> void
 	for od in overpass_decks:
 		var rc: Rect2 = od.rect
 		var under := (player_layer == 0) and rc.grow(10.0).has_point(player_pos)
-		var goal := 0.14 if under else 1.0
-		od.deck_alpha = lerpf(float(od.deck_alpha), goal, minf(1.0, delta * 9.0))
+		var goal := 0.0 if under else 1.0
+		od.deck_alpha = move_toward(float(od.deck_alpha), goal, delta * 6.0)
