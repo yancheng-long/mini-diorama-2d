@@ -122,7 +122,7 @@ void fragment() {
 		vec2 n_xy = grad_local.x * v_axis_x + grad_local.y * v_axis_y;
 		vec3 normal = normalize(vec3(n_xy * 2.5, mix(1.0, 0.28, clamp(edge_mag * 1.45, 0.0, 1.0))));
 
-		float world_z = v_custom.r * 256.0;
+		float world_z = v_custom.r * 320.0 - 32.0;
 		vec2 base_xy = v_world_pos - u_up_dir * world_z;
 		vec3 pos_3d = vec3(base_xy, world_z);
 

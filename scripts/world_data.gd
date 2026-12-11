@@ -211,6 +211,11 @@ const LIGHTING := [
 # Track shadow-casting building/tree footprints for real-time zombie sunlight/shadow detection
 var shadow_casters: Array[Dictionary] = []
 
+var world_half_w: float = WORLD_LIMIT
+var world_half_h: float = WORLD_LIMIT
+var terrain := TerrainSystem.new()
+var chunks := WorldChunkManager.new()
+
 var static_props: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
 var lamps: Array[Vector2] = []
@@ -468,15 +473,20 @@ func hit_glass_at(pos: Vector2, radius: float = 4.0) -> Dictionary:
 	return {}
 
 
-func collides(pos: Vector2, radius: float) -> bool:
-	if absf(pos.x) > WORLD_LIMIT or absf(pos.y) > WORLD_LIMIT:
+func collides(pos: Vector2, radius: float, road_layer: int = 0) -> bool:
+	if absf(pos.x) > world_half_w or absf(pos.y) > world_half_h:
 		return true
-	for r in colliders:
-		if r.grow(radius).has_point(pos):
-			return true
-	if not door_open and not door_broken:
-		if Rect2(DOOR_POS - Vector2(10, 3), Vector2(20, 6)).grow(radius).has_point(pos):
-			return true
+	if terrain.collides_layer(pos, radius, road_layer):
+		return true
+	if chunks.collides(pos, radius, road_layer):
+		return true
+	if road_layer == 0:
+		for r in colliders:
+			if r.grow(radius).has_point(pos):
+				return true
+		if not door_open and not door_broken:
+			if Rect2(DOOR_POS - Vector2(10, 3), Vector2(20, 6)).grow(radius).has_point(pos):
+				return true
 	return false
 
 

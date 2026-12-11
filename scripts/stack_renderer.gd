@@ -11,8 +11,9 @@ const SHADER_STACK := preload("res://shaders/stack_lighting.gdshader")
 const SHADER_OUTLINE := preload("res://shaders/stack_outline.gdshader")
 const MAX_LIGHTS := 16
 const MAX_DARK_Z := 8
-const Z_BUCKETS := 460
-const Z_BUCKET_SCALE := 2.0  # 0.5 world-unit height resolution (covers z = 0..229.5 for true-scale 5-story buildings!)
+const Z_BUCKETS := 640
+const Z_MIN_OFFSET := 32.0
+const Z_BUCKET_SCALE := 2.0  # 0.5u precision covering z = -32..+287.5 (sunken lowlands -> overpasses -> 5+ story rooftops!)
 
 var items: Array[Dictionary] = []
 var tracers: Array[Dictionary] = []
@@ -462,7 +463,7 @@ func _draw() -> void:
 			# Place shadow at base_z + 1.35 -> strictly ABOVE the 2-slice floor slab (z=0..1 -> +0.89)
 			# and strictly UNDER the character's body! Works on Ground, 1F..5F, Balconies, Rooftop & RV!
 			var sh_z := base_z + 1.35
-			var sh_bin := clampi(int(round(sh_z * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
+			var sh_bin := clampi(int(round((sh_z + Z_MIN_OFFSET) * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
 			var sb: Array = _z_buckets[sh_bin]
 			sb.append(idx)
 			sb.append(-1)
@@ -470,7 +471,7 @@ func _draw() -> void:
 		var i := 0
 		while i < slices:
 			var z_h := base_z + float(i) * step
-			var bin := clampi(int(round(z_h * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
+			var bin := clampi(int(round((z_h + Z_MIN_OFFSET) * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
 			var bucket: Array = _z_buckets[bin]
 			bucket.append(idx)
 			bucket.append(i)
@@ -531,7 +532,7 @@ func _draw() -> void:
 					b_enc = clampf(ws.w * 0.45, 0.0, 0.45)
 			var src := Rect2(i * float(m.sw) + sub.position.x, r_use * float(m.sh) + sub.position.y, sub.size.x, sub.size.y)
 
-			var enc := Color(clampf(z_h / 256.0, 0.0, 1.0), float(m.flash), b_enc, opacity)
+			var enc := Color(clampf((z_h + Z_MIN_OFFSET) / 320.0, 0.0, 1.0), float(m.flash), b_enc, opacity)
 			draw_set_transform(layer_pos, ang_use, sc)
 			draw_texture_rect_region(tex, dst, src, enc)
 			# Progressive dark fracture cracks on damaged destructible doors & movable props (zero extra textures!)

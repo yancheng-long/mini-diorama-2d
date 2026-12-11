@@ -70,6 +70,8 @@ var _rain_overlay: ColorRect
 
 # Player state (split upper/lower body for independent movement & mouse aim!)
 var player_pos := Vector2(-34.0, -34.0)
+var player_road_layer: int = 0
+var player_terrain_z: float = 0.0
 var _player_vel := Vector2.ZERO
 var _player_angle := 0.6       # Upper body / aim facing (tracks mouse)
 var _lower_angle := 0.6        # Lower body / legs facing (tracks movement direction)
@@ -1397,6 +1399,11 @@ func _process(delta: float) -> void:
 			_player_angle = lerp_angle(_player_angle, _lower_angle + rummage_sway, minf(1.0, delta * 14.0))
 			_player_lean = _player_lean.lerp(fwd * 1.35, minf(1.0, delta * 10.0))
 		var sun_active := (_hour >= 6.0 and _hour < 18.0)
+		rv.road_layer = world.terrain.update_road_layer(rv.pos, rv.road_layer)
+		rv.terrain_z = world.terrain.get_elevation(rv.pos, rv.road_layer)
+		player_road_layer = rv.road_layer if rv.driving else world.terrain.update_road_layer(player_pos, player_road_layer)
+		player_terrain_z = rv.terrain_z if rv.driving else world.terrain.get_elevation(player_pos, player_road_layer)
+		world.terrain.tick_cutaways(world_dt, player_pos, player_road_layer)
 		_startle_sfx_cd = maxf(0.0, _startle_sfx_cd - world_dt)
 		if not world.shop_door.is_empty() and float(world.shop_door.hit_t) > 0.0:
 			world.shop_door.hit_t = maxf(0.0, float(world.shop_door.hit_t) - world_dt)
@@ -2513,7 +2520,7 @@ func _render_frame() -> void:
 	# Always render the player in world space (including seated at the steering wheel while driving for multiplayer readability!)
 	var p_sc := rv.player_scale
 	var p_seated := rv.driving or rv.seat_z_offset > 0.05
-	var p_base_z := rv.seat_z_offset + apt.player_z
+	var p_base_z := rv.seat_z_offset + (apt.player_z if apt.in_building else player_terrain_z)
 	_draw_items.append({
 		"tex": WorldData.TEX_OUTFITS[model_index], "slices": 24, "rows": 15, "row": _player_row,
 		"pos": player_pos, "rot": _lower_angle, "scale": _player_squash * p_sc,

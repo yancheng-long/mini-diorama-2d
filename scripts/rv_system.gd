@@ -36,6 +36,8 @@ var player_scale := 1.0
 # Multiplayer-readable occupant state: "none" / "entering" / "exiting" / "sitting_in" / "seated" / "standing_out"
 var seat_state := "none"
 var seat_z_offset := 0.0
+var road_layer: int = 0
+var terrain_z: float = 0.0
 var seat_spacing_mul := 1.0
 
 # Runtime-editable baked body texture (initialized from TEX_RV_BODY_BAKED; supports 3D-printer stamping!)
@@ -505,7 +507,7 @@ func append_draw_items(
 		"tex": _body_tex, "slices": 48, "rows": 1, "row": 0,
 		"pos": pos, "rot": angle, "scale": squash * RV_SCALE,
 		"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 0.0,
-		"lean_vec": suspension_lean, "shadow_slice": 2, "lod_step": 1, "_depth": 0.0,
+		"lean_vec": suspension_lean, "z_offset": terrain_z, "shadow_slice": 2, "lod_step": 1, "_depth": 0.0,
 	})
 
 	# 2. Hinged Side Entry Door (matches exact body lean slope per height slice -> zero gap when driving!)
@@ -516,7 +518,7 @@ func append_draw_items(
 		"tex": WorldData.TEX_RV_DOOR, "slices": 40, "rows": 1, "row": 0,
 		"pos": to_world(door_local), "rot": angle + door_angle, "scale": squash * RV_SCALE,
 		"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 1.0 if door_hov else 0.0,
-		"lean_vec": suspension_lean * (40.0 / 48.0), "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		"lean_vec": suspension_lean * (40.0 / 48.0), "z_offset": terrain_z, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 	})
 
 	# 3. Hover-ONLY highlight overlay for baked interactive furniture (clean, never clutters adjacent props!)
@@ -555,7 +557,7 @@ func append_draw_items(
 			"pos": pos + suspension_lean * 5.0, "rot": angle, "scale": squash * RV_SCALE,
 			"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 0.0,
 			"lean_vec": suspension_lean * (18.0 / 48.0), "shadow_slice": 0, "lod_step": 1,
-			"z_offset": 47.0 * RV_SP_MUL * RV_SCALE * layer_spacing, "opacity": roof_alpha,
+			"z_offset": terrain_z + 47.0 * RV_SP_MUL * RV_SCALE * layer_spacing, "opacity": roof_alpha,
 			"depth_bias": 48.0, "_depth": 0.0,
 		})
 		# 5b. Blueprint Ghost OR Built Wasteland Roof Rain Catchment Gutter + Funnel!
@@ -766,7 +768,7 @@ func _hits_world(test_pos: Vector2, test_angle: float, world: WorldData) -> bool
 	# Rounded 3-circle capsule hull (front / center / rear) — zero sharp-corner snagging!
 	var fwd := Vector2.RIGHT.rotated(test_angle)
 	for ax in [-28.0, 0.0, 28.0]:
-		if world.collides(test_pos + fwd * ax, 15.0):
+		if world.collides(test_pos + fwd * ax, 15.0, road_layer):
 			return true
 	return false
 
@@ -775,7 +777,7 @@ func _overlap_score(test_pos: Vector2, test_angle: float, world: WorldData) -> i
 	var fwd := Vector2.RIGHT.rotated(test_angle)
 	var score := 0
 	for ax in [-28.0, 0.0, 28.0]:
-		if world.collides(test_pos + fwd * ax, 15.0):
+		if world.collides(test_pos + fwd * ax, 15.0, road_layer):
 			score += 1
 	return score
 
