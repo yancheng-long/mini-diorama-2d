@@ -323,14 +323,34 @@ def truck(draw, layer, paint):
                     tile.box((50.8, y, 52.1, y + 0.6), (155, 166, 156), 1)
 
 
+def coarsen_surface(tile):
+    """Group neighboring half-unit color samples without touching the silhouette."""
+    pixels = tile.load()
+    for y in range(0, tile.height - 1, 2):
+        for x in range(0, tile.width - 1, 2):
+            points = ((x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1))
+            colors = [pixels[point] for point in points]
+            if any(color[3] != 255 for color in colors):
+                continue
+            channels = list(zip(*colors))
+            if any(max(channel) - min(channel) > 48 for channel in channels[:3]):
+                continue
+            paint = tuple(round(sum(channel) / 4) for channel in channels)
+            for point in points:
+                pixels[point] = paint
+
+
 def vehicle(name, size, layers, render):
     width, depth = size
-    atlas = Image.new("RGBA", (width * layers, depth * len(PAINTS)))
+    world_size = (width // 2, depth // 2)
+    world_w, world_d = world_size
+    atlas = Image.new("RGBA", (world_w * layers, world_d * len(PAINTS)))
     for row, paint in enumerate(PAINTS):
         for z in range(layers):
             tile = Image.new("RGBA", size)
             render(ImageDraw.Draw(tile), z, paint)
-            atlas.paste(tile, (width * z, depth * row))
+            coarsen_surface(tile)
+            atlas.paste(tile.resize(world_size, Image.Resampling.NEAREST), (world_w * z, world_d * row))
     atlas.save(OUT / f"traffic_{name}.png")
 
 

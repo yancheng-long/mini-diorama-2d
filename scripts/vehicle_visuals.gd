@@ -5,6 +5,7 @@ const WHEELS := preload("res://assets/sprites/traffic_wheels.png")
 const WHEEL_SLICES := 11
 const WHEEL_FRAMES := 12
 const PAINT_ROWS := 6
+const TRAFFIC_SLICE_STEP := 0.5
 
 const GLASS := preload("res://assets/sprites/traffic_vehicle_glass.png")
 # Corners follow the artwork's window sill and roof, in source world units.
@@ -30,11 +31,11 @@ const TRUCK_PANES := [
 ]
 
 const MODELS := [
-	{"tex": preload("res://assets/sprites/traffic_sedan.png"), "slices": 40, "length": 54.0, "body_scale": 0.5, "suspension": 1.0, "glass_panes": SEDAN_PANES,
+	{"tex": preload("res://assets/sprites/traffic_sedan.png"), "slices": 40, "length": 54.0, "suspension": 1.0, "glass_panes": SEDAN_PANES,
 		"axles": Vector2(14.5, -15.5), "track_half": 8.2, "tire_radius": 3.7, "tire_width": 3.1},
-	{"tex": preload("res://assets/sprites/traffic_suv.png"), "slices": 52, "length": 56.0, "body_scale": 0.5, "suspension": 1.12, "glass_panes": SUV_PANES,
+	{"tex": preload("res://assets/sprites/traffic_suv.png"), "slices": 52, "length": 56.0, "suspension": 1.12, "glass_panes": SUV_PANES,
 		"axles": Vector2(15.0, -17.0), "track_half": 9.2, "tire_radius": 4.35, "tire_width": 3.6},
-	{"tex": preload("res://assets/sprites/traffic_truck.png"), "slices": 54, "length": 56.0, "body_scale": 0.5, "suspension": 0.76, "glass_panes": TRUCK_PANES,
+	{"tex": preload("res://assets/sprites/traffic_truck.png"), "slices": 54, "length": 56.0, "suspension": 0.76, "glass_panes": TRUCK_PANES,
 		"axles": Vector2(16.0, -14.0), "track_half": 8.1, "tire_radius": 4.25, "tire_width": 3.8},
 ]
 
@@ -73,21 +74,21 @@ static func tick_traffic_suspension(car: Dictionary, travel_acceleration: float,
 
 static func append_traffic_car(items: Array[Dictionary], car: Dictionary, spacing: float) -> void:
 	var model: Dictionary = MODELS[int(car.model)]
-	var art_scale := float(model.get("body_scale", 1.0))
 	var body_angle: float = car.rot
 	var suspension: Vector2 = car.get("suspension_offset", Vector2.ZERO)
 	var lean := suspension.rotated(body_angle)
 	var compression := clampf(suspension.length() * 0.022, 0.0, 0.018)
 	var stretch := Vector2(1.0 + compression, 1.0 - compression)
 	var body := WorldData._make_item(model.tex, model.slices, PAINT_ROWS, car.paint, car.pos, body_angle, 7)
-	body.scale = stretch * art_scale
+	body.scale = stretch
+	body.spacing_mul = TRAFFIC_SLICE_STEP
 	body.lean_vec = lean
 	items.append(body)
-	var source_height := float(int(model.slices) - 1) * art_scale
+	var source_height := float(int(model.slices) - 1) * TRAFFIC_SLICE_STEP
 	var body_height := source_height * spacing * stretch.y
 	if model.has("glass_panes"):
 		var texture: Texture2D = model.tex
-		var center := Vector2(float(texture.get_width()) / float(model.slices), float(texture.get_height()) / PAINT_ROWS) * art_scale * 0.5
+		var center := Vector2(float(texture.get_width()) / float(model.slices), float(texture.get_height()) / PAINT_ROWS) * 0.5
 		var glass: Array[PackedVector3Array] = []
 		for pane in model.glass_panes:
 			var corners := PackedVector3Array()

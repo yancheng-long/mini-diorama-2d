@@ -16,6 +16,12 @@ var _is_fake: bool = false
 var _base_value: int = 2800
 var _tex: Texture2D
 var _slices: int = 96
+var _allow_flip := true
+const CASSETTE_INSPECT_LAYERS := 48
+const CASSETTE_INSPECT_TEXTURES := {
+	CassetteDeck.RED: preload("res://assets/sprites/ui_inspect_cassette_red.png"),
+	CassetteDeck.BLUE: preload("res://assets/sprites/ui_inspect_cassette_blue.png"),
+}
 
 var _open_t: float = 0.0
 var _open_vel: float = 0.0
@@ -54,7 +60,11 @@ func open_inspect(item_id: String, item_name: String, rarity: String, is_fake: b
 	_is_fake = is_fake
 	_base_value = base_value
 	_tex = _inspect_tex_for(item_id, is_fake)
-	_slices = 144
+	var cassette := CASSETTE_INSPECT_TEXTURES.has(item_id)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if cassette else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	_slices = CASSETTE_INSPECT_LAYERS if cassette else 144
+	_allow_flip = not cassette
+	_flip_rect = Rect2()
 	is_open = true
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -62,7 +72,7 @@ func open_inspect(item_id: String, item_name: String, rarity: String, is_fake: b
 	_open_vel = 4.4
 	_yaw = -0.10
 	_yaw_vel = -1.25
-	_pitch = 0.68
+	_pitch = 0.94 if cassette else 0.68
 	_pitch_vel = 0.0
 	_flipped_base = false
 	_flip_anim_t = 0.0
@@ -83,6 +93,8 @@ func close_inspect() -> void:
 
 
 func _inspect_tex_for(item_id: String, fake: bool) -> Texture2D:
+	if CASSETTE_INSPECT_TEXTURES.has(item_id):
+		return CASSETTE_INSPECT_TEXTURES[item_id]
 	if item_id == "moutai":
 		return WorldData.TEX_UI_INSPECT_MOUTAI_FAKE if fake else WorldData.TEX_UI_INSPECT_MOUTAI_REAL
 	return WorldData.TEX_UI_INSPECT_MOUTAI_REAL
@@ -160,7 +172,7 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
-				if _flip_rect.has_point(event.position):
+				if _allow_flip and _flip_rect.has_point(event.position):
 					_flip_press = 1.0
 					_flipped_base = not _flipped_base
 					_pitch = -1.04 if _flipped_base else 0.68
@@ -172,7 +184,7 @@ func _gui_input(event: InputEvent) -> void:
 					_flipped_base = false
 					_yaw = -0.10
 					_yaw_vel = 0.0
-					_pitch = 0.68
+					_pitch = 0.94 if CASSETTE_INSPECT_TEXTURES.has(_item_id) else 0.68
 					_pitch_vel = 0.0
 					_zoom_goal = 1.48
 					accept_event()
@@ -197,6 +209,7 @@ func _draw() -> void:
 	if prog <= 0.02 or _tex == null:
 		return
 	var alpha := clampf(prog * 1.4, 0.0, 1.0)
+	var is_tape := CassetteDeck.is_tape(_item_id)
 	var vp := get_viewport_rect().size
 	var center := vp * 0.5 + Vector2(0.0, -16.0)
 
@@ -229,7 +242,7 @@ func _draw() -> void:
 	var base_sc := 3.05 * _zoom * lerpf(0.68, 1.0, clampf(prog, 0.0, 1.08))
 	var cos_p := cos(_pitch)
 	var sin_p := sin(_pitch)
-	var step_y := 1.78 * _zoom * cos_p * lerpf(0.7, 1.0, clampf(prog, 0.0, 1.0))
+	var step_y := (0.62 if is_tape else 1.78) * _zoom * cos_p * lerpf(0.7, 1.0, clampf(prog, 0.0, 1.0))
 	var slice_sy := maxf(0.56, absf(sin_p)) * base_sc
 	var half_layers := float(_slices - 1) * 0.5
 
@@ -257,12 +270,12 @@ func _draw() -> void:
 
 	# 5. Top Title Plaque: Rarity Badge + Item Name + Reference Value (NO real/fake spoiler!)
 	var top_y := 52.0
-	var badge_txt := "【%s收藏品】" % String(rdef.label)
+	var badge_txt := "【盒式磁带】" if is_tape else "【%s收藏品】" % String(rdef.label)
 	var bsz := _font.get_string_size(badge_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
 	var nsz := _font.get_string_size(_item_name, HORIZONTAL_ALIGNMENT_CENTER, -1, 20)
 	draw_string(_font, Vector2(vp.x * 0.5 - bsz.x * 0.5, top_y), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(r_col.r, r_col.g, r_col.b, alpha))
 	draw_string(_font, Vector2(vp.x * 0.5 - nsz.x * 0.5, top_y + 26.0), _item_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.96, 0.95, 0.92, alpha))
-	var val_txt := "市面参考价：¥%d   ·   真伪需自行甄别（售出时检验）" % _base_value
+	var val_txt := "双轴磁带 · 使用磁带随身听播放" if is_tape else "市面参考价：¥%d   ·   真伪需自行甄别（售出时检验）" % _base_value
 	var vsz := _font.get_string_size(val_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
 	draw_string(_font, Vector2(vp.x * 0.5 - vsz.x * 0.5, top_y + 48.0), val_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.84, 0.80, 0.68, 0.92 * alpha))
 
@@ -277,19 +290,23 @@ func _draw() -> void:
 		face_hint = "背标防伪区"
 	elif absf(deg_y) > 45.0:
 		face_hint = "侧面 / 丝带"
-	var tip_txt := "当前视角：%s   |   左键拖拽 360° 翻转检视 · 滚轮缩放" % face_hint
+	if is_tape:
+		face_hint = "背面" if _pitch < 0.0 else "标签与卷轴"
+	var interaction_hint := "左键拖拽旋转 · 滚轮缩放" if not _allow_flip else "左键拖拽 360° 翻转检视 · 滚轮缩放"
+	var tip_txt := "当前视角：%s   |   %s" % [face_hint, interaction_hint]
 	var tsz := _font.get_string_size(tip_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
 	draw_string(_font, Vector2(vp.x * 0.5 - tsz.x * 0.5, vp.y - 98.0), tip_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.76, 0.80, 0.86, 0.90 * alpha))
 
 	# 7. Reusable 8-Layer 3D Mechanical Switch Buttons ("翻看瓶底" & "重置视角" & "收起")
 	var btn_y := vp.y - 54.0
 	var flip_c := Vector2(vp.x * 0.5 - 148.0, btn_y)
-	var reset_c := Vector2(vp.x * 0.5, btn_y)
-	var close_c := Vector2(vp.x * 0.5 + 148.0, btn_y)
-	_flip_rect = Rect2(flip_c - Vector2(64.0, 22.0), Vector2(128.0, 44.0))
+	var reset_c := Vector2(vp.x * 0.5 - (0.0 if _allow_flip else 74.0), btn_y)
+	var close_c := Vector2(vp.x * 0.5 + (148.0 if _allow_flip else 74.0), btn_y)
 	_reset_rect = Rect2(reset_c - Vector2(64.0, 22.0), Vector2(128.0, 44.0))
 	_close_rect = Rect2(close_c - Vector2(64.0, 22.0), Vector2(128.0, 44.0))
-	var flip_lbl := "正放酒瓶" if _flipped_base else "翻看瓶底"
-	StackedButtonHelper.draw_button(self, _font, _flip_rect, flip_lbl, {"hover": 1.0 if _flip_rect.has_point(_mouse_pos) else 0.0, "press": _flip_press}, true, r_col, alpha)
+	if _allow_flip:
+		_flip_rect = Rect2(flip_c - Vector2(64.0, 22.0), Vector2(128.0, 44.0))
+		var flip_lbl := "正放酒瓶" if _flipped_base else "翻看瓶底"
+		StackedButtonHelper.draw_button(self, _font, _flip_rect, flip_lbl, {"hover": 1.0 if _flip_rect.has_point(_mouse_pos) else 0.0, "press": _flip_press}, true, r_col, alpha)
 	StackedButtonHelper.draw_button(self, _font, _reset_rect, "重置视角", {"hover": 1.0 if _reset_rect.has_point(_mouse_pos) else 0.0, "press": _reset_press}, true, Color(0.98, 0.88, 0.54), alpha)
 	StackedButtonHelper.draw_button(self, _font, _close_rect, "收起", {"hover": 1.0 if _close_rect.has_point(_mouse_pos) else 0.0, "press": _close_press}, true, Color(0.98, 0.88, 0.54), alpha)

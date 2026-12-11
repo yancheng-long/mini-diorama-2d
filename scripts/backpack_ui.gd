@@ -29,7 +29,12 @@ const BELT_GAP := 6.0
 const SHADER_CONT_FADE := preload("res://shaders/container_viewport_fade.gdshader")
 
 # 3x HD item specs (size cost, collision radius, HD texture, layers, usable, category, rarity, has_fake, base_value)
+var cassette_deck := CassetteDeck.new()
+
 const ITEM_SPECS := {
+	"cassette_player": {"vol": 1, "radius": 18.0, "hd_slices": 4, "hd_scale": 2.45, "rarity": "gold", "usable": false, "name": "银灰磁带随身听"},
+	"cassette_red": {"vol": 0, "radius": 13.0, "hd_slices": 3, "hd_scale": 2.45, "rarity": "purple", "inspectable": true, "name": "磁带 · 弄堂晚班"},
+	"cassette_blue": {"vol": 0, "radius": 13.0, "hd_slices": 3, "hd_scale": 2.45, "rarity": "purple", "inspectable": true, "name": "磁带 · 雨后末班车"},
 	"revolver":   {"vol": 2, "radius": 34.0, "hd_slices": 12, "hd_scale": 2.35, "usable": false, "rarity": "purple", "caliber": ".38", "name": ".38 左轮手枪"},
 	"water":      {"vol": 1, "radius": 24.0, "hd_slices": 15, "hd_scale": 2.45, "usable": true,  "use_label": "饮用", "caliber": "", "name": "矿泉水"},
 	"ammo_box":   {"vol": 1, "radius": 25.0, "hd_slices": 10, "hd_scale": 2.35, "usable": false, "caliber": ".38", "name": ".38 弹药盒"},
@@ -84,6 +89,11 @@ var _font: Font
 # Physics, tactile drag inertia & 0.5s blank-space swipe-scoop state
 var _dragging: Dictionary = {}   # {source:"pouch"|"belt"|"container", orig_slot:int, item:Dict, prev_mouse:Vector2, start_mouse:Vector2}
 var _drag_pos: Vector2 = Vector2.ZERO
+const FOCUS_ITEM_SCALE := 1.5
+const FOCUS_ITEM_SPEED := 17.0
+const CONTAINER_ITEM_SCALE := 0.88
+var _focused_pouch_index := -1
+var _focused_container_hit: Dictionary = {}
 var _drag_vel: Vector2 = Vector2.ZERO
 var _drag_tilt: Vector2 = Vector2.ZERO
 var _drag_swing: float = 0.0
@@ -176,6 +186,7 @@ func _ready() -> void:
 	_font = ThemeDB.fallback_font
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
+	add_child(cassette_deck)
 
 	_cont_fade_mat = ShaderMaterial.new()
 	_cont_fade_mat.shader = SHADER_CONT_FADE
@@ -313,6 +324,9 @@ func can_add_item(item_id: String) -> bool:
 
 
 func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
+	var cassette_icon := CassetteDeck.icon_for(item_id)
+	if cassette_icon != null:
+		return cassette_icon
 	if item_id == "revolver":
 		return WorldData.TEX_UI_REVOLVER_HD
 	if item_id == "water":
@@ -345,6 +359,9 @@ func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
 
 
 func _world_tex_for(item_id: String) -> Texture2D:
+	var cassette_icon := CassetteDeck.world_icon(item_id)
+	if cassette_icon != null:
+		return cassette_icon
 	match item_id:
 		"revolver": return WorldData.TEX_REVOLVER
 		"water": return WorldData.TEX_BOTTLE
@@ -364,6 +381,8 @@ func _world_tex_for(item_id: String) -> Texture2D:
 
 
 func _world_slices_for(item_id: String) -> int:
+	if item_id == CassetteDeck.PLAYER or CassetteDeck.is_tape(item_id):
+		return CassetteDeck.world_slices(item_id)
 	match item_id:
 		"revolver": return 4
 		"water": return 5
@@ -492,6 +511,7 @@ func _cancel_drag() -> void:
 				"id": String(it.id),
 				"count": 1,
 				"pos": Vector2(_dragging.get("orig_pos", Vector2.ZERO)),
+				"focus_scale": float(it.get("focus_scale", 1.0)),
 				"vel": Vector2.ZERO,
 				"rot": float(it.get("rot", 0.0)),
 				"vrot": 0.0,
@@ -504,6 +524,10 @@ func _cancel_drag() -> void:
 
 
 func _process(delta: float) -> void:
+	var cassette_drag := String(_dragging.item.id) if not _dragging.is_empty() else ""
+	cassette_deck.tick_inventory(delta, is_open, count_item_total(CassetteDeck.PLAYER) > 0,
+		cassette_drag, _mouse_pos, get_viewport_rect().size, not active_container.is_empty())
+
 	var dt := minf(delta, 0.05)
 	_anim_clock += dt
 
@@ -635,8 +659,48 @@ func _process(delta: float) -> void:
 		_tick_drag_and_scoop(dt)
 		_tick_pouch_physics(dt)
 
+	_tick_item_focus(dt)
 	if visible:
 		_redraw_all()
+
+
+func _tick_item_focus(dt: float) -> void:
+	_focused_pouch_index = -1
+	_focused_container_hit = {}
+	if is_open and not input_blocked and _ctx_menu.is_empty() and _dragging.is_empty() and not _scoop_hold_active and _scoop_items.is_empty():
+		_focused_pouch_index = _find_pouch_item_at(_mouse_pos)
+		if _focused_pouch_index < 0 and not active_container.is_empty():
+			_focused_container_hit = _find_container_item_at(_mouse_pos)
+	var blend := 1.0 - exp(-FOCUS_ITEM_SPEED * dt)
+	_tick_focus_items(pouch_items, _focused_pouch_index, blend)
+	var zones: Array = active_container.get("zones", [])
+	for index in zones.size():
+		var zone: Dictionary = zones[index]
+		if String(zone.state) == "revealed":
+			_tick_focus_items(zone.items, _focused_container_item(index), blend)
+	if not _dragging.is_empty():
+		_tick_focus_scale(_dragging.item, FOCUS_ITEM_SCALE, blend)
+
+
+func _tick_focus_items(items: Array, focused: int, blend: float) -> void:
+	for index in items.size():
+		_tick_focus_scale(items[index], FOCUS_ITEM_SCALE if index == focused else 1.0, blend)
+
+
+func _tick_focus_scale(item: Dictionary, target: float, blend: float) -> void:
+	item.focus_scale = lerpf(float(item.get("focus_scale", 1.0)), target, blend)
+
+
+func _focused_container_item(zone_index: int) -> int:
+	if int(_focused_container_hit.get("zone_idx", -1)) == zone_index:
+		return int(_focused_container_hit.item_idx)
+	return -1
+
+
+func _focus_draw_index(draw_index: int, focused: int, count: int) -> int:
+	if focused >= 0 and focused < count and draw_index >= focused:
+		return focused if draw_index == count - 1 else draw_index + 1
+	return draw_index
 
 
 func _tick_drag_and_scoop(dt: float) -> void:
@@ -890,13 +954,12 @@ func _gui_input(event: InputEvent) -> void:
 				_redraw_all()
 				return
 			var hit_c := _find_container_item_at(_mouse_pos)
-			if hit_c.x >= 0 and not active_container.is_empty():
-				var z_items: Array = active_container.zones[hit_c.x].items
-				if hit_c.y >= 0 and hit_c.y < z_items.size():
-					_open_item_context_menu(z_items[hit_c.y], _mouse_pos)
-					accept_event()
-					_redraw_all()
-					return
+			if not hit_c.is_empty():
+				var z_items: Array = active_container.zones[int(hit_c.zone_idx)].items
+				_open_item_context_menu(z_items[int(hit_c.item_idx)], _mouse_pos)
+				accept_event()
+				_redraw_all()
+				return
 			var bi := _find_belt_slot_at(_mouse_pos)
 			if bi >= 0 and _hotbar != null and String(_hotbar.slots[bi].id) != "":
 				_open_item_context_menu(_hotbar.slots[bi], _mouse_pos)
@@ -931,6 +994,15 @@ func _gui_input(event: InputEvent) -> void:
 						return
 					_ctx_menu.clear()
 					_redraw_all()
+				var deck_button := cassette_deck.button_at(_mouse_pos)
+				if not deck_button.is_empty():
+					if deck_button == "play":
+						cassette_deck.toggle_play()
+					elif _return_loaded_cassette():
+						cassette_deck.eject()
+					accept_event()
+					_redraw_all()
+					return
 				if _try_click_cont_nav(_mouse_pos):
 					accept_event()
 					_redraw_all()
@@ -1062,6 +1134,7 @@ func _try_grab() -> void:
 				"sx": 1.15, "sy": 0.88, "vsx": 3.0, "vsy": -3.0, "lift_z": 12.0,
 				"clicks_left": 3 if iid == "ammo_box" else 0,
 				"is_fake": bool(cit.get("is_fake", false)),
+				"focus_scale": float(cit.get("focus_scale", 1.0)),
 			}
 			_char_vbounce += 4.0
 			_dragging = {
@@ -1394,10 +1467,26 @@ func _find_revolver_under(screen_pos: Vector2, ammo_caliber: String = ".38") -> 
 	return {}
 
 
+func _return_loaded_cassette() -> bool:
+	var id := cassette_deck.loaded_id
+	return id.is_empty() or add_pouch_item(id, CassetteDeck.name_for(id), CassetteDeck.world_icon(id), CassetteDeck.world_slices(id))
+
+
 func _try_release() -> void:
 	var it: Dictionary = _dragging.item
 	var moved_dist := _mouse_pos.distance_to(Vector2(_dragging.get("start_mouse", _mouse_pos)))
 	var release_vel := ((_mouse_pos - Vector2(_dragging.prev_mouse)) * 42.0).limit_length(360.0)
+
+	if CassetteDeck.is_tape(String(it.id)) and count_item_total(CassetteDeck.PLAYER) > 0 and cassette_deck.accepts_tape(_mouse_pos):
+		if _return_loaded_cassette():
+			if String(_dragging.source) == "container":
+				container_item_taken.emit(String(it.id), 1)
+			cassette_deck.load_tape(String(it.id), _mouse_pos)
+			_dragging = {}
+			_char_vbounce += 3.5
+		else:
+			_cancel_drag()
+		return
 
 	# Click (not drag) on a sealed ammo_box -> tear it open progressively (3 clicks -> 6 Q-elastic loose bullets!)
 	if String(it.id) == "ammo_box" and String(_dragging.source) == "pouch" and moved_dist < 10.0:
@@ -1509,6 +1598,7 @@ func _try_release() -> void:
 					"id": String(it.id),
 					"count": 1,
 					"pos": local_p,
+					"focus_scale": float(it.get("focus_scale", 1.0)),
 					"vel": release_vel * 0.45,
 					"rot": randf_range(-0.28, 0.28),
 					"vrot": randf_range(-3.0, 3.0),
@@ -1659,6 +1749,8 @@ func _draw() -> void:
 	if _fl_inspect_t > 0.02:
 		_draw_flashlight_loading_showcase(alpha)
 
+	cassette_deck.draw_showcase(self, alpha)
+
 	# Note: Right-side 3x HD container is rendered inside `_cont_group` (z=1) with 4-way fade shader,
 	# and navigation arrows + sparks + dragged/scooped items are rendered on `_overlay_canvas` (z=2) strictly above!
 
@@ -1690,10 +1782,14 @@ func _on_overlay_canvas_draw() -> void:
 	# === FLOATING DRAGGED ITEM (WITH 3D PERSPECTIVE TILT, PENDULUM INERTIA & SOFT FLAT SHADOW!) ===
 	if not _dragging.is_empty():
 		var dit: Dictionary = _dragging.item
+		if CassetteDeck.is_tape(String(dit.id)) and cassette_deck.accepts_tape(_mouse_pos):
+			return
 		var in_cont := (not active_container.is_empty()) and _container_rect.grow(10.0).has_point(_mouse_pos)
 		var outside := (not _bag_rect.grow(10.0).has_point(_mouse_pos)) and (_find_belt_slot_at(_mouse_pos) < 0) and (not in_cont)
 		var spec: Dictionary = ITEM_SPECS.get(String(dit.id), {"hd_scale": 2.4})
-		var sc_base: float = float(spec.hd_scale) * (1.04 + 0.10 * _drag_lift)
+		var sc_base := float(spec.hd_scale) * float(dit.get("focus_scale", 1.0))
+		if String(_dragging.source) == "container":
+			sc_base *= CONTAINER_ITEM_SCALE
 		var sc_vec := Vector2(sc_base * _drag_sx, sc_base * _drag_sy)
 		var slice_step := Vector2(_drag_tilt.x, -1.18 * (sc_base / 2.4) + _drag_tilt.y * 0.55)
 		var stack_half_h := float(int(dit.hd_slices) - 1) * absf(slice_step.y) * 0.5
@@ -1936,9 +2032,12 @@ func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
 	# PASS 2: Free-Form 3x HD Pixel-Stacked Physics Items nested INSIDE the 3D backpack cavity!
 	if content_a > 0.02:
 		var pouch_c := _pouch_rect.get_center() + slice_step * 4.0
-		for it in pouch_items:
+		var focus := _focused_pouch_index
+		for draw_index in pouch_items.size():
+			# Draw the focused item last while keeping the pouch physics order intact.
+			var it := pouch_items[_focus_draw_index(draw_index, focus, pouch_items.size())]
 			var spec: Dictionary = ITEM_SPECS.get(String(it.id), {"hd_scale": 2.4})
-			var base_sc: float = float(spec.hd_scale)
+			var base_sc := float(spec.hd_scale) * float(it.get("focus_scale", 1.0))
 			var sc_vec := Vector2(base_sc * float(it.sx), base_sc * float(it.sy))
 			var wp := pouch_c + Vector2(it.pos).rotated(bag_rot)
 			# Soft single-slice shadow on the cloth floor (never pitch-black!)
@@ -2442,6 +2541,8 @@ func _find_container_item_at(screen_pos: Vector2) -> Dictionary:
 		var z_items: Array = z.items
 		for ii in range(z_items.size() - 1, -1, -1):
 			var cit: Dictionary = z_items[ii]
+			if _is_item_revealing(cit):
+				continue
 			var spec: Dictionary = ITEM_SPECS.get(String(cit.id), {"radius": 24.0})
 			var ipos := zc + Vector2(cit.pos)
 			if ipos.distance_to(screen_pos) <= float(spec.radius) * 1.15:
@@ -2500,12 +2601,14 @@ func _draw_container_panel_on(cv: CanvasItem, prog: float, alpha: float) -> void
 				cv.draw_rect(zr.grow(-2.0), Color(0.56, 0.86, 0.98, 0.48 * content_a), false, 2.0)
 
 			var z_items: Array = z.items
-			for cit in z_items:
+			var focus := _focused_container_item(zi)
+			for draw_index in z_items.size():
+				var cit: Dictionary = z_items[_focus_draw_index(draw_index, focus, z_items.size())]
 				if _is_item_revealing(cit):
 					continue
 				var iid := String(cit.id)
 				var spec: Dictionary = ITEM_SPECS.get(iid, {"hd_scale": 2.2, "hd_slices": 10})
-				var base_sc: float = float(spec.hd_scale) * 0.88
+				var base_sc := float(spec.hd_scale) * CONTAINER_ITEM_SCALE * float(cit.get("focus_scale", 1.0))
 				var sc_vec := Vector2(base_sc * float(cit.get("sx", 1.0)), base_sc * float(cit.get("sy", 1.0)))
 				var htex := _hd_tex_for(iid, _world_tex_for(iid))
 				var hslices := int(spec.hd_slices)
@@ -2660,8 +2763,7 @@ func _open_item_context_menu(it: Dictionary, click_pos: Vector2) -> void:
 	var actions: Array[Dictionary] = []
 	if bool(spec.get("usable", false)):
 		actions.append({"id": "use", "label": String(spec.get("use_label", "使用")), "rect": Rect2()})
-	# ONLY items that have counterfeit variants (has_fake == true) can be appraised!
-	if bool(spec.get("has_fake", false)):
+	if bool(spec.get("inspectable", spec.get("has_fake", false))):
 		actions.append({"id": "inspect", "label": "鉴定", "rect": Rect2()})
 	if actions.is_empty():
 		_ctx_menu.clear()
@@ -2875,7 +2977,7 @@ func _spawn_loot_reveal(cit: Dictionary, screen_pos: Vector2, rarity: String, zo
 		"pos": screen_pos,
 		"tex": _hd_tex_for(iid, _world_tex_for(iid)),
 		"slices": int(spec.get("hd_slices", 15)),
-		"base_sc": float(spec.get("hd_scale", 2.4)) * 0.88,
+		"base_sc": float(spec.get("hd_scale", 2.4)) * CONTAINER_ITEM_SCALE,
 		"rarity": rarity,
 		"col": col,
 		"glow": rdef.glow,

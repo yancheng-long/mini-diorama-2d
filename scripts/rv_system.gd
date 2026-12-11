@@ -124,6 +124,16 @@ func setup() -> void:
 			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": 9,
 			"is_fake": randf() < 0.45,
 		})
+		var fridge: Dictionary = inner_containers[0]
+		var media_z := maxi(10, int(fridge.next_z))
+		var media_ids := [CassetteDeck.PLAYER, CassetteDeck.RED, CassetteDeck.BLUE]
+		for i in media_ids.size():
+			fridge.zones[1].items.append({
+				"id": media_ids[i], "count": 1, "pos": Vector2((i - 1) * 38.0, 31.0),
+				"vel": Vector2.ZERO, "rot": randf_range(-0.12, 0.12), "vrot": 0.0,
+				"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": media_z + i,
+			})
+		fridge.next_z = media_z + media_ids.size()
 	inner_containers[1].name = "房车储物橱柜"
 	inner_containers[1]["local_pos"] = Vector2(-20.5, 13.5)
 	inner_containers[1]["world_slices"] = 32
@@ -466,6 +476,12 @@ func tick_visuals(delta: float, player_pos: Vector2) -> void:
 
 
 static func pickup_visual(kind: String) -> Dictionary:
+	var media_tex := CassetteDeck.world_icon(kind)
+	if media_tex != null:
+		return {"tex": media_tex, "slices": CassetteDeck.world_slices(kind), "ui_tex": CassetteDeck.icon_for(kind),
+			"ui_slices": CassetteDeck.icon_slices(kind), "id": kind, "name": CassetteDeck.name_for(kind),
+			"stack": false, "col": Color("#c2c6ad")}
+
 	match kind:
 		"bottle", "water":
 			return {"tex": WorldData.TEX_BOTTLE, "slices": 5, "ui_tex": WorldData.TEX_UI_WATER_HD, "ui_slices": 15, "id": "water", "name": "矿泉水", "stack": true, "col": Color("8cd8f8")}

@@ -214,6 +214,7 @@ func _ready() -> void:
 	_ground_mat.set_shader_parameter("u_shop_rect", Vector4(sr.position.x, sr.position.y, sr.size.x, sr.size.y))
 
 	add_child(hud)
+	hud.backpack.cassette_deck.attach_badge(hud)
 	_build_debug_time_ui()
 	hud.action_key_pressed.connect(_trigger_key)
 	hud.backpack_toggled.connect(_toggle_backpack)

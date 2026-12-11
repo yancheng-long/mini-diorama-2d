@@ -603,6 +603,9 @@ func consume_one_in_hotbar(item_id: String) -> bool:
 
 
 func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
+	var cassette_icon := CassetteDeck.icon_for(item_id)
+	if cassette_icon != null:
+		return cassette_icon
 	if item_id == "revolver":
 		return WorldData.TEX_UI_REVOLVER_HD
 	if item_id == "water":
@@ -625,6 +628,8 @@ func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
 
 
 func _hd_slices_for(item_id: String, fallback: int) -> int:
+	if item_id == CassetteDeck.PLAYER or CassetteDeck.is_tape(item_id):
+		return CassetteDeck.icon_slices(item_id)
 	if item_id in ["revolver", "gold_bar"]:
 		return 12
 	if item_id in ["water", "moutai"]:
