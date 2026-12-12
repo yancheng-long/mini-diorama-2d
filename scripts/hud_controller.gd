@@ -9,6 +9,7 @@ signal clock_step_requested(hours: float)
 signal backpack_toggled
 
 var hotbar := StackedHotbar.new()
+var gold_hud := GoldHudUI.new()
 var day_night_dial := DayNightDialUI.new()
 var ammo_cylinder := AmmoCylinderUI.new()
 var flashlight_battery := FlashlightBatteryUI.new()
@@ -30,6 +31,11 @@ var _marker_label := Label.new()
 var _hover_box := VBoxContainer.new()
 var _hover_name := Label.new()
 var _hover_action := Label.new()
+var _world_price_tag := ItemPriceTagUI.new()
+var _world_tag_canvas := Control.new()
+var _world_hov_id := ""
+var _world_hov_name := ""
+var _world_hov_pos := Vector2.ZERO
 var _toasts: Array[Dictionary] = []
 
 
@@ -43,6 +49,10 @@ func _ready() -> void:
 	# while Backpack's _overlay_canvas (z_index = 2) still floats dragged items cleanly ON TOP of hotbar!
 	add_child(backpack)
 	add_child(hotbar)
+	add_child(gold_hud)
+	gold_hud.z_index = 5
+	gold_hud.bind_hotbar(hotbar)
+	backpack.currency_collected.connect(gold_hud.collect_from)
 	add_child(quick_wheel)
 	add_child(day_night_dial)
 	add_child(smartwatch)
@@ -56,6 +66,11 @@ func _ready() -> void:
 	add_child(manual_paper)
 	add_child(item_inspect)
 	item_inspect.z_index = 6
+	add_child(_world_tag_canvas)
+	_world_tag_canvas.z_index = 4
+	_world_tag_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world_tag_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_world_tag_canvas.draw.connect(func(): _world_price_tag.draw_tag(_world_tag_canvas, 1.0))
 	add_child(hand_cursor)
 	hand_cursor.z_index = 10
 	backpack.bind_hotbar(hotbar)
@@ -144,20 +159,28 @@ func spawn_float_toast(screen_pos: Vector2, text: String, col: Color) -> void:
 
 
 func _process(delta: float) -> void:
+	var dt := minf(delta, 0.05)
 	for i in range(_toasts.size() - 1, -1, -1):
 		var t := _toasts[i]
-		t.life -= delta
+		t.life -= dt
 		if t.life <= 0.0:
 			t.node.queue_free()
 			_toasts.remove_at(i)
 		else:
-			t.node.position.y -= 36.0 * delta
+			t.node.position.y -= 36.0 * dt
 			t.node.modulate.a = clampf(t.life / 0.35, 0.0, 1.0)
+	var tag_id := _world_hov_id if (not backpack.is_open and not _world_hov_id.is_empty() and not bool(ItemCatalog.spec(_world_hov_id).get("no_detail_tag", false))) else ""
+	_world_price_tag.tick(dt, tag_id, _world_hov_name, _world_hov_pos, get_viewport().get_visible_rect().size)
+	_world_tag_canvas.queue_redraw()
 
 
-func update_hover_tooltip(visible_flag: bool, screen_pos: Vector2, item_name: String, action_txt: String, in_range: bool, name_outline_col: Color = Color("10131c")) -> void:
-	_hover_box.visible = visible_flag
-	if not visible_flag:
+func update_hover_tooltip(visible_flag: bool, screen_pos: Vector2, item_name: String, action_txt: String, in_range: bool, name_outline_col: Color = Color("10131c"), item_id: String = "") -> void:
+	_world_hov_id = item_id if visible_flag else ""
+	_world_hov_name = item_name if visible_flag else ""
+	_world_hov_pos = screen_pos + Vector2(0.0, -14.0)
+	var show_detail_card := visible_flag and not item_id.is_empty() and not bool(ItemCatalog.spec(item_id).get("no_detail_tag", false))
+	_hover_box.visible = visible_flag and not show_detail_card
+	if not _hover_box.visible:
 		return
 	_hover_name.text = item_name
 	_hover_name.add_theme_color_override("font_outline_color", name_outline_col)
@@ -168,14 +191,17 @@ func update_hover_tooltip(visible_flag: bool, screen_pos: Vector2, item_name: St
 	_hover_box.position = screen_pos - Vector2(sz.x * 0.5, sz.y + 8.0)
 
 
-func update_hud(_status_txt: String, _bag: int, _inv_open: bool, _health: int, prompt_txt: String, marker_screen_pos: Vector2, alive_z: int, pending_z: int) -> void:
-	_fps_label.text = "FPS：%d" % Engine.get_frames_per_second()
+func update_hud(_status_txt: String, _bag: int, _inv_open: bool, _health: int, prompt_txt: String, marker_screen_pos: Vector2, alive_z: int, pending_z: int, active_chunks: int = 0, delta_entries: int = 0) -> void:
+	var fps := Engine.get_frames_per_second()
+	var frame_ms := (1000.0 / float(maxi(1, fps))) if fps > 0 else 0.0
+	_fps_label.text = "FPS：%d" % fps
 	_prompt_label.text = prompt_txt
 	_marker_label.visible = not (backpack.is_open or quick_wheel.is_open or radio_menu.is_open or smartwatch.expanded)
 	_marker_label.position = marker_screen_pos - Vector2(7, 20)
 
-	# Strict modal input gating: higher overlays block interaction with Backpack & Hotbar underneath!
-	var upper_modal := item_inspect.is_open or manual_paper.is_open or water_tank.is_open or radio_menu.is_open or smartwatch.expanded or blueprint_build.is_open or lockpick_ui.is_open
+	# Strict modal input gating: higher full-screen overlays block interaction with Backpack & Hotbar underneath.
+	# NOTE: blueprint_build and lockpick_ui are right-docked companion panels that REQUIRE dragging items from Backpack!
+	var upper_modal := item_inspect.is_open or manual_paper.is_open or water_tank.is_open or radio_menu.is_open or smartwatch.expanded
 	backpack.input_blocked = upper_modal
 	hotbar.input_blocked = upper_modal
 
@@ -190,6 +216,9 @@ func update_hud(_status_txt: String, _bag: int, _inv_open: bool, _health: int, p
 	smartwatch.set_dock_state(tab_prog > 0.05 and not radio_menu.is_open, false, quick_wheel.get_watch_dock_pos())
 
 	if _perf_label.visible:
-		_perf_label.text = "丧尸 %d    待加入 %d    绘制调用 %d" % [
-			alive_z, pending_z, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		var budget_tag := "✓120Hz" if frame_ms <= WorldChunkStore.TARGET_FRAME_MS_120HZ else "超8.3ms"
+		_perf_label.text = "帧耗 %.1fms(%s)    丧尸 %d    待加入 %d    绘制 %d    区块 %d    差量 %d" % [
+			frame_ms, budget_tag, alive_z, pending_z,
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			active_chunks, delta_entries
 		]

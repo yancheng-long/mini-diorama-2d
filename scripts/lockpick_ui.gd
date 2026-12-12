@@ -261,13 +261,27 @@ func _draw() -> void:
 		# Soft drop shadow behind rim-lock
 		draw_rect(Rect2(lc - Vector2(36.0 * l_sc, 22.0 * l_sc) + Vector2(6.0, 10.0), Vector2(72.0 * l_sc, 44.0 * l_sc)), Color(0.02, 0.03, 0.04, 0.34 * lock_vis * prog))
 
-		# Two gleaming cylindrical deadbolts protruding from the left edge -> slide smoothly INWARD as _bolt_retract goes 0 -> 1!
-		var bolt_slide_px := lerpf(0.0, 16.5, _bolt_retract) * l_sc
-		var bolt_center := lc + Vector2(-36.5 * l_sc + bolt_slide_px, 0.5 * l_sc)
-		_draw_stack_3d(WorldData.TEX_UI_LOCK_BOLTS_HD, 12, bolt_center, l_sc, 0.0, tilt_vec * 0.85, lock_vis * prog, _unlock_flash * 0.5)
-
-		# Main hammered copper-bronze 80s rim-lock housing (occludes the retracted portion of the bolts naturally!)
+		# Main hammered copper-bronze 80s rim-lock housing FIRST so the cylindrical bolts emerge OUT of its black holes!
 		_draw_stack_3d(WorldData.TEX_UI_LOCK_BODY_HD, 14, lc, l_sc, 0.0, tilt_vec * 0.90, lock_vis * prog, _unlock_flash * 0.6)
+
+		# Two gleaming cylindrical deadbolts emerging cleanly from the two black face holes on the copper box
+		# and retracting smoothly inward as _bolt_retract goes 0 -> 1!
+		var bolt_tex: Texture2D = WorldData.TEX_UI_LOCK_BOLTS_HD
+		var b_sw := float(bolt_tex.get_width()) / 12.0
+		var b_sh := float(bolt_tex.get_height())
+		var vis_frac := clampf(lerpf(1.0, 0.22, _bolt_retract), 0.18, 1.0)
+		var b_vis_w := b_sw * vis_frac
+		var b_dst := Rect2(-b_vis_w * 0.5, -b_sh * 0.5, b_vis_w, b_sh)
+		var hole_right_x := lc.x - 19.5 * l_sc
+		var bolt_center := Vector2(hole_right_x - (b_vis_w * 0.5) * l_sc, lc.y + 0.5 * l_sc) + tilt_vec * 5.8
+		var half_bs := 11.0 * 0.5
+		for bi in 12:
+			var b_src := Rect2(float(bi) * b_sw, 0.0, b_vis_w, b_sh)
+			var b_off := tilt_vec * 0.85 * (float(bi) - half_bs)
+			var b_mod := Color(1.0 + _unlock_flash * 0.25, 1.0 + _unlock_flash * 0.20, 1.0 + _unlock_flash * 0.10, lock_vis * prog)
+			draw_set_transform(bolt_center + b_off, 0.0, Vector2(l_sc, l_sc))
+			draw_texture_rect_region(bolt_tex, b_dst, b_src, b_mod)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 		# Crisp unlock status pill above the rim-lock
 		if _unlocked:
@@ -285,14 +299,15 @@ func _draw() -> void:
 	var cyl_rot := _pick_angle_cur * (0.08 + 0.14 * _bolt_retract) if _pick_inserted else 0.0
 	_draw_stack_3d(WorldData.TEX_UI_LOCK_KEYHOLE_HD, 14, kc, kh_sc, cyl_rot, tilt_vec * 0.92, prog, _unlock_flash * 0.4)
 
-	# 3. Inserted 3x Lockpick fixed to keyhole (Mouse Wheel = push in/out depth, Mouse Move = rotate!)
+	# 3. Inserted 3x Lockpick cleanly ON TOP of the brass keyhole (Mouse Wheel = push in/out depth, Mouse Move = rotate!)
 	if _pick_inserted:
-		var pick_sc := 3.10 * sc_pop
-		# Depth pulls the pick closer to center (deeper into keyhole = shorter protruding handle, slightly shifted along -tilt)
-		var protrude := lerpf(36.0, 12.0, _pick_depth_cur) * (pick_sc / 3.1)
+		var pick_sc := 3.60 * sc_pop
+		var pick_slices := ItemCatalog.hd_slices("lockpick", 3)
+		var protrude := lerpf(28.0, 8.0, _pick_depth_cur) * (pick_sc / 3.6)
 		var pdir := Vector2.RIGHT.rotated(_pick_angle_cur)
-		var pick_center := kc + Vector2(0.0, 2.0 * kh_sc) - pdir * protrude + tilt_vec * (5.0 - _pick_depth_cur * 5.5)
-		_draw_stack_3d(WorldData.TEX_UI_LOCKPICK_HD, 8, pick_center, pick_sc, _pick_angle_cur, tilt_vec * 0.72, prog, _unlock_flash * 0.35)
+		var pick_top_off := tilt_vec * (7.2 + (1.0 - _pick_depth_cur) * 2.0)
+		var pick_center := kc + Vector2(0.0, 1.0 * kh_sc) - pdir * protrude + pick_top_off
+		_draw_stack_3d(WorldData.TEX_UI_LOCKPICK_HD, pick_slices, pick_center, pick_sc, _pick_angle_cur, tilt_vec * 0.72, prog, _unlock_flash * 0.35)
 
 	# 4. Minimal tactile control hint below keyhole (clean & unobtrusive)
 	var hint := "滚轮：进出深度  ·  移动鼠标：旋转开锁" if _pick_inserted else "从背包拖动【开锁器】至锁孔"

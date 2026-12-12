@@ -1,7 +1,7 @@
 # Mini Diorama 2D — AI Harness Entry Point
 
 Before implementing or modifying anything in this project, **always read**:
-1. `AI_CONTEXT.md` (especially Sections 2, 2.5, and Section 3 — all 21 global rules)
+1. `AI_CONTEXT.md` (especially Sections 2, 2.5, and Section 3 — all 23 global rules)
 2. `UI_CONSTITUTION.md` (FIELD GEAR diegetic pixel-stacking UI rules)
 
 ## Mandatory Auto-Check Rules (Summary)
@@ -17,4 +17,6 @@ Before implementing or modifying anything in this project, **always read**:
   - 若需求涉及既有系统/相同逻辑但**用户未说完**，AI 必须**主动对话补充优化缺失项**，确保与原有系统完全嵌合耦合。
 - **互动界面中心放射状微倾（详见 `AI_CONTEXT.md` 规则 21）**：
   - 所有伪 3D 互动界面道具必须以**画面正中心**为基准**朝外放射状轻微倾斜**（右侧物品露出左侧内壁 `yaw > 0`，左侧物品露出右侧内壁 `yaw < 0`），距中心越远角度越大但严控克制；统一调用 `UiStackDraw.radial_tilt_angles(...)`。
+- **物品详情描述极简（详见 `AI_CONTEXT.md` 规则 22）**：所有新增物品的 `ItemCatalog.SPECS[id].desc` 必须精简为 1 句短话（10–18 字），严禁啰嗦长句。
+- **物品栏交互与尘土反馈（详见 `AI_CONTEXT.md` 规则 23）**：所有物品栏/装扮槽位统一复用 `UiStackDraw.draw_hotbar_slot_frame()`、`ItemPriceTagUI` 悬停详情、悬停/拖入放大、松手 `0.78×` 锁入回弹及 `UiStackDraw.spawn_dust()` 程序化落点尘土。
 - **验证门禁**：新增 PNG 或 `class_name` 先运行 `--headless --path . --import --quit`，再运行 `--headless --path . --script verify.gd`（涉及高架地形同步跑 `verify_overpass.gd`；涉及 UI/视觉表现附实机截图自查）。

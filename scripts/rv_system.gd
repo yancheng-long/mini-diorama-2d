@@ -121,6 +121,26 @@ func setup() -> void:
 			"vel": Vector2.ZERO, "rot": -0.22, "vrot": 0.0,
 			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": 9,
 		})
+		inner_containers[0].zones[0].items.append({
+			"id": "backpack", "count": 1, "pos": Vector2(18.0, 4.0),
+			"vel": Vector2.ZERO, "rot": 0.06, "vrot": 0.0,
+			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": 10,
+		})
+		inner_containers[0].zones[0].items.append({
+			"id": "gold_nugget_1", "count": 1, "pos": Vector2(-56.0, 34.0),
+			"vel": Vector2.ZERO, "rot": 0.2, "vrot": 0.0,
+			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": 11,
+		})
+		inner_containers[0].zones[0].items.append({
+			"id": "gold_nugget_3", "count": 1, "pos": Vector2(-34.0, 38.0),
+			"vel": Vector2.ZERO, "rot": -0.3, "vrot": 0.0,
+			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": 12,
+		})
+		inner_containers[0].zones[0].items.append({
+			"id": "gold_nugget_5", "count": 1, "pos": Vector2(-10.0, 36.0),
+			"vel": Vector2.ZERO, "rot": 0.15, "vrot": 0.0,
+			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": 13,
+		})
 	if inner_containers[0].zones.size() >= 2:
 		inner_containers[0].zones[1].items.append({
 			"id": "moutai", "count": 1, "pos": Vector2(12.0, 4.0),
@@ -420,6 +440,7 @@ func tick_transit(delta: float) -> Dictionary:
 			door_open = false
 			seat_state = "none"
 		elif transit_mode == "exit":
+			door_open = false
 			seat_state = "none"
 		elif transit_mode == "sit_in" or transit_mode == "cab_enter":
 			driving = true
@@ -533,6 +554,14 @@ func get_visual_pitch(cam_angle: float) -> float:
 	return -slope_vec.dot(Vector2.RIGHT.rotated(cam_angle)) * 1.45
 
 
+func get_draw_angle(cam_angle: float) -> float:
+	return angle + get_visual_pitch(cam_angle)
+
+
+func get_draw_lean() -> Vector2:
+	return suspension_lean - slope_vec * 9.5
+
+
 func append_draw_items(
 	draw_items: Array[Dictionary],
 	layer_spacing: float,
@@ -542,13 +571,9 @@ func append_draw_items(
 	_cam_angle: float = 0.0
 ) -> void:
 	var inside := is_point_inside(player_pos) and not driving
-	# Camera-aware 2.5D ramp slope pitching:
-	# - visual_pitch tilts the RV nose up/down along the ramp direction at ANY 360-deg camera rotation!
-	# - slope_lean keeps vertical hull slices perpendicular to the ramp surface!
-	var cam_right := Vector2.RIGHT.rotated(_cam_angle)
-	var visual_pitch := -slope_vec.dot(cam_right) * 1.45
-	var draw_ang := angle + visual_pitch
-	var draw_lean := suspension_lean - slope_vec * 9.5
+	# Camera-aware 2.5D ramp slope pitching (single source of truth shared with hit-testing!):
+	var draw_ang := get_draw_angle(_cam_angle)
+	var draw_lean := get_draw_lean()
 
 	# 1. ONE single 3D-printer-baked RV hull + ALL static furniture (zero inter-furniture sorting bugs!)
 	draw_items.append({
@@ -579,13 +604,13 @@ func append_draw_items(
 	if inside:
 		var h_kind := String(hovered_interact.get("kind", ""))
 		if h_kind == "rv_driver_seat":
-			draw_items.append(_make_hover_overlay(WorldData.TEX_RV_SEAT, 32, Vector2(23.0, -11.0), 0.0))
+			draw_items.append(_make_hover_overlay(WorldData.TEX_RV_SEAT, 32, Vector2(23.0, -11.0), 0.0, draw_ang, draw_lean))
 		else:
 			for cont in inner_containers:
 				var is_hov: bool = (h_kind == "container" and hovered_interact.get("ref") == cont)
 				var is_searching: bool = (not active_search.is_empty() and active_search.get("container") == cont)
 				if is_hov or is_searching:
-					draw_items.append(_make_hover_overlay(cont.tex_closed, int(cont.world_slices), Vector2(cont.local_pos), 0.12 if is_searching else 0.0))
+					draw_items.append(_make_hover_overlay(cont.tex_closed, int(cont.world_slices), Vector2(cont.local_pos), 0.12 if is_searching else 0.0, draw_ang, draw_lean))
 
 	# 4. Small dynamic pickups inside the RV (move with RV in local coords; hidden when roof is fully closed!)
 	if roof_alpha < 0.99:
@@ -657,12 +682,12 @@ func append_draw_items(
 		})
 
 
-func _make_hover_overlay(tex: Texture2D, slices: int, local_p: Vector2, flash: float) -> Dictionary:
+func _make_hover_overlay(tex: Texture2D, slices: int, local_p: Vector2, flash: float, draw_ang: float = angle, draw_lean: Vector2 = suspension_lean) -> Dictionary:
 	return {
 		"tex": tex, "slices": slices, "rows": 1, "row": 0,
-		"pos": to_world(local_p), "rot": angle, "scale": squash * RV_SCALE,
+		"pos": to_world(local_p), "rot": draw_ang, "scale": squash * RV_SCALE,
 		"spacing_mul": RV_SP_MUL, "flash": flash, "outline": 1.0, "outline_only": true,
-		"lean_vec": suspension_lean, "no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		"lean_vec": draw_lean * (float(slices) / 48.0), "z_offset": terrain_z, "no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 	}
 
 

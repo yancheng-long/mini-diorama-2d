@@ -48,10 +48,10 @@ func door_leaf_center() -> Vector2:
 	return DOOR_HINGE + Vector2(9, 0).rotated(door_angle)
 
 func append_draw_items(items: Array[Dictionary], spacing: float, door_hovered: bool) -> void:
+	# Static interior furniture is baked into SHELL (barber_shell.png) so 360-deg occlusion matches RV & Apartment!
 	var shell := WorldData._make_item(SHELL, SHELL_SLICES, 1, 0, CENTER, 0.0, 1)
 	shell.no_shadow = true
 	items.append(shell)
-	items.append(WorldData._make_item(FIXTURES, 26, 1, 0, CENTER, 0.0, 1))
 	var door := WorldData._make_item(DOOR, DOOR_SLICES, 1, 0, door_leaf_center(), door_angle, 1)
 	door.outline = 1.0 if door_hovered else 0.0
 	door.no_shadow = true

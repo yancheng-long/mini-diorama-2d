@@ -89,6 +89,70 @@ func run() -> void:
 	key(KEY_G)
 	assert(not game._blur_enabled, "Tilt-shift toggle failed")
 
+	# Permanent anti-depth-tie & unbaked-interior-container gate (Rule 27):
+	# 1) Never emit two separate multi-slice stacks (>= 10 slices) sharing the exact same pos & z_offset.
+	# 2) Any searchable container inside an enclosed building shell (e.g. BarberShop.INTERIOR) must be
+	#    baked into the shell sprite-stack and flagged `baked_in_shell = true` (rendered only as outline_only hover overlay).
+	var barber_items: Array[Dictionary] = []
+	game.world.barber.append_draw_items(barber_items, game._renderer.layer_spacing, false)
+	for i in barber_items.size():
+		var a: Dictionary = barber_items[i]
+		if int(a.get("slices", 1)) < 10 or bool(a.get("outline_only", false)):
+			continue
+		for j in range(i + 1, barber_items.size()):
+			var b: Dictionary = barber_items[j]
+			if int(b.get("slices", 1)) < 10 or bool(b.get("outline_only", false)):
+				continue
+			var same_pos := Vector2(a.get("pos", Vector2.ZERO)).distance_to(Vector2(b.get("pos", Vector2.ZERO))) < 0.1
+			var same_z := absf(float(a.get("z_offset", 0.0)) - float(b.get("z_offset", 0.0))) < 0.1
+			assert(not (same_pos and same_z), "Depth-tie bug! Two multi-slice stacks share exact pos=%s z=%s (bake static interior into shell!)" % [a.get("pos"), a.get("z_offset")])
+	for cont in game.world.searchable_containers:
+		if BarberShop.INTERIOR.has_point(Vector2(cont.pos)):
+			assert(bool(cont.get("baked_in_shell", false)), "Unbaked interior container %s inside BarberShop! Bake into barber_shell.png and set baked_in_shell=true" % String(cont.id))
+
+	# Permanent overhead world-scale gate (relative to 12x12x24 player):
+	# Every carryable item in ItemCatalog.SPECS must keep slice footprint <= 8x8 and slices <= 6.
+	for item_id: String in ItemCatalog.SPECS.keys():
+		var spec: Dictionary = ItemCatalog.SPECS[item_id]
+		var wtex: Texture2D = spec.get("world_tex", null)
+		var wslices: int = int(spec.get("world_slices", 1))
+		assert(wtex != null, "Missing world_tex for item: %s" % item_id)
+		assert(wslices >= 1 and wslices <= 6, "Item %s world_slices=%d exceeds max 6" % [item_id, wslices])
+		var sw: float = float(wtex.get_width()) / float(wslices)
+		var sh: float = float(wtex.get_height())
+		assert(sw <= 8.0 and sh <= 8.0, "Item %s overhead scale too big! slice=%.1fx%.1f (max 8x8 vs 12x12x24 player)" % [item_id, sw, sh])
+
+	# Verify direct unequip-and-drop from body to world ground
+	var ep = game.hud.backpack.equip_panel
+	assert(ep.equipment.has_item("top"), "Expected starter shirt equipped")
+	var pickups_before: int = game.world.misc_pickups.size()
+	ep._drag_slot = "top"
+	ep._drag_item = ep.equipment.get_item("top")
+	var safe_r: Array[Rect2] = [game.hud.backpack._left_rect, game.hud.backpack._bag_rect]
+	var dropped_ok: bool = ep.finish_drag(Vector2(1000.0, 200.0), game.hud.backpack._pouch_rect, safe_r, game.hud.backpack)
+	assert(dropped_ok and not ep.equipment.has_item("top"), "Failed to unequip shirt on direct world drop")
+	assert(game.world.misc_pickups.size() == pickups_before + 1, "Dropped shirt did not spawn in world.misc_pickups")
+
+	# Verify backpack replaces ring slot, cannot fit equal bag, preserves contents on drop & auto-equips on pickup
+	assert("backpack" in EquipmentSystem.SLOTS and not ("ring" in EquipmentSystem.SLOTS), "Expected backpack slot replacing ring")
+	assert(ep.equipment.has_item("backpack"), "Expected starter backpack equipped")
+	assert(not game.hud.backpack.can_add_item(game.hud.backpack.current_bag_id()), "Equal-capacity backpack must NOT fit inside itself")
+	assert(game.hud.backpack.add_pouch_item("water", "矿泉水", WorldData.TEX_BOTTLE, 5), "Failed to put water in pouch")
+	var water_before: int = game.hud.backpack.pouch_items.size()
+	var mp_before_bag: int = game.world.misc_pickups.size()
+	ep._drag_slot = "backpack"
+	ep._drag_item = ep.equipment.get_item("backpack")
+	var bag_dropped: bool = ep.finish_drag(Vector2(1000.0, 200.0), game.hud.backpack._pouch_rect, safe_r, game.hud.backpack)
+	assert(bag_dropped and not game.hud.backpack.has_backpack_equipped(), "Backpack failed to unequip/drop")
+	assert(game.hud.backpack.pouch_items.is_empty(), "Pouch should be empty after dropping backpack")
+	assert(game.world.misc_pickups.size() == mp_before_bag + 1, "Dropped backpack missing from world.misc_pickups")
+	var dropped_bag_mp: Dictionary = game.world.misc_pickups[game.world.misc_pickups.size() - 1]
+	assert(dropped_bag_mp.get("bag_contents", []).size() == water_before, "Dropped backpack lost its contents")
+	# Pick it back up with no backpack equipped -> must auto-equip and restore contents!
+	game.do_interact({"kind": "misc_pickup", "ref": dropped_bag_mp})
+	assert(game.hud.backpack.has_backpack_equipped(), "Picking up backpack with no bag should auto-equip")
+	assert(game.hud.backpack.pouch_items.size() == water_before, "Restored backpack contents count mismatch")
+
 	key(KEY_N)
 	await scene_changed
 	assert(current_scene.bag == 0 and current_scene.crowd.residents.size() == 0, "Peaceful reset failed")

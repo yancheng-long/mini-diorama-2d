@@ -31,6 +31,15 @@ const TEX_WORLD_CASSETTE_BLUE := preload("res://assets/sprites/cassette_tape_blu
 const TEX_WORLD_TURNTABLE := preload("res://assets/sprites/prop_turntable.png")
 const TEX_WORLD_VINYL_WARM := preload("res://assets/sprites/prop_vinyl_warm.png")
 const TEX_WORLD_VINYL_CREAM := preload("res://assets/sprites/prop_vinyl_cream.png")
+const TEX_WORLD_CAP_BLACK := preload("res://assets/sprites/prop_cap_black.png")
+const TEX_WORLD_SHIRT_RED := preload("res://assets/sprites/prop_shirt_red.png")
+const TEX_WORLD_PANTS_DENIM := preload("res://assets/sprites/prop_pants_denim.png")
+const TEX_WORLD_SHOES_SNEAKER := preload("res://assets/sprites/prop_shoes_sneaker.png")
+const TEX_WORLD_BACKPACK := preload("res://assets/sprites/prop_wear_backpack.png")
+const TEX_WORLD_BACKPACK_OLIVE := preload("res://assets/sprites/prop_backpack_olive.png")
+const TEX_WORLD_GOLD_NUGGET_1 := preload("res://assets/sprites/prop_gold_nugget_1.png")
+const TEX_WORLD_GOLD_NUGGET_3 := preload("res://assets/sprites/prop_gold_nugget_3.png")
+const TEX_WORLD_GOLD_NUGGET_5 := preload("res://assets/sprites/prop_gold_nugget_5.png")
 
 const TEX_UI_WATER_HD := preload("res://assets/sprites/ui_item_water_hd.png")
 const TEX_UI_REVOLVER_HD := preload("res://assets/sprites/ui_item_revolver_hd.png")
@@ -54,111 +63,264 @@ const TEX_UI_CASSETTE_BLUE := preload("res://assets/sprites/cassette_tape_blue_i
 const TEX_UI_TURNTABLE := preload("res://assets/sprites/turntable_inventory.png")
 const TEX_UI_VINYL_WARM := preload("res://assets/sprites/vinyl_warm_inventory.png")
 const TEX_UI_VINYL_CREAM := preload("res://assets/sprites/vinyl_cream_inventory.png")
+const TEX_UI_CAP_BLACK_HD := preload("res://assets/sprites/ui_item_cap_black_hd.png")
+const TEX_UI_SHIRT_RED_HD := preload("res://assets/sprites/ui_item_shirt_red_hd.png")
+const TEX_UI_PANTS_DENIM_HD := preload("res://assets/sprites/ui_item_pants_denim_hd.png")
+const TEX_UI_SHOES_SNEAKER_HD := preload("res://assets/sprites/ui_item_shoes_sneaker_hd.png")
+const TEX_UI_FRONT_BACKPACK := preload("res://assets/sprites/ui_front_backpack.png")
+const TEX_UI_BACKPACK_CANVAS_HD := preload("res://assets/sprites/ui_backpack_canvas_hd.png")
+const TEX_UI_BACKPACK_LID_HD := preload("res://assets/sprites/ui_backpack_lid_hd.png")
+const TEX_UI_BACKPACK_OLIVE_HD := preload("res://assets/sprites/ui_backpack_olive_hd.png")
+const TEX_UI_BACKPACK_OLIVE_LID_HD := preload("res://assets/sprites/ui_backpack_olive_lid_hd.png")
+const TEX_UI_ITEM_BACKPACK_HD := preload("res://assets/sprites/ui_item_backpack_hd.png")
+const TEX_UI_ITEM_BACKPACK_OLIVE_HD := preload("res://assets/sprites/ui_item_backpack_olive_hd.png")
+const TEX_UI_GOLD_NUGGET_1_HD := preload("res://assets/sprites/ui_item_gold_nugget_1_hd.png")
+const TEX_UI_GOLD_NUGGET_3_HD := preload("res://assets/sprites/ui_item_gold_nugget_3_hd.png")
+const TEX_UI_GOLD_NUGGET_5_HD := preload("res://assets/sprites/ui_item_gold_nugget_5_hd.png")
 
 const SPECS := {
 	"cassette_player": {
 		"vol": 1, "radius": 18.0, "hd_slices": 4, "hd_scale": 2.45,
 		"world_slices": 2, "hd_tex": TEX_UI_CASSETTE_PLAYER, "world_tex": TEX_WORLD_CASSETTE_PLAYER,
 		"rarity": "gold", "usable": false, "name": "银灰磁带随身听",
+		"base_value": 1200, "weight_g": 260, "vol_label": "1格",
+		"tags": ["电子", "娱乐", "铝制"],
+		"desc": "装入磁带即可在静夜里听旧歌。",
 		"load_readout": LoadReadout.ICON, "accepted_ids": ["cassette_red", "cassette_blue"],
 	},
 	"cassette_red": {
 		"vol": 0, "radius": 13.0, "hd_slices": 3, "hd_scale": 2.45,
 		"world_slices": 1, "hd_tex": TEX_UI_CASSETTE_RED, "world_tex": TEX_WORLD_CASSETTE_RED,
 		"rarity": "purple", "inspectable": true, "name": "磁带 · 弄堂晚班",
+		"base_value": 380, "weight_g": 65, "vol_label": "0.3格",
+		"tags": ["磁带", "藏品", "塑料"],
+		"desc": "录着停电前某个雨夜的街角电台。",
 	},
 	"cassette_blue": {
 		"vol": 0, "radius": 13.0, "hd_slices": 3, "hd_scale": 2.45,
 		"world_slices": 1, "hd_tex": TEX_UI_CASSETTE_BLUE, "world_tex": TEX_WORLD_CASSETTE_BLUE,
 		"rarity": "purple", "inspectable": true, "name": "磁带 · 雨后末班车",
+		"base_value": 380, "weight_g": 65, "vol_label": "0.3格",
+		"tags": ["磁带", "藏品", "塑料"],
+		"desc": "旋律温柔得让人忘了门外的世界。",
 	},
 	"turntable": {
 		"vol": 6, "radius": 46.0, "hd_slices": 10, "hd_scale": 2.35,
 		"world_slices": 3, "hd_tex": TEX_UI_TURNTABLE, "world_tex": TEX_WORLD_TURNTABLE,
 		"rarity": "gold", "inspectable": true, "usable": false, "name": "胡桃木唱片机",
+		"base_value": 3200, "weight_g": 5400, "vol_label": "6格",
+		"tags": ["音响", "家具", "木制"],
+		"desc": "可放房车播歌，声响会引来丧尸。",
 		"load_readout": LoadReadout.ICON, "accepted_ids": ["vinyl_warm", "vinyl_cream"],
 	},
 	"vinyl_warm": {
 		"vol": 1, "radius": 33.0, "hd_slices": 3, "hd_scale": 2.35,
 		"world_slices": 1, "hd_tex": TEX_UI_VINYL_WARM, "world_tex": TEX_WORLD_VINYL_WARM,
 		"rarity": "purple", "inspectable": true, "name": "黑胶 · 暖夜电台",
+		"base_value": 520, "weight_g": 180, "vol_label": "1格",
+		"tags": ["唱片", "藏品", "黑胶"],
+		"desc": "暖橙色调的十二寸老黑胶唱片。",
 	},
 	"vinyl_cream": {
 		"vol": 1, "radius": 33.0, "hd_slices": 3, "hd_scale": 2.35,
 		"world_slices": 1, "hd_tex": TEX_UI_VINYL_CREAM, "world_tex": TEX_WORLD_VINYL_CREAM,
 		"rarity": "purple", "inspectable": true, "name": "黑胶 · 午后旧唱",
+		"base_value": 520, "weight_g": 180, "vol_label": "1格",
+		"tags": ["唱片", "藏品", "黑胶"],
+		"desc": "品相完好的奶油盘标老唱盘。",
 	},
 	"revolver": {
 		"vol": 2, "radius": 26.0, "hd_slices": 5, "hd_scale": 2.45,
 		"world_slices": 2, "hd_tex": TEX_UI_REVOLVER_HD, "world_tex": TEX_WORLD_REVOLVER,
 		"usable": false, "rarity": "purple", "caliber": ".38", "name": ".38 左轮手枪",
+		"base_value": 1850, "weight_g": 980, "vol_label": "2格",
+		"tags": ["武器", "远程", "钢制"],
+		"desc": "皮实可靠的转轮手枪，枪声极大。",
 		"load_readout": LoadReadout.COUNT, "accepted_ids": ["ammo"],
 	},
 	"water": {
 		"vol": 1, "radius": 24.0, "hd_slices": 15, "hd_scale": 2.45,
 		"world_slices": 5, "hd_tex": TEX_UI_WATER_HD, "world_tex": TEX_WORLD_BOTTLE,
 		"usable": true, "use_label": "饮用", "stackable": true, "caliber": "", "name": "矿泉水",
+		"base_value": 45, "weight_g": 520, "vol_label": "1格",
+		"tags": ["补给", "饮水", "塑料"],
+		"desc": "未开封的干净瓶装饮用水。",
 	},
 	"ammo_box": {
 		"vol": 1, "radius": 20.0, "hd_slices": 4, "hd_scale": 2.45,
 		"world_slices": 2, "hd_tex": TEX_UI_AMMO_BOX_HD, "world_tex": TEX_WORLD_AMMO_BOX,
 		"usable": false, "stackable": true, "caliber": ".38", "name": ".38 六发弹夹",
+		"base_value": 280, "weight_g": 108, "vol_label": "1格",
+		"tags": ["武器", "消耗品", "铁制"],
+		"desc": "装有六发 .38 实弹的快装卡条。",
 	},
 	"ammo": {
 		"vol": 0, "radius": 15.0, "hd_slices": 10, "hd_scale": 2.10,
 		"world_slices": 1, "hd_tex": TEX_UI_AMMO_HD, "world_tex": TEX_WORLD_AMMO,
 		"usable": false, "stackable": true, "caliber": ".38", "name": ".38 子弹",
+		"base_value": 50, "weight_g": 16, "vol_label": "0.1格",
+		"tags": ["武器", "消耗品", "铁制"],
+		"desc": "大威力手枪弹，通常一发毙命。",
 	},
 	"flashlight": {
 		"vol": 1, "radius": 20.0, "hd_slices": 5, "hd_scale": 2.45,
 		"world_slices": 2, "hd_tex": TEX_UI_FLASHLIGHT_HD, "world_tex": TEX_WORLD_FLASHLIGHT,
 		"usable": false, "rarity": "green", "caliber": "", "name": "手电筒",
+		"base_value": 160, "weight_g": 210, "vol_label": "1格",
+		"tags": ["工具", "照明", "铝制"],
+		"desc": "可装电池照明，光束会暴露位置。",
 		"load_readout": LoadReadout.CHARGE, "accepted_ids": ["battery"],
 	},
 	"battery": {
 		"vol": 0, "radius": 12.0, "hd_slices": 4, "hd_scale": 2.45,
 		"world_slices": 2, "hd_tex": TEX_UI_BATTERY_HD, "world_tex": TEX_WORLD_BATTERY,
 		"usable": false, "stackable": true, "caliber": "", "name": "干电池",
+		"base_value": 35, "weight_g": 46, "vol_label": "0.2格",
+		"tags": ["电子", "消耗品", "金属"],
+		"desc": "用于给手电筒补充电量。",
 	},
 	"blueprint_rain": {
 		"vol": 1, "radius": 24.0, "hd_slices": 10, "hd_scale": 2.25,
 		"world_slices": 1, "hd_tex": TEX_UI_BLUEPRINT_HD, "world_tex": TEX_WORLD_BLUEPRINT,
 		"usable": true, "use_label": "使用蓝图", "caliber": "", "name": "雨水收集蓝图",
+		"base_value": 450, "weight_g": 40, "vol_label": "1格",
+		"tags": ["蓝图", "房车", "纸制"],
+		"desc": "可在房车车顶搭建雨水收集器。",
 	},
 	"scrap": {
 		"vol": 1, "radius": 17.0, "hd_slices": 4, "hd_scale": 2.45,
 		"world_slices": 2, "hd_tex": TEX_UI_SCRAP_HD, "world_tex": TEX_WORLD_SCRAP,
 		"usable": false, "caliber": "", "name": "废料",
+		"base_value": 25, "weight_g": 420, "vol_label": "1格",
+		"tags": ["材料", "维修", "铁制"],
+		"desc": "修补与改造房车的基础金属件。",
 	},
 	"pcb": {
 		"vol": 1, "radius": 17.0, "hd_slices": 3, "hd_scale": 2.45,
 		"world_slices": 1, "hd_tex": TEX_UI_PCB_HD, "world_tex": TEX_WORLD_PCB,
 		"usable": false, "rarity": "gold", "caliber": "", "name": "电路板",
+		"base_value": 640, "weight_g": 85, "vol_label": "1格",
+		"tags": ["电子", "材料", "稀缺"],
+		"desc": "完好的控制主板，稀缺维修件。",
 	},
 	"sponge": {
 		"vol": 1, "radius": 16.0, "hd_slices": 4, "hd_scale": 2.45,
 		"world_slices": 2, "hd_tex": TEX_UI_SPONGE_HD, "world_tex": TEX_WORLD_SPONGE,
 		"usable": false, "rarity": "blue", "caliber": "", "name": "过滤海绵",
+		"base_value": 140, "weight_g": 55, "vol_label": "1格",
+		"tags": ["材料", "净水", "耗材"],
+		"desc": "用于过滤雨水，会随使用变脏。",
 	},
 	"manual_water": {
 		"vol": 0, "radius": 22.0, "hd_slices": 10, "hd_scale": 2.15,
 		"world_slices": 2, "hd_tex": TEX_UI_MANUAL_HD, "world_tex": TEX_WORLD_MANUAL,
 		"usable": true, "use_label": "查阅", "undroppable": true, "caliber": "", "name": "生存笔记本",
+		"base_value": 0, "weight_g": 310, "vol_label": "随身",
+		"tags": ["笔记", "随身", "纸制"],
+		"desc": "记录求生要点与改装图纸。",
 	},
 	"moutai": {
 		"vol": 1, "radius": 24.0, "hd_slices": 15, "hd_scale": 2.48,
 		"world_slices": 5, "hd_tex": TEX_UI_MOUTAI_HD, "world_tex": TEX_WORLD_MOUTAI,
 		"usable": false, "category": "collectible", "rarity": "red", "has_fake": true, "base_value": 2800, "caliber": "", "name": "飞天陈酿",
+		"weight_g": 960, "vol_label": "1格",
+		"tags": ["藏品", "可鉴", "瓷瓶"],
+		"desc": "高价陈酒，注意翻底辨别真假。",
 	},
 	"gold_bar": {
 		"vol": 1, "radius": 23.0, "hd_slices": 12, "hd_scale": 2.48,
 		"world_slices": 2, "hd_tex": TEX_UI_GOLD_BAR_HD, "world_tex": TEX_WORLD_GOLD_BAR,
 		"usable": false, "category": "collectible", "rarity": "red", "has_fake": false, "base_value": 4500, "caliber": "", "name": "足金金条",
+		"weight_g": 1000, "vol_label": "1格",
+		"tags": ["藏品", "硬通", "足金"],
+		"desc": "一公斤足金锭，最硬的硬通货。",
 	},
 	"lockpick": {
 		"vol": 1, "radius": 14.0, "hd_slices": 3, "hd_scale": 2.45,
 		"world_slices": 1, "hd_tex": TEX_UI_LOCKPICK_HD, "world_tex": TEX_WORLD_LOCKPICK,
 		"usable": false, "rarity": "green", "caliber": "", "name": "开锁器",
+		"base_value": 95, "weight_g": 38, "vol_label": "0.5格",
+		"tags": ["工具", "潜行", "钢制"],
+		"desc": "静音撬锁，比撞门安全得多。",
+	},
+	# ── Wearable Clothing & Accessories (cosmetic now, `equip_effects` reserved!) ──
+	"cap_black": {
+		"vol": 1, "radius": 18.0, "hd_slices": 10, "hd_scale": 2.15,
+		"world_slices": 2, "hd_tex": TEX_UI_CAP_BLACK_HD, "world_tex": TEX_WORLD_CAP_BLACK,
+		"usable": false, "rarity": "green", "name": "黑色鸭舌帽",
+		"equip_slot": "hat", "equip_effects": {}, "wear_color": Color("2a2e34"),
+		"base_value": 60, "weight_g": 95, "vol_label": "1格",
+		"tags": ["衣物", "帽子", "棉质"],
+		"desc": "低调百搭的纯棉旧鸭舌帽。",
+	},
+	"shirt_red": {
+		"vol": 1, "radius": 22.0, "hd_slices": 9, "hd_scale": 1.85,
+		"world_slices": 2, "hd_tex": TEX_UI_SHIRT_RED_HD, "world_tex": TEX_WORLD_SHIRT_RED,
+		"usable": false, "rarity": "green", "name": "暗红格子衬衫",
+		"equip_slot": "top", "equip_effects": {}, "wear_color": Color("8a2b28"),
+		"base_value": 90, "weight_g": 340, "vol_label": "1格",
+		"tags": ["衣物", "上衣", "棉质"],
+		"desc": "柔软耐穿的法兰绒格子衫。",
+	},
+	"pants_denim": {
+		"vol": 1, "radius": 21.0, "hd_slices": 9, "hd_scale": 1.85,
+		"world_slices": 2, "hd_tex": TEX_UI_PANTS_DENIM_HD, "world_tex": TEX_WORLD_PANTS_DENIM,
+		"usable": false, "rarity": "green", "name": "深蓝磨损牛仔裤",
+		"equip_slot": "pants", "equip_effects": {}, "wear_color": Color("364e6c"),
+		"base_value": 110, "weight_g": 560, "vol_label": "1格",
+		"tags": ["衣物", "裤子", "牛仔"],
+		"desc": "微微褪色的经典靛蓝牛仔裤。",
+	},
+	"shoes_sneaker": {
+		"vol": 1, "radius": 19.0, "hd_slices": 9, "hd_scale": 2.15,
+		"world_slices": 2, "hd_tex": TEX_UI_SHOES_SNEAKER_HD, "world_tex": TEX_WORLD_SHOES_SNEAKER,
+		"usable": false, "rarity": "purple", "name": "软底运动跑鞋",
+		"equip_slot": "shoes", "equip_effects": {}, "wear_color": Color("58606e"),
+		"base_value": 240, "weight_g": 480, "vol_label": "1格",
+		"tags": ["衣物", "鞋子", "布面"],
+		"desc": "轻便贴脚的复古软底跑鞋。",
+	},
+	"backpack": {
+		"vol": 1, "bag_cap": 10, "radius": 64.0, "hd_slices": 16, "hd_scale": 2.25,
+		"world_slices": 6, "hd_tex": TEX_UI_ITEM_BACKPACK_HD, "world_tex": TEX_WORLD_BACKPACK,
+		"ui_open_tex": TEX_UI_BACKPACK_CANVAS_HD, "ui_lid_tex": TEX_UI_BACKPACK_LID_HD,
+		"usable": false, "rarity": "green", "name": "帆布背包",
+		"equip_slot": "backpack", "equip_effects": {}, "wear_color": Color("525c66"),
+		"base_value": 180, "weight_g": 680, "vol_label": "11格",
+		"tags": ["容器", "背负", "帆布"],
+		"desc": "结实的军用帆布双肩背包。",
+	},
+	"backpack_olive": {
+		"vol": 1, "bag_cap": 14, "radius": 64.0, "hd_slices": 16, "hd_scale": 2.25,
+		"world_slices": 6, "hd_tex": TEX_UI_ITEM_BACKPACK_OLIVE_HD, "world_tex": TEX_WORLD_BACKPACK_OLIVE,
+		"ui_open_tex": TEX_UI_BACKPACK_OLIVE_HD, "ui_lid_tex": TEX_UI_BACKPACK_OLIVE_LID_HD,
+		"usable": false, "rarity": "blue", "name": "军绿战术背包",
+		"equip_slot": "backpack", "equip_effects": {}, "wear_color": Color("3a4e3c"),
+		"base_value": 320, "weight_g": 820, "vol_label": "15格",
+		"tags": ["容器", "背负", "帆布"],
+		"desc": "深绿帆布大号双肩战术包。",
+	},
+	# ── Currency: Irregular hammered gold nuggets (Common, zero detail card, magnetic hover-collect!) ──
+	"gold_nugget_1": {
+		"vol": 0, "radius": 11.0, "hd_slices": 6, "hd_scale": 1.65,
+		"world_slices": 2, "hd_tex": TEX_UI_GOLD_NUGGET_1_HD, "world_tex": TEX_WORLD_GOLD_NUGGET_1,
+		"usable": false, "name": "碎金", "currency_value": 1, "no_detail_tag": true,
+		"base_value": 1, "weight_g": 8, "vol_label": "货币",
+		"tags": ["货币"], "desc": "废土通用碎金。",
+	},
+	"gold_nugget_3": {
+		"vol": 0, "radius": 13.0, "hd_slices": 8, "hd_scale": 1.75,
+		"world_slices": 3, "hd_tex": TEX_UI_GOLD_NUGGET_3_HD, "world_tex": TEX_WORLD_GOLD_NUGGET_3,
+		"usable": false, "name": "碎金", "currency_value": 3, "no_detail_tag": true,
+		"base_value": 3, "weight_g": 24, "vol_label": "货币",
+		"tags": ["货币"], "desc": "废土通用碎金。",
+	},
+	"gold_nugget_5": {
+		"vol": 0, "radius": 15.0, "hd_slices": 10, "hd_scale": 1.85,
+		"world_slices": 4, "hd_tex": TEX_UI_GOLD_NUGGET_5_HD, "world_tex": TEX_WORLD_GOLD_NUGGET_5,
+		"usable": false, "name": "碎金", "currency_value": 5, "no_detail_tag": true,
+		"base_value": 5, "weight_g": 40, "vol_label": "货币",
+		"tags": ["货币"], "desc": "废土通用碎金。",
 	},
 }
 

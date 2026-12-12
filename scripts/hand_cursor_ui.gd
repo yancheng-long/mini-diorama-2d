@@ -143,7 +143,7 @@ func _draw() -> void:
 	var sh := float(tex.get_height()) / float(rows)
 	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 
-	var sc_base := 2.15 * (0.85 + 0.15 * _vis_t)
+	var sc_base := 1.08 * (0.85 + 0.15 * _vis_t)
 	var scoop_s := _scoop_prog * _scoop_prog * (3.0 - 2.0 * _scoop_prog)
 	var scoop_a := clampf((scoop_s - 0.25) / 0.65, 0.0, 1.0)
 	var normal_a := 1.0 - scoop_a
@@ -162,7 +162,7 @@ func _draw() -> void:
 	if normal_a > 0.01:
 		var sc := Vector2(sc_base * _sx, sc_base * _sy)
 		var step_vec := Vector2(-clampf(_vel.x * 0.0010, -1.2, 1.2), -0.82 * sc_base)
-		var grip_off := Vector2(6.0, 11.0) if pose_state == 0 else (Vector2(3.0, 5.0) if pose_state == 1 else Vector2(2.0, 2.0))
+		var grip_off := Vector2(3.0, 5.5) if pose_state == 0 else (Vector2(1.5, 2.5) if pose_state == 1 else Vector2(1.0, 1.0))
 		var draw_base := _pos + _snap_off + grip_off
 		var rot_n := _tilt + scoop_s * 0.45
 		var sh_pos := draw_base + Vector2(5.0 + _lift_z * 0.35, 7.0 + _lift_z * 0.45)
@@ -182,11 +182,11 @@ func _draw() -> void:
 		var ssw := float(stex.get_width()) / float(sslices)
 		var ssh := float(stex.get_height())
 		var sdst := Rect2(-ssw * 0.5, -ssh * 0.5, ssw, ssh)
-		var s_sc_base := 2.25 * (0.86 + 0.14 * scoop_a)
+		var s_sc_base := 1.12 * (0.86 + 0.14 * scoop_a)
 		var s_sc := Vector2(s_sc_base * _sx, s_sc_base * _sy)
 		var s_step := Vector2(-0.55 * s_sc_base - clampf(_vel.x * 0.0010, -1.2, 1.2), -0.45 * s_sc_base)
 		# Anchor vertical cupped palm cleanly to the RIGHT so scooped items rest snugly on its LEFT side!
-		var s_base := _pos + Vector2(22.0, 2.0)
+		var s_base := _pos + Vector2(12.0, 1.0)
 		var s_sh := s_base + Vector2(5.0 + _lift_z * 0.30, 8.0 + _lift_z * 0.40)
 		var hand_tint := Color(1.0, 1.0, 1.0, _vis_t * scoop_a).lerp(Color(1.0, 0.96, 0.82, _vis_t * scoop_a), _scoop_ready_flash * 0.45)
 		var s_src_s := Rect2(3.0 * ssw, 0.0, ssw, ssh)

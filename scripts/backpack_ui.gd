@@ -17,6 +17,7 @@ signal container_item_stored(item_id: String, count: int)
 signal container_zone_revealed
 signal collectible_revealed(rarity: String)
 signal item_inspect_requested(item_info: Dictionary)
+signal currency_collected(screen_pos: Vector2, amount: int, tex: Texture2D, slices: int)
 
 var try_load_revolver_cb: Callable = Callable()
 var try_load_battery_cb: Callable = Callable()
@@ -24,6 +25,10 @@ var try_drop_blueprint_cb: Callable = Callable()
 var try_drop_lockpick_cb: Callable = Callable()
 
 const MAX_CAPACITY := 10
+const TEX_UI_BACKPACK_CANVAS_HD := preload("res://assets/sprites/ui_backpack_canvas_hd.png")
+const TEX_UI_BACKPACK_LID_HD := preload("res://assets/sprites/ui_backpack_lid_hd.png")
+const SFX_ZIP_OPEN := preload("res://assets/audio/zipper_open.wav")
+const SFX_ZIP_CLOSE := preload("res://assets/audio/zipper_close.wav")
 const BELT_SLOT := 44.0
 const BELT_GAP := 6.0
 const SHADER_CONT_FADE := preload("res://shaders/container_viewport_fade.gdshader")
@@ -31,6 +36,27 @@ const SHADER_CONT_FADE := preload("res://shaders/container_viewport_fade.gdshade
 # 3x HD item specs (size cost, collision radius, HD texture, layers, usable, category, rarity, has_fake, base_value)
 var cassette_deck := CassetteDeck.new()
 var turntable_deck := TurntableDeck.new()
+var price_tag := ItemPriceTagUI.new()
+var equip_panel := EquipmentPanelUI.new()
+var _dust_puffs: Array[Dictionary] = []
+var _last_dropped_bag_contents: Array = []
+var _zip_t: float = 0.0
+var _lid_open_t: float = 0.0
+var _zip_open_played: bool = false
+var _zip_close_played: bool = false
+var _zip_sfx: AudioStreamPlayer = null
+
+
+func _play_zip_sfx(stream: AudioStream, vol_db: float = -3.0) -> void:
+	if _zip_sfx == null:
+		_zip_sfx = AudioStreamPlayer.new()
+		_zip_sfx.bus = "Master"
+		add_child(_zip_sfx)
+	_zip_sfx.stream = stream
+	_zip_sfx.volume_db = vol_db
+	_zip_sfx.play()
+var _last_char_feet: Vector2 = Vector2.ZERO
+var _last_char_zoom: float = 1.0
 
 const ITEM_SPECS := ItemCatalog.SPECS
 
@@ -56,6 +82,8 @@ var _fresh_gleams: Array[Dictionary] = []  # One-shot brand-new gleaming sparkle
 # Live player, revolver & flashlight status fed from game_main
 var player_health: int = 100
 var player_outfit_idx: int = 0
+var live_lower_row: int = 0
+var live_upper_row: int = 14
 var player_has_revolver: bool = false
 var revolver_ammo: int = 6
 var revolver_max: int = 6
@@ -245,6 +273,7 @@ func open_turntable_panel() -> void:
 
 func open_with_container(container: Dictionary) -> void:
 	turntable_deck.world_mode = false
+	equip_panel.close()
 	active_container = container
 	_container_zone_rects.clear()
 	_container_shake = 2.5
@@ -270,6 +299,7 @@ func close_bag() -> void:
 	_cancel_scoop()
 	is_open = false
 	turntable_deck.world_mode = false
+	equip_panel.close()
 	active_container = {}
 	_container_rect = Rect2()
 	_container_zone_rects.clear()
@@ -308,17 +338,96 @@ func get_watch_dock_pos() -> Vector2:
 	return Vector2.ZERO
 
 
+func has_backpack_equipped() -> bool:
+	return equip_panel != null and equip_panel.equipment.has_item("backpack")
+
+
+func current_bag_id() -> String:
+	if not has_backpack_equipped():
+		return ""
+	return String(equip_panel.equipment.get_item("backpack").get("id", "backpack"))
+
+
+func current_bag_cap() -> int:
+	if not has_backpack_equipped():
+		return 0
+	var sp := ItemCatalog.spec(current_bag_id())
+	return int(sp.get("bag_cap", MAX_CAPACITY))
+
+
+static func item_effective_vol(item_id: String) -> int:
+	# Backpack effective volume = self vol + its internal capacity, so a bag can NEVER hold an equal/larger bag!
+	var spec: Dictionary = ITEM_SPECS.get(item_id, {"vol": 1})
+	return int(spec.get("vol", 1)) + int(spec.get("bag_cap", 0))
+
+
+func extract_bag_contents_for_drop() -> Array:
+	_last_dropped_bag_contents = pouch_items.duplicate(true)
+	pouch_items.clear()
+	_focused_pouch_index = -1
+	return _last_dropped_bag_contents
+
+
+func take_last_dropped_bag_contents() -> Array:
+	var out := _last_dropped_bag_contents
+	_last_dropped_bag_contents = []
+	return out
+
+
+func restore_bag_contents(contents: Array) -> void:
+	pouch_items.clear()
+	for raw in contents:
+		if raw is Dictionary:
+			var it: Dictionary = raw.duplicate(true)
+			_next_uid += 1
+			it["uid"] = _next_uid
+			pouch_items.append(it)
+
+
 func used_capacity() -> int:
 	var total := 0
 	for it in pouch_items:
-		var spec: Dictionary = ITEM_SPECS.get(String(it.id), {"vol": 1})
-		total += int(spec.vol)
+		total += item_effective_vol(String(it.id))
 	return total
 
 
+func held_pouch_vol() -> int:
+	if _dragging.is_empty() or String(_dragging.source) != "pouch":
+		return 0
+	return item_effective_vol(String(_dragging.item.id))
+
+
+func total_weight_g() -> int:
+	var total := 0
+	for it in pouch_items:
+		total += int(ItemCatalog.spec(String(it.id)).get("weight_g", 0))
+	if not _dragging.is_empty() and String(_dragging.source) == "pouch":
+		total += int(ItemCatalog.spec(String(_dragging.item.id)).get("weight_g", 0))
+	if _hotbar != null:
+		for sl in _hotbar.slots:
+			var sid := String(sl.get("id", ""))
+			if not sid.is_empty():
+				total += int(ItemCatalog.spec(sid).get("weight_g", 0)) * maxi(1, int(sl.get("count", 1)))
+	if not _dragging.is_empty() and String(_dragging.source) == "belt":
+		var bid := String(_dragging.item.id)
+		total += int(ItemCatalog.spec(bid).get("weight_g", 0)) * maxi(1, int(_dragging.get("orig_count", 1)))
+	if equip_panel != null and equip_panel.equipment != null:
+		for slot_id: String in EquipmentSystem.SLOTS:
+			var wit: Dictionary = equip_panel.equipment.get_item(slot_id)
+			if not wit.is_empty():
+				total += int(ItemCatalog.spec(String(wit.id)).get("weight_g", 0))
+	return total
+
+
+func get_weight_speed_mul() -> float:
+	var kg := float(total_weight_g()) / 1000.0
+	return clampf(1.0 - kg * 0.018, 0.58, 1.0)
+
+
 func can_add_item(item_id: String) -> bool:
-	var spec: Dictionary = ITEM_SPECS.get(item_id, {"vol": 1})
-	return used_capacity() + int(spec.vol) <= MAX_CAPACITY
+	if not has_backpack_equipped():
+		return false
+	return used_capacity() + item_effective_vol(item_id) <= current_bag_cap()
 
 
 func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
@@ -465,14 +574,53 @@ func _process(delta: float) -> void:
 
 	var dt := minf(delta, 0.05)
 	_anim_clock += dt
+	var drag_wear_slot := EquipmentSystem.slot_for_item(String(_dragging.item.id)) if not _dragging.is_empty() else ""
+	equip_panel.tick(dt, is_open, _mouse_pos, drag_wear_slot)
+	if _hotbar != null:
+		_hotbar.has_bag = has_backpack_equipped()
+		_hotbar.bag_id = current_bag_id()
+		_hotbar.set_bag_count(used_capacity() + held_pouch_vol(), current_bag_cap())
+		_hotbar.set_drag_hover_slot(_find_belt_slot_at(_mouse_pos) if (is_open and not _dragging.is_empty()) else -1)
+	UiStackDraw.tick_dust(_dust_puffs, dt)
+	if equip_panel.is_dragging_worn():
+		equip_panel.update_drag(_mouse_pos)
 
-	var goal := 1.0 if is_open else 0.0
-	var k := 165.0 if is_open else 220.0
-	var d := 17.5 if is_open else 22.0
+	# 3-beat procedural twin-zipper + curved flap open/close animation with synchronized SFX!
+	# When closing, dismiss UI once zipper reaches halfway (`_zip_t <= 0.50`) while SFX plays to completion!
+	var has_bag := has_backpack_equipped()
+	var hold_for_close := (not is_open) and has_bag and _zip_t > 0.50
+	var goal := 1.0 if (is_open or hold_for_close) else 0.0
+	var k := 260.0 if is_open else 220.0
+	var d := 21.0 if is_open else 22.0
 	_open_vel = UiSpring.step_velocity(_open_t, _open_vel, goal, k, d, dt)
 	_open_t += _open_vel * dt
 
-	if not is_open and _open_t <= 0.01 and absf(_open_vel) < 0.05:
+	if is_open:
+		_zip_close_played = false
+		if not has_bag:
+			_zip_t = 1.0
+			_lid_open_t = 1.0
+		elif _open_t > 0.65:
+			if not _zip_open_played:
+				_zip_open_played = true
+				_play_zip_sfx(SFX_ZIP_OPEN, -16.5)
+			_zip_t = move_toward(_zip_t, 1.0, dt * 2.55)
+			# Coupled pull-and-peel: the lid flips downward simultaneously as the twin zippers travel!
+			_lid_open_t = _zip_t
+	else:
+		_zip_open_played = false
+		if not has_bag:
+			_zip_t = 0.0
+			_lid_open_t = 0.0
+		else:
+			if _zip_t > 0.05 and not _zip_close_played:
+				_zip_close_played = true
+				_play_zip_sfx(SFX_ZIP_CLOSE, -16.0)
+			_zip_t = move_toward(_zip_t, 0.0, dt * 2.95)
+			# Reverse coupled pull: zippers lift the lid straight back up as they close!
+			_lid_open_t = _zip_t
+
+	if not is_open and not hold_for_close and _open_t <= 0.01 and absf(_open_vel) < 0.05:
 		_open_t = 0.0
 		_open_vel = 0.0
 		visible = false
@@ -605,6 +753,62 @@ func _tick_item_focus(dt: float) -> void:
 			_tick_focus_items(zone.items, _focused_container_item(index), blend)
 	if not _dragging.is_empty():
 		_tick_focus_scale(_dragging.item, FOCUS_ITEM_SCALE, blend)
+
+	# Drive Vintage Pawnshop Price Tag hover card for whichever item is under the smaller hand cursor!
+	# Magnetic hover-collect for currency items (e.g. gold_nugget_1 / 3 / 5): flies straight to GoldHudUI!
+	var hov_id := ""
+	var hov_name := ""
+	var hov_anchor := _mouse_pos
+	if _focused_pouch_index >= 0 and _focused_pouch_index < pouch_items.size():
+		var pit: Dictionary = pouch_items[_focused_pouch_index]
+		hov_id = String(pit.id)
+		var p_sp := ItemCatalog.spec(hov_id)
+		var p_cur := int(p_sp.get("currency_value", 0))
+		if p_cur > 0:
+			var p_pos := _pouch_rect.get_center() + Vector2(pit.pos)
+			currency_collected.emit(p_pos, p_cur, ItemCatalog.hd_tex(hov_id), ItemCatalog.hd_slices(hov_id))
+			pouch_items.remove_at(_focused_pouch_index)
+			_focused_pouch_index = -1
+			hov_id = ""
+		else:
+			hov_name = String(pit.get("name", hov_id))
+			hov_anchor = _pouch_rect.get_center() + Vector2(pit.pos)
+	elif not _focused_container_hit.is_empty():
+		var cz_idx := int(_focused_container_hit.get("zone_idx", -1))
+		var ci_idx := int(_focused_container_hit.get("item_idx", -1))
+		if cz_idx >= 0 and cz_idx < zones.size():
+			var z_items: Array = zones[cz_idx].items
+			if ci_idx >= 0 and ci_idx < z_items.size():
+				var cit: Dictionary = z_items[ci_idx]
+				hov_id = String(cit.id)
+				var c_sp := ItemCatalog.spec(hov_id)
+				var c_cur := int(c_sp.get("currency_value", 0))
+				if c_cur > 0:
+					currency_collected.emit(_mouse_pos, c_cur, ItemCatalog.hd_tex(hov_id), ItemCatalog.hd_slices(hov_id))
+					z_items.remove_at(ci_idx)
+					_focused_container_hit = {}
+					hov_id = ""
+				else:
+					hov_name = String(cit.get("name", hov_id))
+					hov_anchor = _mouse_pos
+	else:
+		# Rule 23: Also show ItemPriceTagUI when hovering equipment slots OR bottom hotbar slots!
+		var eq_hov := equip_panel.hovered_item_info(_mouse_pos)
+		if not eq_hov.is_empty():
+			hov_id = String(eq_hov.id)
+			hov_name = String(eq_hov.name)
+			hov_anchor = Vector2(eq_hov.pos)
+		elif is_open and _hotbar != null:
+			var bi := _find_belt_slot_at(_mouse_pos)
+			if bi >= 0 and bi < _hotbar.slots.size():
+				var bs: Dictionary = _hotbar.slots[bi]
+				if not String(bs.get("id", "")).is_empty():
+					hov_id = String(bs.id)
+					hov_name = String(bs.get("name", hov_id))
+					hov_anchor = _belt_rects[bi].get_center() if bi < _belt_rects.size() else _mouse_pos
+	if not hov_id.is_empty() and bool(ItemCatalog.spec(hov_id).get("no_detail_tag", false)):
+		hov_id = ""
+	price_tag.tick(dt, hov_id, hov_name, hov_anchor, get_viewport_rect().size)
 
 
 func _tick_focus_items(items: Array, focused: int, blend: float) -> void:
@@ -937,6 +1141,25 @@ func _gui_input(event: InputEvent) -> void:
 					accept_event()
 					_redraw_all()
 					return
+				if equip_panel.is_open:
+					if equip_panel.hit_close(_mouse_pos):
+						equip_panel.close()
+						accept_event()
+						_redraw_all()
+						return
+					if equip_panel.begin_drag_from_slot(_mouse_pos):
+						accept_event()
+						_redraw_all()
+						return
+					if equip_panel.panel_contains(_mouse_pos):
+						accept_event()
+						_redraw_all()
+						return
+				if _left_rect.has_point(_mouse_pos) and _dragging.is_empty():
+					equip_panel.toggle()
+					accept_event()
+					_redraw_all()
+					return
 				if _try_click_cont_nav(_mouse_pos):
 					accept_event()
 					_redraw_all()
@@ -970,10 +1193,22 @@ func _gui_input(event: InputEvent) -> void:
 					_drag_vsx = -3.2
 					_drag_vsy = 3.2
 			else:
-				if _scoop_hold_active or not _scoop_items.is_empty():
+				if equip_panel.is_dragging_worn():
+					var safe_rects: Array[Rect2] = [_left_rect, _bag_rect]
+					if _hotbar != null:
+						for bi in _hotbar.max_slots:
+							safe_rects.append(_hotbar.get_slot_rect(bi))
+					if not active_container.is_empty():
+						safe_rects.append(_container_rect)
+					if equip_panel.finish_drag(_mouse_pos, _pouch_rect, safe_rects, self):
+						UiStackDraw.spawn_dust(_dust_puffs, _mouse_pos, 10)
+				elif _scoop_hold_active or not _scoop_items.is_empty():
 					_try_release_scoop()
+					UiStackDraw.spawn_dust(_dust_puffs, _mouse_pos, 9)
 				elif not _dragging.is_empty():
+					var drop_pos := _mouse_pos
 					_try_release()
+					UiStackDraw.spawn_dust(_dust_puffs, drop_pos, 9)
 			accept_event()
 			queue_redraw()
 
@@ -1265,7 +1500,7 @@ func _try_release_scoop() -> void:
 					taken_id = String(it.id)
 			else:
 				_return_scoop_entry(entry)
-		_hotbar.queue_redraw()
+		_hotbar.trigger_slot_lock(bi)
 		hotbar_modified.emit()
 		if taken_cnt > 0:
 			container_item_taken.emit(taken_id, taken_cnt)
@@ -1411,6 +1646,44 @@ func _try_release() -> void:
 	var moved_dist := _mouse_pos.distance_to(Vector2(_dragging.get("start_mouse", _mouse_pos)))
 	var release_vel := ((_mouse_pos - Vector2(_dragging.prev_mouse)) * 42.0).limit_length(360.0)
 
+	# One-step wearable equip / exact original-position swap onto left character OR dress-up panel!
+	var eq_slot := EquipmentSystem.slot_for_item(String(it.id))
+	if not eq_slot.is_empty():
+		var over_char := _left_rect.grow(10.0).has_point(_mouse_pos)
+		var over_slot := equip_panel.slot_at(_mouse_pos)
+		if over_char or over_slot == eq_slot:
+			var displaced := equip_panel.equipment.equip(eq_slot, it)
+			if not displaced.is_empty():
+				var did := String(displaced.id)
+				var placed := add_pouch_item(did, String(displaced.name), ItemCatalog.world_tex(did), ItemCatalog.world_slices(did))
+				if not placed:
+					# Backpack full -> swap displaced garment straight back into dragged item's EXACT origin!
+					var src_kind := String(_dragging.get("source", "pouch"))
+					if src_kind == "container" and not active_container.is_empty():
+						var zi := int(_dragging.get("orig_zone", 0))
+						var z_items: Array = active_container.zones[zi].items
+						z_items.append({
+							"id": did, "count": 1, "pos": Vector2(_dragging.get("orig_pos", Vector2.ZERO)),
+							"vel": Vector2.ZERO, "rot": float(displaced.get("rot", 0.0)), "vrot": 0.0,
+							"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": int(active_container.get("next_z", 1)),
+						})
+						active_container.next_z = int(active_container.get("next_z", 1)) + 1
+						container_item_stored.emit(did, 1)
+					else:
+						# Force-place into pouch at original position (1-for-1 volume swap!)
+						var orig_p := Vector2(_dragging.get("orig_pos", Vector2.ZERO))
+						displaced["pos"] = orig_p
+						displaced["vel"] = release_vel * 0.15
+						pouch_items.append(displaced)
+			if String(_dragging.source) == "container":
+				container_item_taken.emit(String(it.id), 1)
+			equip_panel.trigger_lock_pulse(eq_slot)
+			var lock_pt := equip_panel.slot_center(eq_slot)
+			UiStackDraw.spawn_dust(_dust_puffs, lock_pt if lock_pt != Vector2.ZERO else _mouse_pos, 11)
+			_dragging = {}
+			_char_vbounce += 4.2
+			return
+
 	if TurntableDeck.is_vinyl(String(it.id)) and (turntable_deck.world_mode or count_item_total(TurntableDeck.PLAYER) > 0) and turntable_deck.accepts_vinyl(_mouse_pos):
 		var old_v := turntable_deck.loaded_id
 		if old_v.is_empty() or add_pouch_item(old_v, TurntableDeck.name_for(old_v), ItemCatalog.world_tex(old_v), ItemCatalog.world_slices(old_v)):
@@ -1510,7 +1783,7 @@ func _try_release() -> void:
 				"tex": it.tex, "slices": int(it.slices), "count": 1,
 			}
 			_dragging = {}
-			_hotbar.queue_redraw()
+			_hotbar.trigger_slot_lock(bi)
 			hotbar_modified.emit()
 			if from_cont:
 				container_item_taken.emit(String(it.id), 1)
@@ -1519,7 +1792,7 @@ func _try_release() -> void:
 		elif String(dst.id) == String(it.id) and String(it.id) != "revolver":
 			dst.count = int(dst.count) + 1
 			_dragging = {}
-			_hotbar.queue_redraw()
+			_hotbar.trigger_slot_lock(bi)
 			hotbar_modified.emit()
 			if from_cont:
 				container_item_taken.emit(String(it.id), 1)
@@ -1657,7 +1930,7 @@ func _draw() -> void:
 		var base_y := (vp.y - bag_h) * 0.5 - 30.0 + swing_y
 
 		_bag_rect = Rect2(pair_x, base_y, bag_w, bag_h)
-		_pouch_rect = Rect2(_bag_rect.position.x + 100.0 * b_sc, _bag_rect.position.y + 92.0 * b_sc, 184.0 * b_sc, 156.0 * b_sc)
+		_pouch_rect = Rect2(_bag_rect.position.x + 80.0 * b_sc, _bag_rect.position.y + 114.0 * b_sc, 224.0 * b_sc, 182.0 * b_sc)
 		_container_rect = Rect2(_bag_rect.end.x + gap_c, (vp.y - cont_h) * 0.5 - 30.0 + swing_y, cont_w, cont_h)
 
 		# Feed main viewport rect to the 4-way gradient fade shader on _cont_group!
@@ -1677,8 +1950,8 @@ func _draw() -> void:
 		var base_y := (vp.y - bag_h) * 0.5 - 32.0 + swing_y
 
 		_bag_rect = Rect2(base_x, base_y, bag_w, bag_h)
-		# Tight inner oval cavity centered strictly inside the hollow dark cloth pouch (zero wall clipping!)
-		_pouch_rect = Rect2(_bag_rect.position.x + 100.0, _bag_rect.position.y + 92.0, 184.0, 156.0)
+		# Full warm-khaki interior cavity (entire light area is usable for free-form item placement!)
+		_pouch_rect = Rect2(_bag_rect.position.x + 80.0, _bag_rect.position.y + 114.0, 224.0, 182.0)
 		_container_rect = Rect2()
 		_cont_max_scroll = Vector2.ZERO
 		_cont_nav_rects.clear()
@@ -1686,8 +1959,12 @@ func _draw() -> void:
 	# === LEFT: FIXED 24-LAYER SPRITE-STACKED CHARACTER (ALWAYS visible — never covered by loading showcases!) ===
 	_draw_left_portrait_panel(alpha)
 
-	# === CENTER: 18-LAYER ORGANIC OPEN BACKPACK SPRITE-STACK MODEL WITH MOUSE-FOLLOW 3D TILT ===
-	_draw_shaped_rucksack(prog, alpha)
+	# === CENTER: 18-LAYER ORGANIC OPEN BACKPACK SPRITE-STACK MODEL (hidden when no backpack is equipped!) ===
+	if has_backpack_equipped():
+		_draw_shaped_rucksack(prog, alpha)
+	else:
+		_bag_rect = Rect2()
+		_pouch_rect = Rect2()
 
 	# === UNIFIED SILKY LOADING SHOWCASES (Side-View Revolver OR Side-View Flashlight!) ===
 	if _rev_inspect_t > 0.02:
@@ -1716,6 +1993,9 @@ func _on_overlay_canvas_draw() -> void:
 		return
 	var alpha := clampf(prog * 1.45, 0.0, 1.0)
 	var cv := _overlay_canvas
+	UiStackDraw.draw_dust(cv, _dust_puffs, alpha)
+	equip_panel.draw_panel(cv, alpha, _last_char_feet, _last_char_zoom, _mouse_pos)
+	price_tag.draw_tag(cv, alpha)
 
 	# === 4-WAY DIRECTIONAL VIEWPORT NAVIGATION ARROWS + CONTAINER TITLE (always crisp above fade!) ===
 	if not active_container.is_empty() and _container_rect.size.x > 10.0:
@@ -1780,13 +2060,30 @@ func _on_overlay_canvas_draw() -> void:
 			cv.draw_rect(pr, Color(0.10, 0.22, 0.28, 0.94) if can_store else Color(0.32, 0.14, 0.12, 0.94))
 			cv.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.46, 0.80, 0.94, 0.96) if can_store else Color(0.88, 0.36, 0.28, 0.96))
 			cv.draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.90, 0.96, 1.0))
-		elif outside and String(_dragging.source) != "container":
-			var is_undrop := bool(ITEM_SPECS.get(String(dit.id), {}).get("undroppable", false))
-			var tip := "生存笔记本不可丢弃" if is_undrop else "松手丢弃到地面"
+		elif EquipmentSystem.slot_for_item(String(dit.id)) != "" and (_left_rect.grow(14.0).has_point(_mouse_pos) or equip_panel.panel_contains(_mouse_pos)):
+			var tip := "穿着"
 			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
 			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 28.0, sz.x + 20.0, 22.0)
-			cv.draw_rect(pr, Color(0.32, 0.24, 0.08, 0.92) if is_undrop else Color(0.46, 0.07, 0.08, 0.92))
-			cv.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.92, 0.78, 0.36, 0.95) if is_undrop else Color(0.88, 0.24, 0.22, 0.95))
+			cv.draw_rect(pr, Color(0.10, 0.34, 0.16, 0.94))
+			cv.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.36, 0.86, 0.46, 0.96))
+			cv.draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.90, 0.99, 0.92))
+		elif outside and String(_dragging.source) != "container":
+			var is_undrop := bool(ITEM_SPECS.get(String(dit.id), {}).get("undroppable", false))
+			var tip := "不可丢弃" if is_undrop else "丢弃"
+			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 28.0, sz.x + 20.0, 22.0)
+			cv.draw_rect(pr, Color(0.32, 0.24, 0.08, 0.92) if is_undrop else Color(0.48, 0.08, 0.09, 0.94))
+			cv.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.92, 0.78, 0.36, 0.95) if is_undrop else Color(0.90, 0.26, 0.24, 0.96))
+			cv.draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.92, 0.90))
+
+	if equip_panel.is_dragging_worn():
+		var over_safe := _left_rect.grow(10.0).has_point(_mouse_pos) or _bag_rect.grow(10.0).has_point(_mouse_pos) or equip_panel.panel_contains(_mouse_pos) or (_find_belt_slot_at(_mouse_pos) >= 0) or ((not active_container.is_empty()) and _container_rect.grow(10.0).has_point(_mouse_pos))
+		if not over_safe:
+			var tip := "丢弃"
+			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 28.0, sz.x + 20.0, 22.0)
+			cv.draw_rect(pr, Color(0.48, 0.08, 0.09, 0.94))
+			cv.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.90, 0.26, 0.24, 0.96))
 			cv.draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.92, 0.90))
 
 	# === SWIPE-SCOOPED HANDFUL OF IDENTICAL ITEMS (SOFT UNIFIED SHADOW PASS FIRST, THEN LIT ITEMS!) ===
@@ -1884,55 +2181,63 @@ func get_hand_cursor_info() -> Dictionary:
 	return {"pose": 0, "snap_pos": Vector2.ZERO, "has_snap": false}
 
 
-func _draw_left_portrait_panel(alpha: float) -> void:
-	# 100% Pure 24-Layer Sprite-Stacked Character (EXACT same format & pose as the live 2D map!)
-	# Crouching & leaning forward over the matching low-poly 6x6x6 backpack, using authentic row 14 reaching pose!
-	var r := _left_rect
-	var cx := r.get_center().x
-	var rummage_bob := sin(_anim_clock * 9.5) * 2.2 * _char_rummage_e
-	var base_y := r.end.y - 46.0 + _char_bounce * 2.8 + sin(_anim_clock * 3.0) * 1.4
+func get_player_tex() -> Texture2D:
+	var base_tex: Texture2D = WorldData.TEX_OUTFITS[player_outfit_idx % WorldData.TEX_OUTFITS.size()]
+	return equip_panel.equipment.get_composite_tex(base_tex)
 
-	var char_tex: Texture2D = WorldData.TEX_OUTFITS[player_outfit_idx % WorldData.TEX_OUTFITS.size()]
+
+func _draw_left_portrait_panel(alpha: float) -> void:
+	# 100% Pure 24-Layer Full-Body Sprite-Stacked Character live-mirroring player pose & worn clothes!
+	var r := _left_rect
+	var eq_prog := equip_panel.get_open_progress()
+	var char_zoom := lerpf(1.0, 1.38, eq_prog)
+	var cx := r.get_center().x + 28.0 * eq_prog
+	var rummage_bob := sin(_anim_clock * 9.5) * 1.8 * _char_rummage_e
+	var base_y := r.end.y - 36.0 - 54.0 * eq_prog + _char_bounce * 2.4 + sin(_anim_clock * 3.0) * 1.1
+
+	var char_tex: Texture2D = get_player_tex()
 	var low_bag_tex: Texture2D = WorldData.TEX_WEAR_BACKPACK
 
 	var toss_amt := clampf(_char_toss_t + _char_toss_kick * 0.75, 0.0, 1.15)
-	var crouch_mul := lerpf(0.86, 0.96, minf(1.0, toss_amt))
-	var char_sc := Vector2(10.6, 10.6)
-	var slice_h := 7.0 * crouch_mul
-	var char_feet := Vector2(cx + _char_hand_cur.x * 2.5, base_y)
+	var crouch_mul := lerpf(0.90, 0.98, minf(1.0, toss_amt))
+	var char_sc := Vector2(7.8, 7.8) * char_zoom
+	var slice_h := 5.2 * crouch_mul * char_zoom
+	var char_feet := Vector2(cx + _char_hand_cur.x * 2.0, base_y)
+	_last_char_feet = char_feet
+	_last_char_zoom = char_zoom
 
 	# Matching low-poly 6x6x6 backpack resting right on the ground in front of the character!
-	var low_bag_c := char_feet + Vector2(0.0, 30.0)
-	var low_bag_sc := Vector2(10.6, 10.6)
-	var low_bag_step := Vector2(_char_hand_cur.x * 0.35, -5.2)
+	var low_bag_c := char_feet + Vector2(0.0, 22.0)
+	var low_bag_sc := Vector2(7.8, 7.8)
+	var low_bag_step := Vector2(_char_hand_cur.x * 0.25, -4.0)
 
 	# 1. Ground shadow beneath sprite-stacked character & low-poly backpack
-	draw_circle(char_feet + Vector2(0.0, 16.0), 56.0, Color(0.02, 0.03, 0.04, 0.38 * alpha))
+	draw_circle(char_feet + Vector2(0.0, 10.0), 42.0, Color(0.02, 0.03, 0.04, 0.38 * alpha))
 
-	# 2. Pure 24-layer Sprite-Stacked Character (exact in-world StackRenderer2D projection: lower row 0, upper row 14!)
+	# 2. Full-body 24-layer Sprite-Stacked Character (live lower_row / upper_row!)
 	var sw := float(char_tex.get_width()) / 24.0
 	var sh := float(char_tex.get_height()) / 15.0
 	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 	var lower_rot := PI * 0.5
-	var rummage_sway := sin(_anim_clock * 8.5) * 0.16 * _char_rummage_e
-	var upper_rot := PI * 0.5 + _char_hand_cur.x * 0.38 + rummage_sway - toss_amt * 0.78
-	var lean_vec := Vector2(_char_hand_cur.x * 6.0 - toss_amt * 14.0, 14.0 * (1.0 - toss_amt * 0.55) + rummage_bob)
+	var rummage_sway := sin(_anim_clock * 8.5) * 0.14 * _char_rummage_e
+	var upper_rot := PI * 0.5 + _char_hand_cur.x * 0.34 + rummage_sway - toss_amt * 0.72
+	var lean_vec := Vector2(_char_hand_cur.x * 4.5 - toss_amt * 10.0, 6.0 * (1.0 - toss_amt * 0.55) + rummage_bob)
 
-	# Draw lower body (0..11) + back half of low-poly backpack (0..2) + upper body (12..23) + front of low-poly backpack (3..5)
 	for s_i in 12:
 		var frac := float(s_i) / 23.0
-		var lp := char_feet + Vector2(0.0, -float(s_i) * slice_h) + lean_vec * (frac * 0.65)
-		var src := Rect2(float(s_i) * sw, 0.0, sw, sh)
+		var lp := char_feet + Vector2(0.0, -float(s_i) * slice_h) + lean_vec * (frac * 0.60)
+		var src := Rect2(float(s_i) * sw, float(live_lower_row) * sh, sw, sh)
 		draw_set_transform(lp, lower_rot, char_sc)
 		draw_texture_rect_region(char_tex, dst, src, Color(1.0, 1.0, 1.0, alpha))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	_draw_stack_slice_range(low_bag_tex, 6, 1, 0, 0, 2, low_bag_c, low_bag_sc, PI * 0.5, low_bag_step, Color(1.0, 1.0, 1.0, alpha))
+	if has_backpack_equipped():
+		_draw_stack_slice_range(low_bag_tex, 6, 1, 0, 0, 2, low_bag_c, low_bag_sc, PI * 0.5, low_bag_step, Color(1.0, 1.0, 1.0, alpha))
 
 	for s_i in range(12, 24):
 		var frac := float(s_i) / 23.0
-		var lp := char_feet + Vector2(0.0, -float(s_i) * slice_h) + lean_vec * (frac * 1.15)
-		var src := Rect2(float(s_i) * sw, 14.0 * sh, sw, sh)
+		var lp := char_feet + Vector2(0.0, -float(s_i) * slice_h) + lean_vec * (frac * 1.05)
+		var src := Rect2(float(s_i) * sw, float(live_upper_row) * sh, sw, sh)
 		draw_set_transform(lp, upper_rot, char_sc)
 		draw_texture_rect_region(char_tex, dst, src, Color(1.0, 1.0, 1.0, alpha))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -1950,7 +2255,8 @@ func _draw_left_portrait_panel(alpha: float) -> void:
 		if wtex != null:
 			_draw_stack_slice_range(wtex, wslices, 1, 0, 0, wslices - 1, hand_anchor, Vector2(5.4, 5.4), upper_rot, Vector2(0.0, -2.6), Color(1.0, 1.0, 1.0, alpha * clampf(_char_toss_t * 1.4, 0.0, 1.0)))
 
-	_draw_stack_slice_range(low_bag_tex, 6, 1, 0, 3, 5, low_bag_c, low_bag_sc, PI * 0.5, low_bag_step, Color(1.0, 1.0, 1.0, alpha))
+	if has_backpack_equipped():
+		_draw_stack_slice_range(low_bag_tex, 6, 1, 0, 3, 5, low_bag_c, low_bag_sc, PI * 0.5, low_bag_step, Color(1.0, 1.0, 1.0, alpha))
 
 	# Active low-poly thrown item arcs flying out of the character's outstretched sprite-stacked hand!
 	for tf in _toss_fx:
@@ -1960,23 +2266,29 @@ func _draw_left_portrait_panel(alpha: float) -> void:
 
 
 func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
-	# 18-Layer Organic Open Backpack Sprite-Stack Pseudo-3D Model with REAL-TIME MOUSE-FOLLOW TILT!
+	# 18-Layer Slate-Blue Canvas & Warm-Khaki Interior Backpack (matching reference photo!)
+	# with 2-stage procedural twin brass zipper open/close animation + mouse-follow 2.5D tilt!
 	var bag_c := _bag_rect.get_center()
-	var bag_tex: Texture2D = WorldData.TEX_UI_OPEN_BACKPACK
+	var bag_spec := ItemCatalog.spec(current_bag_id())
+	var bag_tex: Texture2D = bag_spec.get("ui_open_tex", TEX_UI_BACKPACK_CANVAS_HD)
+	var lid_tex: Texture2D = bag_spec.get("ui_lid_tex", TEX_UI_BACKPACK_LID_HD)
 	var fit_sc := _bag_rect.size.x / 384.0
+	var open_e := clampf(_lid_open_t, 0.0, 1.0)
+	var zip_e := clampf(_zip_t, 0.0, 1.0)
+	# Crisp TOP-DOWN pseudo-3D perspective (looking straight down into the open soft backpack!)
+	var mouth_sy := 1.0
 	var bag_sc := Vector2(6.0, 6.0) * fit_sc * (0.86 + 0.14 * clampf(prog, 0.0, 1.12))
-	var bag_rot := _bag_tilt.x * 0.065
-	# Each slice shifts smoothly with mouse parallax so you peer into the 3D soft open backpack!
-	var slice_step := Vector2(_bag_tilt.x * 1.15, -2.3 + _bag_tilt.y * 0.85)
-	var content_a := clampf((prog - 0.25) / 0.45, 0.0, 1.0)
+	var bag_rot := _bag_tilt.x * 0.045
+	var slice_step := Vector2(_bag_tilt.x * 0.72, -0.52 + _bag_tilt.y * 0.55)
+	var content_a := clampf((open_e - 0.12) / 0.55, 0.0, 1.0) * alpha
 
-	# Soft single-slice ground shadow beneath the entire organic backpack
+	# Soft single-slice ground shadow beneath the canvas backpack
 	_draw_stack_slice_range(bag_tex, 18, 1, 0, 0, 0, bag_c + Vector2(10.0, 16.0), bag_sc, bag_rot, Vector2.ZERO, Color(0.02, 0.03, 0.05, 0.24 * alpha))
 
-	# PASS 1: Bottom straps, metal D-rings & dark interior floor (layers 0..3)
-	_draw_stack_slice_range(bag_tex, 18, 1, 0, 0, 3, bag_c, bag_sc, bag_rot, slice_step, Color(1, 1, 1, alpha))
+	# PASS 1: Beige base, top handle, shoulder strap, warm khaki floor, 3-slot organizer pocket & red tag (layers 0..10)
+	_draw_stack_slice_range(bag_tex, 18, 1, 0, 0, 10, bag_c, bag_sc, bag_rot, slice_step, Color(1, 1, 1, alpha))
 
-	# PASS 2: Free-Form 3x HD Pixel-Stacked Physics Items nested INSIDE the 3D backpack cavity!
+	# PASS 2: Free-Form 3x HD Pixel-Stacked Physics Items nested INSIDE the warm khaki 3D cavity!
 	if content_a > 0.02:
 		var pouch_c := _pouch_rect.get_center() + slice_step * 4.0
 		var focus := _focused_pouch_index
@@ -1987,14 +2299,14 @@ func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
 			var base_sc := float(spec.hd_scale) * float(it.get("focus_scale", 1.0))
 			var sc_vec := Vector2(base_sc * float(it.sx), base_sc * float(it.sy))
 			var wp := pouch_c + Vector2(it.pos).rotated(bag_rot)
-			# Soft single-slice shadow on the cloth floor (never pitch-black!)
+			# Soft single-slice shadow on the warm khaki cloth floor
 			var sh_mid: int = int(it.hd_slices) / 2
-			_draw_stack_slice_range(it.hd_tex, int(it.hd_slices), 1, 0, sh_mid, sh_mid, wp + Vector2(3.0, 5.0), sc_vec, float(it.rot) + bag_rot, Vector2.ZERO, Color(0.02, 0.03, 0.05, 0.24 * content_a))
-			# Collectible rarity outer glow (green/blue/purple/gold/red aura!)
+			_draw_stack_slice_range(it.hd_tex, int(it.hd_slices), 1, 0, sh_mid, sh_mid, wp + Vector2(3.0, 5.0), sc_vec, float(it.rot) + bag_rot, Vector2.ZERO, Color(0.02, 0.03, 0.05, 0.22 * content_a))
+			# Collectible rarity outer glow
 			var rar_p := String(spec.get("rarity", ""))
 			if rar_p != "":
 				_draw_rarity_outer_glow_on(self, it.hd_tex, int(it.hd_slices), wp - Vector2(0.0, float(it.lift_z)), sc_vec, float(it.rot) + bag_rot, rar_p, content_a)
-			# Crisp 3x HD pixel-stacked item (translucent sloshing fluid for water bottles!)
+			# Crisp 3x HD pixel-stacked item
 			var top_p := wp - Vector2(0.0, float(it.lift_z))
 			if String(it.id) == "water":
 				var slosh_p := clampf(-Vector2(it.vel).x * 0.004 + float(it.vrot) * 0.08 + sin(_anim_clock * 3.2 + float(it.uid)) * 0.07, -0.60, 0.60)
@@ -2003,15 +2315,13 @@ func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
 				var it_tint := StackedButtonHelper.consumable_tint(String(it.id), float(it.get("durability", 100.0)))
 				it_tint.a = content_a
 				_draw_hd_stacked_item_vec(it.hd_tex, int(it.hd_slices), top_p, sc_vec, float(it.rot) + bag_rot, it_tint)
-			# Progressive paper-tear visual on partially opened sealed ammo box (撕纸感!)
+			# Progressive paper-tear visual on partially opened sealed ammo box
 			if String(it.id) == "ammo_box" and int(it.get("clicks_left", 3)) < 3:
-				var tear_stage := 3 - int(it.clicks_left)  # 1 or 2
+				var tear_stage := 3 - int(it.clicks_left)
 				var lid_p := top_p + Vector2(0.0, -float(int(it.hd_slices) - 1) * 1.15)
 				draw_set_transform(lid_p, float(it.rot) + bag_rot, Vector2.ONE)
 				var gap_w := 18.0 if tear_stage == 1 else 36.0
-				# Dark torn slit peeking into the cardboard box
 				draw_rect(Rect2(-18.0, -14.0, gap_w, 6.0), Color(0.07, 0.06, 0.05, 0.92 * content_a))
-				# Jagged curling pale-tan ripped paper flap peeling back!
 				draw_rect(Rect2(-18.0 + gap_w - 4.0, -21.0 - float(tear_stage) * 3.0, 14.0, 9.0), Color(0.86, 0.78, 0.58, content_a))
 				draw_rect(Rect2(-16.0 + gap_w - 2.0, -19.0 - float(tear_stage) * 3.0, 10.0, 4.0), Color(0.68, 0.22, 0.18, content_a))
 				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -2019,28 +2329,136 @@ func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
 		if pouch_items.is_empty():
 			var empty_txt := "背囊空空如也 · 可将物品拖入"
 			var esz := _font.get_string_size(empty_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
-			draw_string(_font, pouch_c - Vector2(esz.x * 0.5, -4.0), empty_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.50, 0.54, 0.56, content_a))
+			draw_string(_font, pouch_c - Vector2(esz.x * 0.5, -4.0), empty_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.32, 0.28, 0.23, content_a))
 
-	# PASS 3: Soft curved walls, open zipper mouth & folded-open curved top lid (layers 4..17)
-	# Animated opening: reveal upper lid layers smoothly as prog goes 0.35 -> 1.0!
-	var max_layer := int(lerpf(9.0, 17.0, clampf((prog - 0.25) / 0.65, 0.0, 1.0)))
-	_draw_stack_slice_range(bag_tex, 18, 1, 0, 4, max_layer, bag_c, bag_sc, bag_rot, slice_step, Color(1, 1, 1, alpha))
+	# PASS 3: Outer front canvas lip & warm beige inner piping framing loot in 2.5D (layers 11..17)
+	_draw_stack_slice_range(bag_tex, 18, 1, 0, 11, 17, bag_c, bag_sc, bag_rot, slice_step, Color(1, 1, 1, alpha))
 
-	# Dynamic Capacity Limit Indicator cleanly floating beneath the open backpack when dragging in/out!
+	# PASS 4a: Twin brass zipper pulls DRAWN UNDERNEATH the soft canvas lid rim!
+	var rim_c := bag_c + slice_step * 17.0
+	var base_sc := 6.0 * fit_sc
+	var rx := 118.0 * fit_sc
+	var ry := 92.0 * fit_sc
+	var hinge_y := 18.5 * base_sc
+	var a_left := PI * 1.03
+	var a_right := -PI * 0.03
+	var a_mid := PI * 0.5
+	var pull_l_ang := lerpf(a_mid, a_left, zip_e)
+	var pull_r_ang := lerpf(a_mid, a_right, zip_e)
+	for pang in [pull_l_ang, pull_r_ang]:
+		var pu := clampf(absf(cos(pang)), 0.0, 1.0)
+		var p_open := clampf(zip_e * (1.0 - 0.62 * pu + 0.62 * zip_e * pu), 0.0, 1.0)
+		var p_cos := cos(p_open * PI)
+		var p_span := (ry * 1.94) * (p_cos if p_cos >= 0.0 else p_cos * 0.46)
+		var pp := rim_c + Vector2(cos(pang) * rx, hinge_y - sin(pang) * p_span).rotated(bag_rot)
+		draw_rect(Rect2(pp - Vector2(3.5, 3.5) * fit_sc, Vector2(7.0, 7.0) * fit_sc), Color(0.24, 0.19, 0.10, alpha))
+		draw_rect(Rect2(pp - Vector2(2.5, 2.5) * fit_sc, Vector2(5.0, 5.0) * fit_sc), Color(0.92, 0.78, 0.44, alpha))
+		draw_rect(Rect2(pp + Vector2(-1.8, 2.2) * fit_sc, Vector2(3.6, 9.0) * fit_sc), Color(0.82, 0.68, 0.34, alpha))
+
+	# PASS 4b: Silky smooth segmented 2.5D Pixel-Stacked Hinged Lid (32 fine 2px strips -> curved U-smile peel!)
+	var lsw := 64.0
+	var lsh := 64.0
+	var strip_w := 2.0
+	var num_strips := 32
+	var pivot_from_c := 18.5 * base_sc
+	for st in num_strips:
+		var sx := float(st) * strip_w
+		var local_cx := sx + strip_w * 0.5 - 32.0
+		var u := clampf(absf((sx + strip_w * 0.5 - 31.5) / 20.5), 0.0, 1.0)
+		# Segmented wave peel: center leads cleanly at mid-zip (zero bottom tongue), all strips finish together at 1.0!
+		var s_open := clampf(zip_e * (1.0 - 0.62 * u + 0.62 * zip_e * u), 0.0, 1.0)
+		var s_cos := cos(s_open * PI)
+		if absf(s_cos) <= 0.04:
+			continue
+		var s_inner := (s_cos < 0.0)
+		var lid_row := 1 if s_inner else 0
+		var sy_k := absf(s_cos) * (0.46 if s_inner else 1.0)
+		var l_sc := Vector2(base_sc, base_sc * sy_k)
+		var c_y := (hinge_y - pivot_from_c * sy_k) if not s_inner else (hinge_y + (pivot_from_c * 0.55) * sy_k)
+		var l_rot := bag_rot + (PI if s_inner else 0.0)
+		var l_pos := rim_c + Vector2(local_cx * base_sc, c_y).rotated(bag_rot)
+		var dst := Rect2(-strip_w * 0.5, -lsh * 0.5, strip_w, lsh)
+		var step_s := Vector2(_bag_tilt.x * 0.35, -0.45 if not s_inner else 0.35)
+		for z in 4:
+			var src_x := float(z) * lsw + (lsw - sx - strip_w if s_inner else sx)
+			var src := Rect2(src_x, float(lid_row) * lsh, strip_w, lsh)
+			draw_set_transform(l_pos + step_s * float(z), l_rot, l_sc)
+			draw_texture_rect_region(lid_tex, dst, src, Color(1.0, 1.0, 1.0, alpha))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# Minimalist Vertical Capacity Bar cleanly docked on the LEFT side of the backpack!
+	# Shows live blinking delta segment whenever dragging an item into (+gain) or out of (-loss) the bag.
 	if _cap_alpha > 0.05:
-		var used := used_capacity()
-		var ratio := clampf(float(used) / float(MAX_CAPACITY), 0.0, 1.0)
-		var is_full := (used >= MAX_CAPACITY)
-		var bar_w := 240.0
-		var cap_x := bag_c.x - bar_w * 0.5
-		var cap_y := _bag_rect.end.y - 6.0
-		var cap_txt := "容量 %d / %d%s" % [used, MAX_CAPACITY, " · 已满" if is_full else ""]
-		var cap_col := Color(0.86, 0.24, 0.22, _cap_alpha * alpha) if is_full else Color(0.86, 0.84, 0.76, _cap_alpha * alpha)
-		draw_string(_font, Vector2(cap_x, cap_y + 10.0), cap_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, cap_col)
-		var bar_r := Rect2(cap_x + 88.0, cap_y + 2.0, bar_w - 88.0, 8.0)
-		draw_rect(bar_r, Color(0.05, 0.06, 0.07, 0.84 * _cap_alpha * alpha))
-		var fill_c := Color(0.74, 0.14, 0.16, _cap_alpha * alpha) if is_full else Color(0.76, 0.64, 0.34, _cap_alpha * alpha)
-		draw_rect(Rect2(bar_r.position + Vector2(1.0, 1.0), Vector2((bar_r.size.x - 2.0) * ratio, bar_r.size.y - 2.0)), fill_c)
+		var used := used_capacity() + held_pouch_vol()
+		var cap := maxi(1, current_bag_cap())
+		var preview_used := used
+		var delta_kind := 0  # +1 adding, -1 removing, 0 none
+		if not _dragging.is_empty():
+			var d_vol := item_effective_vol(String(_dragging.item.id))
+			var over_pouch := _pouch_rect.grow(28.0).has_point(_mouse_pos)
+			if String(_dragging.source) == "pouch" and not over_pouch:
+				preview_used = maxi(0, used - d_vol)
+				delta_kind = -1
+			elif String(_dragging.source) != "pouch" and over_pouch:
+				preview_used = used + d_vol
+				delta_kind = 1
+		var is_over := (preview_used > cap)
+		var is_full := (used >= cap)
+		var bar_w := 8.0
+		var bar_h := 196.0 * fit_sc
+		var bx := _bag_rect.position.x - 16.0
+		var by := bag_c.y - bar_h * 0.5 + 8.0 * fit_sc
+		var bar_a := (1.0 if delta_kind != 0 else _cap_alpha) * alpha
+		var track_r := Rect2(bx, by, bar_w, bar_h)
+		draw_rect(track_r, Color(0.06, 0.07, 0.09, 0.78 * bar_a))
+		draw_rect(Rect2(bx, by, bar_w, 1.5), Color(0.50, 0.56, 0.62, 0.48 * bar_a))
+		draw_rect(Rect2(bx, by + bar_h - 1.5, bar_w, 1.5), Color(0.50, 0.56, 0.62, 0.48 * bar_a))
+
+		var base_val := mini(used, preview_used) if delta_kind == -1 else used
+		var base_ratio := clampf(float(base_val) / float(cap), 0.0, 1.0)
+		var inner_h := bar_h - 4.0
+		var base_fill_h := inner_h * base_ratio
+		var base_col := Color(0.78, 0.24, 0.22, 0.90 * bar_a) if is_full else Color(0.76, 0.66, 0.36, 0.92 * bar_a)
+		if base_fill_h > 0.5:
+			draw_rect(Rect2(bx + 2.0, by + bar_h - 2.0 - base_fill_h, bar_w - 4.0, base_fill_h), base_col)
+
+		# Blinking delta segment (added or removed capacity preview!)
+		if delta_kind != 0 and preview_used != used:
+			var blink := 0.35 + 0.65 * (0.5 + 0.5 * sin(_anim_clock * 11.0))
+			var hi_ratio := clampf(float(maxi(used, preview_used)) / float(cap), 0.0, 1.0)
+			var lo_ratio := clampf(float(mini(used, preview_used)) / float(cap), 0.0, 1.0)
+			var seg_y := by + bar_h - 2.0 - inner_h * hi_ratio
+			var seg_h := maxf(3.0, inner_h * (hi_ratio - lo_ratio))
+			var seg_col := Color(0.92, 0.26, 0.24, blink * bar_a) if (is_over or delta_kind == -1) else Color(0.98, 0.86, 0.42, blink * bar_a)
+			draw_rect(Rect2(bx + 2.0, seg_y, bar_w - 4.0, seg_h), seg_col)
+
+		var num_txt := ("%d/%d" % [used, cap]) if delta_kind == 0 else ("%d→%d" % [used, preview_used])
+		var nsz := _font.get_string_size(num_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
+		var num_col := Color(0.95, 0.36, 0.32, bar_a) if (is_over or is_full) else Color(0.86, 0.84, 0.78, bar_a)
+		draw_string(_font, Vector2(bx + bar_w * 0.5 - nsz.x * 0.5, by + bar_h + 14.0), num_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, num_col)
+
+		# Minimalist Horizontal Weight Bar directly BELOW the open backpack (NO hard cap!).
+		# Smooth asymptotic fill: green -> yellow -> red as total carried weight climbs.
+		var kg := float(total_weight_g()) / 1000.0
+		var w_ratio := clampf(1.0 - exp(-kg / 12.0), 0.0, 1.0)
+		var heat := clampf(kg / 18.0, 0.0, 1.0)
+		var w_col := Color(0.30, 0.68, 0.36).lerp(Color(0.88, 0.72, 0.26), clampf(heat * 2.0, 0.0, 1.0)) if heat < 0.5 else Color(0.88, 0.72, 0.26).lerp(Color(0.85, 0.24, 0.22), clampf((heat - 0.5) * 2.0, 0.0, 1.0))
+		var wb_w := clampf(_bag_rect.size.x * 0.72, 120.0, 210.0)
+		var wb_h := 8.0
+		var wb_x := bag_c.x - wb_w * 0.5
+		var wb_y := _bag_rect.end.y + 8.0
+		var wb_a := _cap_alpha * alpha
+		draw_rect(Rect2(wb_x, wb_y, wb_w, wb_h), Color(0.06, 0.07, 0.09, 0.78 * wb_a))
+		draw_rect(Rect2(wb_x, wb_y, 1.5, wb_h), Color(0.50, 0.56, 0.62, 0.48 * wb_a))
+		draw_rect(Rect2(wb_x + wb_w - 1.5, wb_y, 1.5, wb_h), Color(0.50, 0.56, 0.62, 0.48 * wb_a))
+		var wf := (wb_w - 4.0) * w_ratio
+		if wf > 0.5:
+			draw_rect(Rect2(wb_x + 2.0, wb_y + 2.0, wf, wb_h - 4.0), Color(w_col.r, w_col.g, w_col.b, 0.92 * wb_a))
+		var w_txt := "%.1f kg" % kg
+		var wsz := _font.get_string_size(w_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 10)
+		var w_txt_col := w_col.lightened(0.28)
+		w_txt_col.a = wb_a
+		draw_string(_font, Vector2(bag_c.x - wsz.x * 0.5, wb_y + wb_h + 13.0), w_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, w_txt_col)
 
 
 func _draw_revolver_loading_showcase(alpha: float) -> void:
@@ -2873,9 +3291,14 @@ func _draw_rarity_outer_glow_on(cv: CanvasItem, tex: Texture2D, slices: int, pos
 	cv.draw_texture_rect(gtex, Rect2(-w2_rx, -w2_ry, w2_rx * 2.0, w2_ry * 2.0), false, w2_col)
 	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 2. Previous crisp single-pass silhouette outer outline
+	# 2. Constant screen-pixel silhouette outer outline (fixed ~3px thickness regardless of item size!)
 	var rim_col := Color(gcol.r * 1.15, gcol.g * 1.15, gcol.b * 1.15, 0.76 * alpha)
-	_draw_stack_slice_range_on(cv, tex, slices, 1, 0, 0, slices - 1, pos, sc_vec * 1.13, rot, step, rim_col)
+	const OUTLINE_PAD_PX := 6.0  # 3px on each side
+	var out_sc := Vector2(
+		sc_vec.x * (1.0 + OUTLINE_PAD_PX / maxf(16.0, fw * sc_vec.x)),
+		sc_vec.y * (1.0 + OUTLINE_PAD_PX / maxf(16.0, fh * sc_vec.y))
+	)
+	_draw_stack_slice_range_on(cv, tex, slices, 1, 0, 0, slices - 1, pos, out_sc, rot, step, rim_col)
 
 
 func _draw_context_menu_on(cv: CanvasItem) -> void:

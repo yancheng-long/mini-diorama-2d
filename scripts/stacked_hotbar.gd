@@ -22,6 +22,9 @@ var slots: Array[Dictionary] = []      # {id: "", name: "", tex: Texture2D, slic
 var _slot_springs: Array[Dictionary] = []
 var _flying: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
+var _dust_puffs: Array[Dictionary] = []
+var _drag_hover_slot: int = -1
+var _mouse_pos: Vector2 = Vector2(-9999.0, -9999.0)
 
 # Smooth bottom resting translucent state + active pop/bounce spring
 var _shown: bool = true
@@ -37,12 +40,37 @@ var _bp_t: float = 0.0
 var _font: Font
 var bag_count: int = 0
 var bag_cap: int = 10
+var has_bag: bool = true
+var bag_id: String = "backpack_olive"
 var _bag_hover: bool = false
 var _bag_spring := {"sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "dy": 0.0, "vdy": 0.0, "flash": 0.0, "hov_t": 0.0}
 
 
 func set_backpack_mode(active: bool) -> void:
 	backpack_mode = active
+	if not active:
+		_drag_hover_slot = -1
+
+
+func set_drag_hover_slot(idx: int) -> void:
+	_drag_hover_slot = idx
+
+
+func trigger_slot_lock(idx: int) -> void:
+	if idx < 0 or idx >= _slot_springs.size():
+		return
+	var sp := _slot_springs[idx]
+	# Rule 23: low-inertia lock-in recoil (0.78× -> 1.0×) + procedural dust puff!
+	sp.sx = 0.78
+	sp.sy = 0.78
+	sp.vsx = 1.8
+	sp.vsy = 1.8
+	sp.dy = 5.0
+	sp.vdy = 24.0
+	sp.flash = 1.0
+	_bar_bounce_vy += 45.0
+	UiStackDraw.spawn_dust(_dust_puffs, _get_slot_center(idx, _slide_pos), 10)
+	queue_redraw()
 
 
 func _cur_scale() -> float:
@@ -216,17 +244,8 @@ func _commit_to_slot(idx: int, item_id: String, item_name: String, tex: Texture2
 		s.slices = slices
 		s.count = 1
 
-	# Juicy Q-elastic impact squash + downward catch dip + flash + sparks!
-	var sp := _slot_springs[idx]
-	sp.sx = 1.30
-	sp.sy = 0.72
-	sp.vsx = 0.8
-	sp.vsy = 2.6
-	sp.dy = 9.0
-	sp.vdy = 45.0
-	sp.flash = 1.0
-
-	_bar_bounce_vy += 65.0
+	# Rule 23: crisp lock-in recoil (0.78× -> 1.0×) + flash + procedural dust + sparks!
+	trigger_slot_lock(idx)
 
 	var center := _get_slot_center(idx, 0.0)
 	for i in 10:
@@ -273,6 +292,8 @@ func get_bag_rect() -> Rect2:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_mouse_pos = event.position
 	if not visible or input_blocked:
 		return
 	if event is InputEventMouseMotion:
@@ -315,11 +336,15 @@ func _process(delta: float) -> void:
 	_bar_bounce_vy = UiSpring.step_velocity(_bar_bounce_y, _bar_bounce_vy, 0.0, 220.0, 14.0, dt)
 	_bar_bounce_y += _bar_bounce_vy * dt
 
-	# Per-slot Q-elastic damped spring physics + smooth upward protrusion for selected slot!
+	# Per-slot Q-elastic damped spring physics (Rule 23: hover enlarge 1.16×, drag-over swell 1.24×, drop lock-in 0.78×)!
+	var can_hover := visible and (not input_blocked or backpack_mode)
+	var mp := _mouse_pos if can_hover else Vector2(-9999.0, -9999.0)
 	for idx in _slot_springs.size():
 		var sp := _slot_springs[idx]
-		var fx: float = (1.0 - sp.sx) * 290.0 - sp.vsx * 13.5
-		var fy: float = (1.0 - sp.sy) * 290.0 - sp.vsy * 13.5
+		var hov := can_hover and get_slot_rect(idx).has_point(mp)
+		var target_sc := 1.24 if idx == _drag_hover_slot else (1.16 if hov else 1.0)
+		var fx: float = (target_sc - float(sp.sx)) * 290.0 - float(sp.vsx) * 15.0
+		var fy: float = (target_sc - float(sp.sy)) * 290.0 - float(sp.vsy) * 15.0
 		var fdy: float = -sp.dy * 260.0 - sp.vdy * 13.0
 		var sel_goal := 1.0 if idx == selected_index else 0.0
 		var fsel: float = (sel_goal - float(sp.sel_t)) * 240.0 - float(sp.vsel) * 16.0
@@ -334,9 +359,14 @@ func _process(delta: float) -> void:
 		sp.flash = maxf(0.0, sp.flash - dt * 3.8)
 		sp.spin_t = maxf(0.0, float(sp.get("spin_t", 0.0)) - dt * 2.35)
 
-	# Right-side backpack icon Q-elastic spring + hover lift
-	var bfx: float = (1.0 - float(_bag_spring.sx)) * 290.0 - float(_bag_spring.vsx) * 13.5
-	var bfy: float = (1.0 - float(_bag_spring.sy)) * 290.0 - float(_bag_spring.vsy) * 13.5
+	# Right-side backpack icon Q-elastic spring + hover enlarge (1.14×) & lift
+	if can_hover:
+		_bag_hover = get_bag_rect().has_point(mp)
+	else:
+		_bag_hover = false
+	var bag_target_sc := 1.14 if _bag_hover else 1.0
+	var bfx: float = (bag_target_sc - float(_bag_spring.sx)) * 290.0 - float(_bag_spring.vsx) * 15.0
+	var bfy: float = (bag_target_sc - float(_bag_spring.sy)) * 290.0 - float(_bag_spring.vsy) * 15.0
 	var bfdy: float = -float(_bag_spring.dy) * 260.0 - float(_bag_spring.vdy) * 13.0
 	_bag_spring.vsx = float(_bag_spring.vsx) + bfx * dt
 	_bag_spring.vsy = float(_bag_spring.vsy) + bfy * dt
@@ -374,7 +404,8 @@ func _process(delta: float) -> void:
 				_commit_to_slot(fl.slot_idx, fl.id, fl.name, fl.tex, fl.slices)
 			_flying.remove_at(i)
 
-	# Tick landing pixel sparks
+	# Tick landing pixel sparks & procedural dust puffs
+	UiStackDraw.tick_dust(_dust_puffs, dt)
 	for i in range(_sparks.size() - 1, -1, -1):
 		var sk := _sparks[i]
 		sk.life -= dt
@@ -475,18 +506,16 @@ func _draw() -> void:
 		draw_rect(Rect2(top_rect.position.x - 1.0, top_center.y - 4.0 * ui_sc, 2.0, 8.0 * ui_sc), dec_hi)
 		draw_rect(Rect2(top_rect.end.x - 1.0, top_center.y - 4.0 * ui_sc, 2.0, 8.0 * ui_sc), dec_hi)
 
-		# Draw 3x HD stacked pixel item inside slot (reuses the EXACT same HD asset as the Backpack!)
+		# Global Rule 26: draw the EXACT same interactive HD sprite stack, auto-fitted to the slot!
 		var slot := slots[i]
 		if slot.id != "" and slot.tex != null:
 			var sid := String(slot.id)
 			var htex := _hd_tex_for(sid, slot.tex)
 			var hslices := _hd_slices_for(sid, int(slot.slices))
-			var base_sc := (1.15 if sid in ["revolver", "flashlight"] else 1.42) * ui_sc
-			var sel_sc := (1.45 if sid in ["revolver", "flashlight"] else 1.78) * ui_sc
-			var item_px := lerpf(base_sc, sel_sc, sel_t) * minf(sp.sx, sp.sy)
+			var max_dim := lerpf(34.0, 42.0, sel_t) * ui_sc * minf(sp.sx, sp.sy)
 			var spin_t := float(sp.get("spin_t", 0.0))
 			var item_rot := (1.0 - pow(spin_t, 3.0)) * TAU if spin_t > 0.001 else 0.0
-			_draw_stacked_icon(htex, hslices, top_center + Vector2(0.0, 6.0 * ui_sc), item_px, item_rot, clampf(ga + 0.24, 0.0, 1.0))
+			UiStackDraw.draw_icon_fitted(self, htex, hslices, top_center + Vector2(0.0, 1.0 * ui_sc), max_dim, item_rot, Color(1.0, 1.0, 1.0, clampf(ga + 0.24, 0.0, 1.0)))
 
 		# Translucent pixel key badge in top-left of slot
 		var badge_r := Rect2(top_rect.position.x + 4.0, top_rect.position.y + 4.0, 15.0 * ui_sc, 15.0 * ui_sc)
@@ -525,21 +554,26 @@ func _draw() -> void:
 	var btop_c := Vector2(bag_c.x, bag_c.y - float(STACK_LAYERS - 1) * s_step)
 	var btop_r := Rect2(bag_c.x - bw * 0.5, btop_c.y - bh * 0.5, bw, bh)
 	draw_rect(Rect2(btop_c.x - 8.0 * ui_sc, btop_r.position.y, 16.0 * ui_sc, 2.0), Color(0.82, 0.68, 0.34, clampf((0.78 + 0.20 * _bp_t) * ga, 0.0, 1.0)))
-	# Crisp pixel-art backpack sprite inside the right pouch slot
-	var bag_tex: Texture2D = WorldData.TEX_UI_FRONT_BACKPACK
-	var b_aspect := float(bag_tex.get_width()) / maxf(1.0, float(bag_tex.get_height()))
-	var icon_h := 36.0 * ui_sc * minf(float(_bag_spring.sx), float(_bag_spring.sy)) * bag_sc
-	var icon_w := icon_h * b_aspect
-	draw_texture_rect(bag_tex, Rect2(btop_c.x - icon_w * 0.5, btop_c.y - icon_h * 0.5 + 2.0, icon_w, icon_h), false, Color(1.0, 1.0, 1.0, clampf(ga + 0.24, 0.0, 1.0)))
+	# Global Rule 26: [B] button draws the EXACT equipped backpack's interactive HD sprite stack, auto-fitted!
+	if has_bag:
+		var bid := bag_id if not bag_id.is_empty() else "backpack_olive"
+		var b_htex := ItemCatalog.hd_tex(bid, WorldData.TEX_UI_FRONT_BACKPACK)
+		var b_hslices := ItemCatalog.hd_slices(bid, 16)
+		var b_max := 38.0 * ui_sc * minf(float(_bag_spring.sx), float(_bag_spring.sy)) * bag_sc
+		UiStackDraw.draw_icon_fitted(self, b_htex, b_hslices, btop_c + Vector2(0.0, 1.0 * ui_sc), b_max, 0.0, Color(1.0, 1.0, 1.0, clampf(ga + 0.24, 0.0, 1.0)))
 	# [B] key badge in top-left & bag item count in bottom-right
 	draw_rect(Rect2(btop_r.position.x + 4.0, btop_r.position.y + 4.0, 15.0 * ui_sc, 15.0 * ui_sc), Color(0.06, 0.08, 0.11, 0.68 * ga))
-	draw_string(_font, btop_r.position + Vector2(7.0 * ui_sc, 15.5 * ui_sc), "B", HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(11.0 * ui_sc)), Color(0.95, 0.84, 0.48, ga))
-	if bag_count > 0:
+	draw_string(_font, btop_r.position + Vector2(7.0 * ui_sc, 15.5 * ui_sc), "B", HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(11.0 * ui_sc)), Color(0.95, 0.84, 0.48, ga if has_bag else ga * 0.45))
+	if has_bag and bag_count > 0:
 		var bc_txt := "%d/%d" % [bag_count, bag_cap]
 		var bcsz := _font.get_string_size(bc_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(10.0 * ui_sc)))
 		var bcr := Rect2(btop_r.end.x - bcsz.x - 8.0, btop_r.end.y - 16.0 * ui_sc, bcsz.x + 4.0, 12.0 * ui_sc)
 		draw_rect(bcr, Color(0.06, 0.08, 0.11, 0.72 * ga))
 		draw_string(_font, bcr.position + Vector2(2.0, 9.5 * ui_sc), bc_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(10.0 * ui_sc)), Color(0.96, 0.94, 0.86, 0.96 * ga))
+	elif not has_bag:
+		var nb_txt := "无包"
+		var nbsz := _font.get_string_size(nb_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(10.0 * ui_sc)))
+		draw_string(_font, Vector2(btop_c.x - nbsz.x * 0.5, btop_c.y + 6.0 * ui_sc), nb_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(10.0 * ui_sc)), Color(0.68, 0.72, 0.80, 0.55 * ga))
 
 	# Selected item name pill cleanly above the raised slot (hidden during Backpack mode so it won't clutter)
 	var sel := get_selected_item()
@@ -566,7 +600,8 @@ func _draw() -> void:
 		var icon_scale := lerpf(1.05, 1.55, sin(k * PI)) if fid == "revolver" else lerpf(1.25, 1.85, sin(k * PI))
 		_draw_stacked_icon(htex, hslices, pos, icon_scale, fl.rot, 1.0)
 
-	# 3. Draw landing sparks
+	# 3. Draw landing sparks & procedural dust puffs
+	UiStackDraw.draw_dust(self, _dust_puffs, ga)
 	for sk in _sparks:
 		var s: float = sk.size
 		draw_rect(Rect2(sk.pos - Vector2(s * 0.5, s * 0.5), Vector2(s, s)), sk.col)

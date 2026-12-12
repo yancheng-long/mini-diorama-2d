@@ -335,6 +335,19 @@ func _damage_actor(actor: Dictionary, dmg: int, impulse: Vector2) -> bool:
 				"size": randf_range(1.5, 2.6), "col": BLOOD_DARK,
 			})
 		_spawn_blood_pool(actor.pos, randf_range(6.5, 10.5))
+		if actor.infected and _world != null and randf() < 0.08:
+			var roll := randf()
+			var gid := "gold_nugget_1" if roll < 0.60 else ("gold_nugget_3" if roll < 0.88 else "gold_nugget_5")
+			var drop_off := imp_dir.rotated(randf_range(-0.6, 0.6)) * randf_range(4.0, 9.0)
+			_world.misc_pickups.append({
+				"kind": gid,
+				"pos": actor.pos + drop_off,
+				"z_offset": float(actor.climb_z) + 0.5,
+				"collected": false,
+				"apt_floor": int(actor.get("apt_floor", 0)),
+				"apt_unit": int(actor.get("apt_unit", 0)),
+				"apt_room": String(actor.get("apt_room", "")),
+			})
 		return true
 
 	# Non-lethal zombie dismemberment: sever arm (missing_arm) or sever leg (crawling!) with flying gib + white bone!

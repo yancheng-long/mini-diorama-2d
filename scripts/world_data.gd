@@ -565,6 +565,7 @@ func build_district() -> void:
 		"barber_display", "glass_display_cabinet", BarberShop.CORNER + Vector2(89, 29),
 		Vector2(26, 9), TEX_DISPLAY_CABINET, TEX_DISPLAY_CABINET_OPEN, TEX_UI_DISPLAY_CABINET
 	)
+	searchable_containers[searchable_containers.size() - 1]["baked_in_shell"] = true
 	# Like the fridges, the cabinet blocks movement but must not occlude its own interaction point.
 	chunks.register_collider(colliders.pop_back())
 	shadow_casters.append({"rect": Rect2(BarberShop.CORNER + Vector2(2, 4), BarberShop.SIZE - Vector2(4, 7)), "height": 29.75})
