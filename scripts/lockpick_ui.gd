@@ -155,13 +155,11 @@ func _process(delta: float) -> void:
 	_unlock_flash = maxf(0.0, _unlock_flash - delta * 2.2)
 
 	var goal := 1.0 if is_open else 0.0
-	var acc := (goal - _open_t) * 190.0 - _open_vel * 18.0
-	_open_vel += acc * delta
+	_open_vel = UiSpring.step_velocity(_open_t, _open_vel, goal, 190.0, 18.0, delta)
 	_open_t = clampf(_open_t + _open_vel * delta, 0.0, 1.25)
 
 	var sh_goal := 1.0 if _pick_inserted else 0.0
-	var sh_acc := (sh_goal - _shift_t) * 165.0 - _shift_vel * 16.5
-	_shift_vel += sh_acc * delta
+	_shift_vel = UiSpring.step_velocity(_shift_t, _shift_vel, sh_goal, 165.0, 16.5, delta)
 	_shift_t = clampf(_shift_t + _shift_vel * delta, 0.0, 1.18)
 
 	_update_layout()

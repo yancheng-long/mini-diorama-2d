@@ -22,6 +22,11 @@ const CASSETTE_INSPECT_TEXTURES := {
 	CassetteDeck.RED: preload("res://assets/sprites/ui_inspect_cassette_red.png"),
 	CassetteDeck.BLUE: preload("res://assets/sprites/ui_inspect_cassette_blue.png"),
 }
+const EXTRA_INSPECT_SPECS := {
+	"turntable": {"tex": preload("res://assets/sprites/ui_inspect_turntable.png"), "slices": 28},
+	"vinyl_warm": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_warm.png"), "slices": 5},
+	"vinyl_cream": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_cream.png"), "slices": 5},
+}
 
 var _open_t: float = 0.0
 var _open_vel: float = 0.0
@@ -61,9 +66,10 @@ func open_inspect(item_id: String, item_name: String, rarity: String, is_fake: b
 	_base_value = base_value
 	_tex = _inspect_tex_for(item_id, is_fake)
 	var cassette := CASSETTE_INSPECT_TEXTURES.has(item_id)
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if cassette else CanvasItem.TEXTURE_FILTER_PARENT_NODE
-	_slices = CASSETTE_INSPECT_LAYERS if cassette else 144
-	_allow_flip = not cassette
+	var extra: bool = EXTRA_INSPECT_SPECS.has(item_id)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if (cassette or extra) else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	_slices = CASSETTE_INSPECT_LAYERS if cassette else (int(EXTRA_INSPECT_SPECS[item_id].slices) if extra else 144)
+	_allow_flip = not (cassette or extra)
 	_flip_rect = Rect2()
 	is_open = true
 	visible = true
@@ -95,6 +101,8 @@ func close_inspect() -> void:
 func _inspect_tex_for(item_id: String, fake: bool) -> Texture2D:
 	if CASSETTE_INSPECT_TEXTURES.has(item_id):
 		return CASSETTE_INSPECT_TEXTURES[item_id]
+	if EXTRA_INSPECT_SPECS.has(item_id):
+		return EXTRA_INSPECT_SPECS[item_id].tex
 	if item_id == "moutai":
 		return WorldData.TEX_UI_INSPECT_MOUTAI_FAKE if fake else WorldData.TEX_UI_INSPECT_MOUTAI_REAL
 	return WorldData.TEX_UI_INSPECT_MOUTAI_REAL
@@ -105,8 +113,7 @@ func _process(delta: float) -> void:
 	_anim_t += dt
 
 	var goal := 1.0 if is_open else 0.0
-	var f := (goal - _open_t) * 210.0 - _open_vel * 18.0
-	_open_vel += f * dt
+	_open_vel = UiSpring.step_velocity(_open_t, _open_vel, goal, 210.0, 18.0, dt)
 	_open_t += _open_vel * dt
 
 	if not is_open and _open_t <= 0.01 and absf(_open_vel) < 0.05:

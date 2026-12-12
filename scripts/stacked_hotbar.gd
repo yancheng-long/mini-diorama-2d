@@ -308,13 +308,11 @@ func _process(delta: float) -> void:
 	_active_alpha = lerpf(_active_alpha, target_alpha, minf(1.0, dt * 10.0))
 
 	var target_slide := 0.0
-	var slide_force := (target_slide - _slide_pos) * 190.0 - _slide_vel * 18.0
-	_slide_vel += slide_force * dt
+	_slide_vel = UiSpring.step_velocity(_slide_pos, _slide_vel, target_slide, 190.0, 18.0, dt)
 	_slide_pos += _slide_vel * dt
 
 	# Sympathetic whole-bar catch bounce
-	var bar_f := -_bar_bounce_y * 220.0 - _bar_bounce_vy * 14.0
-	_bar_bounce_vy += bar_f * dt
+	_bar_bounce_vy = UiSpring.step_velocity(_bar_bounce_y, _bar_bounce_vy, 0.0, 220.0, 14.0, dt)
 	_bar_bounce_y += _bar_bounce_vy * dt
 
 	# Per-slot Q-elastic damped spring physics + smooth upward protrusion for selected slot!
@@ -603,53 +601,13 @@ func consume_one_in_hotbar(item_id: String) -> bool:
 
 
 func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
-	var cassette_icon := CassetteDeck.icon_for(item_id)
-	if cassette_icon != null:
-		return cassette_icon
-	if item_id == "revolver":
-		return WorldData.TEX_UI_REVOLVER_HD
-	if item_id == "water":
-		return WorldData.TEX_UI_WATER_HD
-	if item_id == "ammo_box":
-		return WorldData.TEX_UI_AMMO_BOX_HD
-	if item_id == "ammo":
-		return WorldData.TEX_UI_AMMO_HD
-	if item_id == "flashlight":
-		return WorldData.TEX_UI_FLASHLIGHT_HD
-	if item_id == "battery":
-		return WorldData.TEX_UI_BATTERY_HD
-	if item_id == "moutai":
-		return WorldData.TEX_UI_MOUTAI_HD
-	if item_id == "gold_bar":
-		return WorldData.TEX_UI_GOLD_BAR_HD
-	if item_id == "lockpick":
-		return WorldData.TEX_UI_LOCKPICK_HD
-	return fallback
+	return ItemCatalog.hd_tex(item_id, fallback)
 
 
 func _hd_slices_for(item_id: String, fallback: int) -> int:
-	if item_id == CassetteDeck.PLAYER or CassetteDeck.is_tape(item_id):
-		return CassetteDeck.icon_slices(item_id)
-	if item_id in ["revolver", "gold_bar"]:
-		return 12
-	if item_id in ["water", "moutai"]:
-		return 15
-	if item_id == "lockpick":
-		return 8
-	if item_id in ["ammo", "ammo_box", "flashlight", "battery"]:
-		return 10
-	return fallback
+	return ItemCatalog.hd_slices(item_id, fallback)
 
 
 func _draw_stacked_icon(tex: Texture2D, slices: int, pos: Vector2, px_scale: float, rot: float, alpha: float = 1.0) -> void:
-	var sw := float(tex.get_width()) / float(slices)
-	var sh := float(tex.get_height())
-	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 	var step := 0.72 * px_scale if slices >= 10 else 1.45 * (px_scale / 3.4)
-	var mod := Color(1.0, 1.0, 1.0, alpha)
-	for s_i in slices:
-		var src := Rect2(s_i * sw, 0.0, sw, sh)
-		var lp := Vector2(pos.x, pos.y - float(s_i) * step)
-		draw_set_transform(lp, rot, Vector2(px_scale, px_scale))
-		draw_texture_rect_region(tex, dst, src, mod)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	UiStackDraw.draw_icon(self, tex, slices, pos, px_scale, rot, step, Color(1.0, 1.0, 1.0, alpha))

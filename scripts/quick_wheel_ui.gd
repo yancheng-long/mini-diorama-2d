@@ -123,8 +123,7 @@ func get_open_progress() -> float:
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	var goal := 1.0 if is_open else 0.0
-	var f := (goal - _open_t) * 240.0 - _open_vel * 19.5
-	_open_vel += f * dt
+	_open_vel = UiSpring.step_velocity(_open_t, _open_vel, goal, 240.0, 19.5, dt)
 	_open_t += _open_vel * dt
 
 	if not is_open and _open_t <= 0.01 and absf(_open_vel) < 0.05:
@@ -289,14 +288,5 @@ func _draw() -> void:
 
 
 func _draw_stacked_icon(tex: Texture2D, slices: int, pos: Vector2, px_scale: float, rot: float, alpha: float) -> void:
-	var sw := float(tex.get_width()) / float(slices)
-	var sh := float(tex.get_height())
-	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 	var step := 0.65 * px_scale if slices >= 10 else 1.45 * (px_scale / 3.4)
-	var mod := Color(1.0, 1.0, 1.0, alpha)
-	for s_i in slices:
-		var src := Rect2(s_i * sw, 0.0, sw, sh)
-		var lp := Vector2(pos.x, pos.y - float(s_i) * step)
-		draw_set_transform(lp, rot, Vector2(px_scale, px_scale))
-		draw_texture_rect_region(tex, dst, src, mod)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	UiStackDraw.draw_icon(self, tex, slices, pos, px_scale, rot, step, Color(1.0, 1.0, 1.0, alpha))

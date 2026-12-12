@@ -38,8 +38,7 @@ func _process(delta: float) -> void:
 	_blink_t += dt
 	# Crisp spring pop-up from behind the selected hotbar slot!
 	var goal := 1.0 if shown else 0.0
-	var vf := (goal - _vis_t) * 280.0 - _vis_vel * 20.0
-	_vis_vel += vf * dt
+	_vis_vel = UiSpring.step_velocity(_vis_t, _vis_vel, goal, 280.0, 20.0, dt)
 	_vis_t = clampf(_vis_t + _vis_vel * dt, 0.0, 1.15)
 	if not shown and _vis_t < 0.01 and absf(_vis_vel) < 0.05:
 		_vis_t = 0.0

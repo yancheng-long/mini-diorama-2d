@@ -144,22 +144,19 @@ func _process(delta: float) -> void:
 		return
 
 	if _phase == "opening_rise":
-		var f := (1.0 - _rise_t) * 210.0 - _rise_vel * 19.0
-		_rise_vel += f * dt
+		_rise_vel = UiSpring.step_velocity(_rise_t, _rise_vel, 1.0, 210.0, 19.0, dt)
 		_rise_t += _rise_vel * dt
 		if _rise_t >= 0.82:
 			_phase = "opening_cover"
 	elif _phase == "opening_cover":
-		var f := (1.0 - _rise_t) * 210.0 - _rise_vel * 19.0
-		_rise_vel += f * dt
+		_rise_vel = UiSpring.step_velocity(_rise_t, _rise_vel, 1.0, 210.0, 19.0, dt)
 		_rise_t += _rise_vel * dt
 		_cover_t = move_toward(_cover_t, 1.0, dt * 2.25)
 		if _cover_t >= 1.0:
 			_cover_t = 1.0
 			_phase = "open"
 	elif _phase == "open":
-		var f := (1.0 - _rise_t) * 210.0 - _rise_vel * 19.0
-		_rise_vel += f * dt
+		_rise_vel = UiSpring.step_velocity(_rise_t, _rise_vel, 1.0, 210.0, 19.0, dt)
 		_rise_t += _rise_vel * dt
 	elif _phase == "closing_cover":
 		_cover_t = move_toward(_cover_t, 0.0, dt * 2.55)
@@ -168,8 +165,7 @@ func _process(delta: float) -> void:
 			_phase = "closing_drop"
 			_rise_vel = -2.0
 	elif _phase == "closing_drop":
-		var f := (0.0 - _rise_t) * 220.0 - _rise_vel * 20.0
-		_rise_vel += f * dt
+		_rise_vel = UiSpring.step_velocity(_rise_t, _rise_vel, 0.0, 220.0, 20.0, dt)
 		_rise_t += _rise_vel * dt
 		if _rise_t <= 0.02 and absf(_rise_vel) < 0.25:
 			_rise_t = 0.0
@@ -179,8 +175,7 @@ func _process(delta: float) -> void:
 			return
 
 	# Subtle tactile spring recoil when flipping pages
-	var kf := -_flip_kick * 165.0 - _flip_kick_vel * 16.0
-	_flip_kick_vel += kf * dt
+	_flip_kick_vel = UiSpring.step_velocity(_flip_kick, _flip_kick_vel, 0.0, 165.0, 16.0, dt)
 	_flip_kick += _flip_kick_vel * dt
 
 	for i in range(_flip_sheets.size() - 1, -1, -1):

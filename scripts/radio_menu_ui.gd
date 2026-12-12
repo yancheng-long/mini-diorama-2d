@@ -68,8 +68,7 @@ func get_open_progress() -> float:
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	var goal := 1.0 if is_open else 0.0
-	var f := (goal - _slide_t) * 185.0 - _slide_vel * 19.0
-	_slide_vel += f * dt
+	_slide_vel = UiSpring.step_velocity(_slide_t, _slide_vel, goal, 185.0, 19.0, dt)
 	_slide_t += _slide_vel * dt
 
 	if not is_open and _slide_t <= 0.01 and absf(_slide_vel) < 0.05:

@@ -155,11 +155,12 @@ func _process(delta: float) -> void:
 			t.node.modulate.a = clampf(t.life / 0.35, 0.0, 1.0)
 
 
-func update_hover_tooltip(visible_flag: bool, screen_pos: Vector2, item_name: String, action_txt: String, in_range: bool) -> void:
+func update_hover_tooltip(visible_flag: bool, screen_pos: Vector2, item_name: String, action_txt: String, in_range: bool, name_outline_col: Color = Color("10131c")) -> void:
 	_hover_box.visible = visible_flag
 	if not visible_flag:
 		return
 	_hover_name.text = item_name
+	_hover_name.add_theme_color_override("font_outline_color", name_outline_col)
 	_hover_action.text = action_txt if in_range else "距离不够"
 	_hover_action.add_theme_color_override("font_color", Color("f6d878") if in_range else Color("e87a6e"))
 	var sz := _hover_box.get_combined_minimum_size()
@@ -174,7 +175,7 @@ func update_hud(_status_txt: String, _bag: int, _inv_open: bool, _health: int, p
 	_marker_label.position = marker_screen_pos - Vector2(7, 20)
 
 	# Strict modal input gating: higher overlays block interaction with Backpack & Hotbar underneath!
-	var upper_modal := item_inspect.is_open or manual_paper.is_open or water_tank.is_open or radio_menu.is_open or smartwatch.expanded
+	var upper_modal := item_inspect.is_open or manual_paper.is_open or water_tank.is_open or radio_menu.is_open or smartwatch.expanded or blueprint_build.is_open or lockpick_ui.is_open
 	backpack.input_blocked = upper_modal
 	hotbar.input_blocked = upper_modal
 

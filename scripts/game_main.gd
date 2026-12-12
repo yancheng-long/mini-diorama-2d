@@ -108,6 +108,8 @@ var flashlight_has_battery := false
 var flashlight_battery := 0.0
 var _dead := false
 var _immunity := 0.0
+var _tt_place_hold_t := 0.0
+var _tt_noise_cd := 0.0
 
 # Action state machine (Anticipation -> Burst -> Recovery)
 var _action_name := ""
@@ -215,6 +217,7 @@ func _ready() -> void:
 
 	add_child(hud)
 	hud.backpack.cassette_deck.attach_badge(hud)
+	hud.backpack.turntable_deck.attach_badge(hud)
 	_build_debug_time_ui()
 	hud.action_key_pressed.connect(_trigger_key)
 	hud.backpack_toggled.connect(_toggle_backpack)
@@ -223,7 +226,7 @@ func _ready() -> void:
 	hud.backpack.try_drop_lockpick_cb = func(iid: String, sp: Vector2): return hud.lockpick_ui.try_insert_lockpick(iid, sp)
 	hud.lockpick_ui.lock_click_sfx.connect(func(c: float): combat.play_sfx(SFX_LOCK_CLICK, lerpf(-9.0, -2.5, c), 0.10))
 	hud.lockpick_ui.door_unlocked.connect(_on_lockpick_door_unlocked)
-	hud.lockpick_ui.lockpick_returned.connect(func(): hud.backpack.add_pouch_item("lockpick", "开锁器", WorldData.TEX_LOCKPICK, 3))
+	hud.lockpick_ui.lockpick_returned.connect(func(): hud.backpack.add_pouch_item("lockpick", "开锁器", ItemCatalog.world_tex("lockpick"), ItemCatalog.world_slices("lockpick")))
 	hud.lockpick_ui.closed.connect(func(): if hud.backpack.is_open: hud.backpack.close_bag())
 	hud.water_tank.bottle_fill_completed.connect(_on_water_tank_fill_bottle)
 	hud.water_tank.direct_drink_requested.connect(_on_water_tank_direct_drink)
@@ -236,7 +239,7 @@ func _ready() -> void:
 	hud.backpack.add_pouch_item("water", "矿泉水", WorldData.TEX_BOTTLE, 5, Vector2(-52.0, 12.0))
 	hud.backpack.add_pouch_item("moutai", "飞天陈酿", WorldData.TEX_MOUTAI, 5, Vector2(6.0, -14.0), {"is_fake": false})
 	hud.backpack.add_pouch_item("moutai", "飞天陈酿", WorldData.TEX_MOUTAI, 5, Vector2(54.0, 22.0), {"is_fake": true})
-	hud.backpack.add_pouch_item("lockpick", "开锁器", WorldData.TEX_LOCKPICK, 3, Vector2(-18.0, 32.0))
+	hud.backpack.add_pouch_item("lockpick", "开锁器", ItemCatalog.world_tex("lockpick"), ItemCatalog.world_slices("lockpick"), Vector2(-18.0, 32.0))
 	hud.backpack.item_inspect_requested.connect(_on_item_inspect_requested)
 	hud.hotbar.backpack_clicked.connect(_toggle_backpack)
 	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
@@ -590,6 +593,14 @@ func _start_action(kind: String, duration: float) -> void:
 
 func _equipped_id() -> String:
 	return str(hud.hotbar.get_selected_item().id)
+
+
+func _find_hotbar_slot_anchor(item_id: String, y_offset: float) -> Vector2:
+	for si in hud.hotbar.slots.size():
+		if String(hud.hotbar.slots[si].id) == item_id:
+			var sr := hud.hotbar.get_slot_rect(si)
+			return Vector2(sr.get_center().x, sr.position.y - y_offset)
+	return Vector2.ZERO
 
 
 func _is_weapon_equipped() -> bool:
@@ -1091,6 +1102,11 @@ func do_interact(target: Dictionary) -> void:
 			hud.water_tank.open_tank(rv.rain_water, rv.sponge_durability, hud.backpack.count_item_total("sponge") > 0, _rain_active, rv.water_slosh)
 			combat.play_sfx(SFX_PICKUP, -6.0, 0.10)
 		return
+	elif target.kind == "rv_turntable":
+		hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+		hud.backpack.open_turntable_panel()
+		combat.play_sfx(SFX_DOOR, -6.5, 0.08)
+		return
 	elif target.kind == "rv_cab_door":
 		_aiming = false
 		_held = false
@@ -1125,7 +1141,7 @@ func do_interact(target: Dictionary) -> void:
 			world.revolver_pickup.collected = true
 			has_revolver = true
 			combat.selected = 0
-			_route_pickup(target_pos, float(world.revolver_pickup.z_offset), "revolver", ".38 左轮手枪", WorldData.TEX_REVOLVER, 4, WorldData.TEX_UI_REVOLVER_HD, 12, false, Color("f6d878"))
+			_route_pickup(target_pos, float(world.revolver_pickup.z_offset), "revolver", ".38 左轮手枪", ItemCatalog.world_tex("revolver"), ItemCatalog.world_slices("revolver"), ItemCatalog.hd_tex("revolver"), ItemCatalog.hd_slices("revolver"), false, Color("f6d878"))
 	elif target.kind == "bottle":
 		var b: Dictionary = target.ref
 		if not b.collected:
@@ -1138,13 +1154,13 @@ func do_interact(target: Dictionary) -> void:
 		if not ab.collected:
 			target_pos = ab.pos
 			ab.collected = true
-			_route_pickup(target_pos, float(ab.get("z_offset", 0.0)), "ammo_box", ".38 弹药盒", WorldData.TEX_AMMO_BOX, 4, WorldData.TEX_UI_AMMO_BOX_HD, 10, false, Color("f0ce68"))
+			_route_pickup(target_pos, float(ab.get("z_offset", 0.0)), "ammo_box", ".38 弹药盒", ItemCatalog.world_tex("ammo_box"), ItemCatalog.world_slices("ammo_box"), ItemCatalog.hd_tex("ammo_box"), ItemCatalog.hd_slices("ammo_box"), false, Color("f0ce68"))
 	elif target.kind == "flashlight":
 		if not world.flashlight_pickup.collected:
 			target_pos = world.flashlight_pickup.pos
 			world.flashlight_pickup.collected = true
 			has_flashlight = true
-			_route_pickup(target_pos, float(world.flashlight_pickup.z_offset), "flashlight", "手电筒", WorldData.TEX_FLASHLIGHT, 3, WorldData.TEX_UI_FLASHLIGHT_HD, 10, false, Color("b8d8f0"))
+			_route_pickup(target_pos, float(world.flashlight_pickup.z_offset), "flashlight", "手电筒", ItemCatalog.world_tex("flashlight"), ItemCatalog.world_slices("flashlight"), ItemCatalog.hd_tex("flashlight"), ItemCatalog.hd_slices("flashlight"), false, Color("b8d8f0"))
 	elif target.kind == "misc_pickup":
 		var mp: Dictionary = target.ref
 		if not mp.collected:
@@ -1157,7 +1173,7 @@ func do_interact(target: Dictionary) -> void:
 		if not bt.collected:
 			target_pos = bt.pos
 			bt.collected = true
-			_route_pickup(target_pos, float(bt.get("z_offset", 0.0)), "battery", "干电池", WorldData.TEX_BATTERY, 4, WorldData.TEX_UI_BATTERY_HD, 10, false, Color("e8a864"))
+			_route_pickup(target_pos, float(bt.get("z_offset", 0.0)), "battery", "干电池", ItemCatalog.world_tex("battery"), ItemCatalog.world_slices("battery"), ItemCatalog.hd_tex("battery"), ItemCatalog.hd_slices("battery"), false, Color("e8a864"))
 	elif target.kind == "container":
 		var cont: Dictionary = target.ref
 		target_pos = cont.pos
@@ -1478,18 +1494,11 @@ func _process(delta: float) -> void:
 		bag, false, health, prompt_txt, xform * top_p,
 		crowd.count_alive_zombies(), crowd.pending_spawn
 	)
-	# Anchor AmmoCylinderUI dynamically directly ABOVE the revolver slot — ONLY pops up from below when SELECTED!
-	var weapon_slot := -1
-	for si in hud.hotbar.slots.size():
-		if String(hud.hotbar.slots[si].id) == "revolver":
-			weapon_slot = si
-			break
-	var cyl_anchor := Vector2.ZERO
-	if weapon_slot >= 0:
-		var sr := hud.hotbar.get_slot_rect(weapon_slot)
-		cyl_anchor = Vector2(sr.get_center().x, sr.position.y - 36.0)
+	# Anchor loadable-item indicators directly ABOVE the selected hotbar slot (ItemCatalog.LoadReadout)
+	var overlay_hidden := not hud.backpack.is_open and not hud.quick_wheel.is_open
+	var cyl_anchor := _find_hotbar_slot_anchor("revolver", 36.0)
 	hud.ammo_cylinder.set_state(
-		weapon_slot >= 0 and eq == "revolver" and not hud.backpack.is_open and not hud.quick_wheel.is_open,
+		cyl_anchor != Vector2.ZERO and eq == "revolver" and overlay_hidden,
 		combat.ammo[combat.selected],
 		CombatSystem.AMMO_LIMITS[combat.selected],
 		hud.hotbar.count_item_in_hotbar("ammo"),
@@ -1498,28 +1507,55 @@ func _process(delta: float) -> void:
 		xform * top_p,
 		cyl_anchor
 	)
-
-	# Anchor Phone-Style Battery Indicator directly ABOVE the flashlight slot — ONLY pops up from below when SELECTED & battery installed!
-	var fl_slot := -1
-	for si in hud.hotbar.slots.size():
-		if String(hud.hotbar.slots[si].id) == "flashlight":
-			fl_slot = si
-			break
-	var fl_anchor := Vector2.ZERO
-	if fl_slot >= 0:
-		var fsr := hud.hotbar.get_slot_rect(fl_slot)
-		fl_anchor = Vector2(fsr.get_center().x, fsr.position.y - 28.0)
+	var fl_anchor := _find_hotbar_slot_anchor("flashlight", 28.0)
 	hud.flashlight_battery.set_state(
-		fl_slot >= 0 and eq == "flashlight" and flashlight_has_battery and not hud.backpack.is_open and not hud.quick_wheel.is_open,
+		fl_anchor != Vector2.ZERO and eq == "flashlight" and flashlight_has_battery and overlay_hidden,
 		flashlight_battery,
 		_flashlight_active(),
 		fl_anchor
 	)
+	var tape_anchor := _find_hotbar_slot_anchor(CassetteDeck.PLAYER, 28.0)
+	hud.backpack.cassette_deck.set_slot_indicator(
+		tape_anchor != Vector2.ZERO and eq == CassetteDeck.PLAYER and overlay_hidden,
+		tape_anchor
+	)
+	var tt_anchor := _find_hotbar_slot_anchor(TurntableDeck.PLAYER, 30.0)
+	hud.backpack.turntable_deck.set_slot_indicator(
+		tt_anchor != Vector2.ZERO and eq == TurntableDeck.PLAYER and overlay_hidden,
+		tt_anchor
+	)
 	if not _hovered_interact.is_empty() and _active_search.is_empty():
 		var tip_world: Vector2 = _hovered_interact.pos + up_dir * float(_hovered_interact.top_z)
-		hud.update_hover_tooltip(true, xform * tip_world, _hovered_interact.name, _hovered_interact.action, _hovered_interact.in_range)
+		var tip_outline := _hover_text_outline_color_for(_hovered_interact)
+		hud.update_hover_tooltip(true, xform * tip_world, _hovered_interact.name, _hovered_interact.action, _hovered_interact.in_range, tip_outline)
 	else:
 		hud.update_hover_tooltip(false, Vector2.ZERO, "", "", false)
+
+	# Placed RV Turntable: persistent proximity audio + zombie-attracting sound source!
+	if rv.turntable_placed and hud.backpack.turntable_deck.playing:
+		var tt_pos := rv.turntable_world_pos()
+		hud.backpack.turntable_deck.update_proximity_audio(player_pos, tt_pos)
+		_tt_noise_cd -= world_dt
+		if _tt_noise_cd <= 0.0:
+			_tt_noise_cd = 1.35
+			crowd.emit_noise(tt_pos, 220.0, rv.terrain_z + RvSystem.TURNTABLE_Z, false)
+	else:
+		_tt_noise_cd = 0.0
+
+	# Holding turntable inside RV shows blue hologram ghost; hold LMB to place!
+	rv.show_turntable_ghost = (not rv.turntable_placed) and rv.is_point_inside(player_pos) and (not rv.driving) and _equipped_id() == TurntableDeck.PLAYER and (not _dead) and (not _aiming) and (not _is_any_modal_ui_open())
+	if rv.show_turntable_ghost and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_tt_place_hold_t = minf(0.65, _tt_place_hold_t + world_dt)
+		var gpos := rv.turntable_world_pos() + up_dir * (rv.terrain_z + RvSystem.TURNTABLE_Z + 10.0)
+		hud.search_ring.set_search_state(true, xform * gpos, clampf(_tt_place_hold_t / 0.65, 0.0, 1.0), "摆放中")
+		if _tt_place_hold_t >= 0.65:
+			_tt_place_hold_t = 0.0
+			hud.hotbar.consume_selected()
+			rv.place_turntable()
+			combat.play_sfx(SFX_PICKUP, -3.0, 0.05)
+			hud.spawn_float_toast(xform * gpos, "胡桃木唱片机已摆放", Color("f4d474"))
+	elif not rv.show_turntable_ghost or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_tt_place_hold_t = 0.0
 
 	# World-space circular search progress ring (identical for Convenience Store & RV containers!)
 	if not _active_search.is_empty():
@@ -1549,7 +1585,7 @@ func _process(delta: float) -> void:
 	elif rv.driving and _exit_drive_hold_t > 0.02:
 		var exit_world: Vector2 = rv.driver_seated_world_pos() + up_dir * (26.0 + rv.terrain_z)
 		hud.search_ring.set_search_state(true, xform * exit_world, clampf(_exit_drive_hold_t / 0.55, 0.0, 1.0), "长按F离座")
-	else:
+	elif _tt_place_hold_t <= 0.01:
 		hud.search_ring.set_search_state(false, Vector2.ZERO, 0.0)
 
 
@@ -1996,25 +2032,39 @@ func _mouse_in_stack(
 	return absf(local_d.x) <= (sw * 0.5 + pad) and absf(local_d.y) <= (sh * 0.5 + pad)
 
 
-func _hover_outline_color_for(hov: Dictionary) -> Color:
+func _hover_rarity_for(hov: Dictionary) -> String:
 	if hov.is_empty():
-		return Color(0.96, 0.97, 0.99, 0.96)
+		return ""
 	var kind := String(hov.get("kind", ""))
 	var item_id := kind
 	if kind == "bottle":
 		item_id = "water"
+	elif kind == "rv_turntable":
+		item_id = TurntableDeck.PLAYER
 	elif kind == "misc_pickup" or kind == "rv_pickup":
 		var r = hov.get("ref", {})
 		if r is Dictionary:
 			item_id = String(r.get("kind", ""))
 			if item_id == "bottle":
 				item_id = "water"
-	var rar := String(BackpackUI.ITEM_SPECS.get(item_id, {}).get("rarity", ""))
+	return String(ItemCatalog.SPECS.get(item_id, {}).get("rarity", ""))
+
+
+func _hover_outline_color_for(hov: Dictionary) -> Color:
+	var rar := _hover_rarity_for(hov)
 	if rar != "" and WorldData.RARITY_DEFS.has(rar):
 		var c: Color = WorldData.RARITY_DEFS[rar].col
 		return Color(c.r, c.g, c.b, 0.98)
 	# Lowest-tier / no-rarity ground items & general interactables -> crisp white outline!
 	return Color(0.96, 0.97, 0.99, 0.96)
+
+
+func _hover_text_outline_color_for(hov: Dictionary) -> Color:
+	var rar := _hover_rarity_for(hov)
+	if rar != "" and WorldData.RARITY_DEFS.has(rar):
+		var c: Color = WorldData.RARITY_DEFS[rar].col.darkened(0.22)
+		return Color(c.r, c.g, c.b, 0.98)
+	return Color("10131c")
 
 
 func _target_requires_light(kind: String) -> bool:
@@ -2185,6 +2235,15 @@ func _find_hover_candidate() -> void:
 				"pos": seat_p, "top_z": rv_z + 18.0,
 			}
 			return
+		if rv.turntable_placed:
+			var ttp := rv.turntable_world_pos()
+			if _mouse_in_stack(mouse_world, ttp, rv.angle, ItemCatalog.world_tex(TurntableDeck.PLAYER), ItemCatalog.world_slices(TurntableDeck.PLAYER), Vector2.ONE, 1.0, rv_z + RvSystem.TURNTABLE_Z, 3.0):
+				_hovered_interact = {
+					"kind": "rv_turntable", "name": "胡桃木唱片机", "action": "操作",
+					"in_range": player_pos.distance_to(ttp) <= 44.0,
+					"pos": ttp, "top_z": rv_z + RvSystem.TURNTABLE_Z + 12.0,
+				}
+				return
 		for pk in rv.inner_pickups:
 			if pk.collected:
 				continue
@@ -2233,7 +2292,7 @@ func _find_hover_candidate() -> void:
 	# 4. Small World Pickups (exact stacked silhouette hit test with 3px comfort pad!)
 	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
 		var rpos: Vector2 = world.revolver_pickup.pos
-		if _mouse_in_stack(mouse_world, rpos, 0.35, WorldData.TEX_REVOLVER, 4, Vector2.ONE, 1.0, float(world.revolver_pickup.z_offset), 3.0) and player_pos.distance_to(rpos) <= _item_detect_range(rpos):
+		if _mouse_in_stack(mouse_world, rpos, 0.35, ItemCatalog.world_tex("revolver"), ItemCatalog.world_slices("revolver"), Vector2.ONE, 1.0, float(world.revolver_pickup.z_offset), 3.0) and player_pos.distance_to(rpos) <= _item_detect_range(rpos):
 			_hovered_interact = {
 				"kind": "revolver", "name": ".38 左轮手枪", "action": "拾取",
 				"in_range": player_pos.distance_to(rpos) <= 38.0,
@@ -2243,7 +2302,7 @@ func _find_hover_candidate() -> void:
 
 	if not world.flashlight_pickup.is_empty() and not world.flashlight_pickup.collected:
 		var fpos: Vector2 = world.flashlight_pickup.pos
-		if _mouse_in_stack(mouse_world, fpos, 0.25, WorldData.TEX_FLASHLIGHT, 3, Vector2.ONE, 1.0, float(world.flashlight_pickup.z_offset), 3.0) and player_pos.distance_to(fpos) <= _item_detect_range(fpos):
+		if _mouse_in_stack(mouse_world, fpos, 0.25, ItemCatalog.world_tex("flashlight"), ItemCatalog.world_slices("flashlight"), Vector2.ONE, 1.0, float(world.flashlight_pickup.z_offset), 3.0) and player_pos.distance_to(fpos) <= _item_detect_range(fpos):
 			_hovered_interact = {
 				"kind": "flashlight", "name": "手电筒", "action": "拾取",
 				"in_range": player_pos.distance_to(fpos) <= 38.0,
@@ -2265,7 +2324,7 @@ func _find_hover_candidate() -> void:
 	for ab in world.ammo_pickups:
 		if ab.collected:
 			continue
-		if _mouse_in_stack(mouse_world, ab.pos, 0.15, WorldData.TEX_AMMO_BOX, 4, Vector2.ONE, 1.0, float(ab.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(ab.pos) <= _item_detect_range(ab.pos):
+		if _mouse_in_stack(mouse_world, ab.pos, 0.15, ItemCatalog.world_tex("ammo_box"), ItemCatalog.world_slices("ammo_box"), Vector2.ONE, 1.0, float(ab.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(ab.pos) <= _item_detect_range(ab.pos):
 			_hovered_interact = {
 				"kind": "ammo_box", "ref": ab, "name": ".38 弹药盒", "action": "拾取",
 				"in_range": player_pos.distance_to(ab.pos) <= 38.0,
@@ -2276,7 +2335,7 @@ func _find_hover_candidate() -> void:
 	for bt in world.battery_pickups:
 		if bt.collected:
 			continue
-		if _mouse_in_stack(mouse_world, bt.pos, 0.4, WorldData.TEX_BATTERY, 4, Vector2.ONE, 1.0, float(bt.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(bt.pos) <= _item_detect_range(bt.pos):
+		if _mouse_in_stack(mouse_world, bt.pos, 0.4, ItemCatalog.world_tex("battery"), ItemCatalog.world_slices("battery"), Vector2.ONE, 1.0, float(bt.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(bt.pos) <= _item_detect_range(bt.pos):
 			_hovered_interact = {
 				"kind": "battery", "ref": bt, "name": "干电池", "action": "拾取",
 				"in_range": player_pos.distance_to(bt.pos) <= 38.0,
@@ -2421,7 +2480,7 @@ func _render_frame() -> void:
 		var rpos: Vector2 = world.revolver_pickup.pos
 		var rout := 1.0 if (String(_hovered_interact.get("kind", "")) == "revolver") else 0.0
 		_draw_items.append({
-			"tex": WorldData.TEX_REVOLVER, "slices": 4, "rows": 1, "row": 0,
+			"tex": ItemCatalog.world_tex("revolver"), "slices": ItemCatalog.world_slices("revolver"), "rows": 1, "row": 0,
 			"pos": rpos, "rot": 0.35, "scale": Vector2.ONE,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": rout,
 			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
@@ -2432,7 +2491,7 @@ func _render_frame() -> void:
 		var fpos: Vector2 = world.flashlight_pickup.pos
 		var fout := 1.0 if (String(_hovered_interact.get("kind", "")) == "flashlight") else 0.0
 		_draw_items.append({
-			"tex": WorldData.TEX_FLASHLIGHT, "slices": 3, "rows": 1, "row": 0,
+			"tex": ItemCatalog.world_tex("flashlight"), "slices": ItemCatalog.world_slices("flashlight"), "rows": 1, "row": 0,
 			"pos": fpos, "rot": 0.25, "scale": Vector2.ONE,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": fout,
 			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
@@ -2445,7 +2504,7 @@ func _render_frame() -> void:
 		var apos: Vector2 = ab.pos
 		var aout := 1.0 if (String(_hovered_interact.get("kind", "")) == "ammo_box" and _hovered_interact.get("ref") == ab) else 0.0
 		_draw_items.append({
-			"tex": WorldData.TEX_AMMO_BOX, "slices": 4, "rows": 1, "row": 0,
+			"tex": ItemCatalog.world_tex("ammo_box"), "slices": ItemCatalog.world_slices("ammo_box"), "rows": 1, "row": 0,
 			"pos": apos, "rot": 0.15, "scale": Vector2.ONE,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": aout,
 			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
@@ -2458,7 +2517,7 @@ func _render_frame() -> void:
 		var btpos: Vector2 = bt.pos
 		var btout := 1.0 if (String(_hovered_interact.get("kind", "")) == "battery" and _hovered_interact.get("ref") == bt) else 0.0
 		_draw_items.append({
-			"tex": WorldData.TEX_BATTERY, "slices": 4, "rows": 1, "row": 0,
+			"tex": ItemCatalog.world_tex("battery"), "slices": ItemCatalog.world_slices("battery"), "rows": 1, "row": 0,
 			"pos": btpos, "rot": 0.4, "scale": Vector2.ONE,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": btout,
 			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
@@ -2682,7 +2741,7 @@ func _render_frame() -> void:
 		})
 	elif not _dead and not rv.driving and _equipped_id() == "flashlight":
 		_draw_items.append({
-			"tex": WorldData.TEX_FLASHLIGHT, "slices": 3, "rows": 1, "row": 0,
+			"tex": ItemCatalog.world_tex("flashlight"), "slices": ItemCatalog.world_slices("flashlight"), "rows": 1, "row": 0,
 			"pos": player_pos + facing_dir * (5.8 * p_sc), "rot": _player_angle, "scale": Vector2.ONE * p_sc,
 			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
 			"lean_vec": _player_lean * p_sc, "z_offset": 13.5 * p_sc + p_elev_z, "no_shadow": true,

@@ -65,6 +65,10 @@ var _blood_tread_t := 0.0
 # rain_mod_state: "none" | "blueprint" (hologram ghost awaiting repair materials) | "built" (functional wasteland rig!)
 var rain_mod_state := "none"
 var has_rain_collector := false
+var turntable_placed := false
+var show_turntable_ghost := false
+const TURNTABLE_LOCAL_POS := Vector2(-2.0, -13.0)
+const TURNTABLE_Z := 12.6
 var rain_build_slots := {"scrap": 0, "pcb": 0, "sponge": 0}
 const RAIN_BUILD_REQ := {"scrap": 5, "pcb": 1, "sponge": 1}
 var rain_build_clicks := 0       # Must click "待建造" 5 times after all materials are filled!
@@ -155,6 +159,20 @@ func setup() -> void:
 			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": nz,
 		})
 		nz += 1
+	# Place vintage turntable & 2 vinyl records in the pre-unlocked RV storage cupboard!
+	var tt_zone: Dictionary = inner_containers[1].zones[1] if inner_containers[1].zones.size() > 1 else inner_containers[1].zones[0]
+	var tt_items := [
+		[TurntableDeck.PLAYER, Vector2(-42, 4)],
+		[TurntableDeck.WARM, Vector2(18, -8)],
+		[TurntableDeck.CREAM, Vector2(52, 10)],
+	]
+	for ti in tt_items:
+		tt_zone.items.append({
+			"id": String(ti[0]), "count": 1, "pos": Vector2(ti[1]),
+			"vel": Vector2.ZERO, "rot": randf_range(-0.12, 0.12), "vrot": 0.0,
+			"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": nz,
+		})
+		nz += 1
 	inner_containers[1].next_z = nz
 
 	# Small dynamic countertop pickups (z_offset = 12.6 sits cleanly above kitchen counter top at z = 11.0!)
@@ -215,6 +233,19 @@ func cab_door_pos() -> Vector2:
 func water_tank_pos() -> Vector2:
 	# Exterior rear-side clear rainwater tank mounted cleanly behind the entry door!
 	return to_world(Vector2(-38.0, 25.0))
+
+
+func turntable_world_pos() -> Vector2:
+	return to_world(TURNTABLE_LOCAL_POS)
+
+
+func place_turntable() -> bool:
+	if turntable_placed:
+		return false
+	turntable_placed = true
+	show_turntable_ghost = false
+	squash = Vector2(1.03, 0.97)
+	return true
 
 
 func place_rain_blueprint() -> bool:
@@ -476,39 +507,26 @@ func tick_visuals(delta: float, player_pos: Vector2) -> void:
 
 
 static func pickup_visual(kind: String) -> Dictionary:
-	var media_tex := CassetteDeck.world_icon(kind)
-	if media_tex != null:
-		return {"tex": media_tex, "slices": CassetteDeck.world_slices(kind), "ui_tex": CassetteDeck.icon_for(kind),
-			"ui_slices": CassetteDeck.icon_slices(kind), "id": kind, "name": CassetteDeck.name_for(kind),
-			"stack": false, "col": Color("#c2c6ad")}
-
-	match kind:
-		"bottle", "water":
-			return {"tex": WorldData.TEX_BOTTLE, "slices": 5, "ui_tex": WorldData.TEX_UI_WATER_HD, "ui_slices": 15, "id": "water", "name": "矿泉水", "stack": true, "col": Color("8cd8f8")}
-		"ammo":
-			return {"tex": WorldData.TEX_AMMO_BOX, "slices": 4, "ui_tex": WorldData.TEX_UI_AMMO_HD, "ui_slices": 10, "id": "ammo", "name": ".38 子弹", "stack": false, "col": Color("f0ce68")}
-		"ammo_box":
-			return {"tex": WorldData.TEX_AMMO_BOX, "slices": 4, "ui_tex": WorldData.TEX_UI_AMMO_BOX_HD, "ui_slices": 10, "id": "ammo_box", "name": ".38 弹药盒", "stack": false, "col": Color("f0ce68")}
-		"flashlight":
-			return {"tex": WorldData.TEX_FLASHLIGHT, "slices": 3, "ui_tex": WorldData.TEX_UI_FLASHLIGHT_HD, "ui_slices": 10, "id": "flashlight", "name": "手电筒", "stack": false, "col": Color("b8d8f0")}
-		"revolver":
-			return {"tex": WorldData.TEX_REVOLVER, "slices": 4, "ui_tex": WorldData.TEX_UI_REVOLVER_HD, "ui_slices": 12, "id": "revolver", "name": ".38 左轮手枪", "stack": false, "col": Color("f6d878")}
-		"blueprint_rain":
-			return {"tex": WorldData.TEX_BLUEPRINT, "slices": 4, "ui_tex": WorldData.TEX_UI_BLUEPRINT_HD, "ui_slices": 10, "id": "blueprint_rain", "name": "雨水收集蓝图", "stack": false, "col": Color("68b8f8")}
-		"scrap":
-			return {"tex": WorldData.TEX_SCRAP, "slices": 4, "ui_tex": WorldData.TEX_UI_SCRAP_HD, "ui_slices": 10, "id": "scrap", "name": "废料", "stack": true, "col": Color("c89872")}
-		"pcb":
-			return {"tex": WorldData.TEX_PCB, "slices": 4, "ui_tex": WorldData.TEX_UI_PCB_HD, "ui_slices": 10, "id": "pcb", "name": "电路板", "stack": false, "col": Color("62d288")}
-		"moutai":
-			return {"tex": WorldData.TEX_MOUTAI, "slices": 5, "ui_tex": WorldData.TEX_UI_MOUTAI_HD, "ui_slices": 15, "id": "moutai", "name": "飞天陈酿", "stack": false, "col": Color("f64646")}
-		"gold_bar":
-			return {"tex": WorldData.TEX_GOLD_BAR, "slices": 4, "ui_tex": WorldData.TEX_UI_GOLD_BAR_HD, "ui_slices": 12, "id": "gold_bar", "name": "足金金条", "stack": false, "col": Color("f64646")}
-		"sponge":
-			return {"tex": WorldData.TEX_SPONGE, "slices": 5, "ui_tex": WorldData.TEX_UI_SPONGE_HD, "ui_slices": 10, "id": "sponge", "name": "过滤海绵", "stack": false, "col": Color("f2dc78")}
-		"manual_water":
-			return {"tex": WorldData.TEX_MANUAL, "slices": 4, "ui_tex": WorldData.TEX_UI_MANUAL_HD, "ui_slices": 10, "id": "manual_water", "name": "蓄水说明书", "stack": false, "col": Color("e6d8b4")}
-		_:
-			return {"tex": WorldData.TEX_BATTERY, "slices": 4, "ui_tex": WorldData.TEX_UI_BATTERY_HD, "ui_slices": 10, "id": "battery", "name": "干电池", "stack": false, "col": Color("e8a864")}
+	var cid := "water" if kind == "bottle" else kind
+	if not ItemCatalog.SPECS.has(cid):
+		cid = "battery"
+	var colors := {
+		"cassette_player": Color("#c2c6ad"), "cassette_red": Color("#c2c6ad"), "cassette_blue": Color("#c2c6ad"),
+		"water": Color("8cd8f8"), "ammo": Color("f0ce68"), "ammo_box": Color("f0ce68"),
+		"flashlight": Color("b8d8f0"), "revolver": Color("f6d878"), "blueprint_rain": Color("68b8f8"),
+		"scrap": Color("c89872"), "pcb": Color("62d288"), "moutai": Color("f64646"),
+		"gold_bar": Color("f64646"), "sponge": Color("f2dc78"), "manual_water": Color("e6d8b4"),
+		"battery": Color("e8a864"), "lockpick": Color("8ad890"),
+	}
+	var spec: Dictionary = ItemCatalog.spec(cid)
+	var disp_name := "蓄水说明书" if cid == "manual_water" else String(spec.get("name", cid))
+	return {
+		"tex": ItemCatalog.world_tex(cid), "slices": ItemCatalog.world_slices(cid),
+		"ui_tex": ItemCatalog.hd_tex(cid), "ui_slices": ItemCatalog.hd_slices(cid),
+		"id": cid, "name": disp_name,
+		"stack": cid in ["water", "scrap"],
+		"col": colors.get(cid, Color("e8a864")),
+	}
 
 
 func get_visual_pitch(cam_angle: float) -> float:
@@ -583,6 +601,21 @@ func append_draw_items(
 				"spacing_mul": 1.0, "flash": 0.0, "outline": 1.0 if is_hov_pk else 0.0,
 				"lean_vec": Vector2.ZERO, "z_offset": terrain_z + float(pk.z_offset),
 				"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			})
+		# 4c. Turntable blueprint hologram OR placed walnut turntable on RV countertop!
+		if turntable_placed or show_turntable_ghost:
+			var is_tt_bp := not turntable_placed
+			var tt_hov := (String(hovered_interact.get("kind", "")) == "rv_turntable")
+			draw_items.append({
+				"tex": ItemCatalog.world_tex(TurntableDeck.PLAYER),
+				"slices": ItemCatalog.world_slices(TurntableDeck.PLAYER),
+				"rows": 1, "row": 0,
+				"pos": turntable_world_pos(), "rot": angle, "scale": Vector2.ONE,
+				"spacing_mul": 1.0, "flash": 0.0,
+				"outline": 1.0 if (tt_hov and not is_tt_bp) else 0.0,
+				"holo": 1.0 if is_tt_bp else 0.0, "no_shadow": true,
+				"lean_vec": Vector2.ZERO, "z_offset": terrain_z + TURNTABLE_Z,
+				"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 			})
 
 	# 5. Fading Class-C Roof + Cab-Over Bunk Overhang

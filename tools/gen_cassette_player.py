@@ -105,6 +105,27 @@ def pickup(name, sheet, size, slices):
     out.save(ROOT / "sprites" / ("cassette_" + name + "_world.png"))
 
 
+def player_pickup():
+    # World-scale Walkman beside the 2x2x1 tape and 2x2x5 water bottle (1m ~= 12u).
+    # 5x4 canvas per slice with 1px transparent padding -> 3x2 solid body, 2 slices.
+    w, h, slices = 5, 4, 2
+    out = Image.new("RGBA", (w * slices, h))
+    # Slice 0: dark anodized lower body
+    for y in (1, 2):
+        for x in (1, 2, 3):
+            out.putpixel((x, y), (*DARK, 255))
+    out.putpixel((3, 2), (101, 117, 117, 255))
+    # Slice 1: brushed silver top lid with dark tape window & brass control key
+    sx = w
+    out.putpixel((sx + 1, 1), (*EDGE, 255))
+    out.putpixel((sx + 2, 1), (*METAL, 255))
+    out.putpixel((sx + 3, 1), (*BRASS, 255))
+    out.putpixel((sx + 1, 2), (*METAL, 255))
+    out.putpixel((sx + 2, 2), (*DARK, 255))
+    out.putpixel((sx + 3, 2), (*METAL, 255))
+    out.save(ROOT / "sprites" / "cassette_player_world.png")
+
+
 def tape_pickup(name, label, ink):
     # A flat cassette spans two world texels beside the five-slice water bottle.
     # Keep the canvas padded like water_bottle.png to retain the pickup pivot.
@@ -293,7 +314,7 @@ if __name__ == "__main__":
     closed = body.copy()
     closed.alpha_composite(lid.crop((246, 0, 328, 60)), (738, 0))
     closed.save(ROOT / "sprites" / "cassette_player.png")
-    pickup("player", closed, (82, 60), 4)
+    player_pickup()
     for name, label, ink in TAPE_COLORS:
         atlas(name, (60, 38), 6, tape(label, ink))
         tape_pickup(name, label, ink)

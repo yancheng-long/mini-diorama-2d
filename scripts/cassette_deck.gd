@@ -34,11 +34,19 @@ var _tilt := Vector2.ZERO
 var _center := Vector2.ZERO
 var _drop_from := Vector2.ZERO
 var _pointer := Vector2.ZERO
+var _viewport := Vector2(1280.0, 720.0)
 var _drag_id := ""
 var _has_player := false
 var _music := AudioStreamPlayer.new()
 var _mechanism := AudioStreamPlayer.new()
 var _badge := Control.new()
+var _slot_indicator := Control.new()
+var _slot_shown := false
+var _slot_vis_t := 0.0
+var _slot_vis_vel := 0.0
+var _slot_anchor := Vector2.ZERO
+var _slot_cur_anchor := Vector2.ZERO
+var _slot_anchor_ready := false
 
 static func is_tape(id: String) -> bool:
 	return id == RED or id == BLUE
@@ -73,7 +81,7 @@ static func icon_slices(id: String) -> int:
 
 
 static func world_slices(id: String) -> int:
-	return 4 if id == PLAYER else 1
+	return 2 if id == PLAYER else 1
 
 
 func _ready() -> void:
@@ -90,6 +98,16 @@ func attach_badge(hud: Node) -> void:
 	_badge.draw.connect(_draw_badge)
 	hud.add_child(_badge)
 	_badge.position = Vector2(27, 48)
+	_slot_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_slot_indicator.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_slot_indicator.draw.connect(_draw_slot_indicator)
+	hud.add_child(_slot_indicator)
+
+
+func set_slot_indicator(is_shown: bool, slot_anchor: Vector2) -> void:
+	_slot_shown = is_shown and not loaded_id.is_empty()
+	if slot_anchor != Vector2.ZERO:
+		_slot_anchor = slot_anchor
 
 
 func _sound(stream: AudioStream) -> void:
@@ -103,12 +121,13 @@ func tick_inventory(delta: float, inventory_open: bool, owned: bool, drag_id: St
 	_drag_id = drag_id if is_tape(drag_id) else ""
 	_pointer = pointer
 	_center = viewport * Vector2(0.205 if beside_container else 0.375, 0.58)
+	_viewport = viewport
 	var show := inventory_open and owned and (not _drag_id.is_empty() or not loaded_id.is_empty() or insertion_left > 0.0)
 	var panel_target := 1.0 if show else 0.0
-	_panel_velocity += ((panel_target - panel_open) * 195.0 - _panel_velocity * 17.0) * dt
+	_panel_velocity = UiSpring.step_velocity(panel_open, _panel_velocity, panel_target, 195.0, 17.0, dt)
 	panel_open = clampf(panel_open + _panel_velocity * dt, 0.0, 1.14)
 	var lid_target := 1.0 if show and (not _drag_id.is_empty() or insertion_left > 0.18) else 0.0
-	_lid_velocity += ((lid_target - lid_open) * 160.0 - _lid_velocity * 15.0) * dt
+	_lid_velocity = UiSpring.step_velocity(lid_open, _lid_velocity, lid_target, 160.0, 15.0, dt)
 	lid_open = clampf(lid_open + _lid_velocity * dt, 0.0, 1.12)
 	var target_tilt := ((pointer - _center) / Vector2(370, 340)).clamp(Vector2(-1, -1), Vector2.ONE)
 	_tilt = _tilt.lerp(target_tilt, 1.0 - exp(-12.0 * dt))
@@ -123,6 +142,22 @@ func tick_inventory(delta: float, inventory_open: bool, owned: bool, drag_id: St
 
 
 func _process(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	var slot_goal := 1.0 if _slot_shown else 0.0
+	_slot_vis_vel = UiSpring.step_velocity(_slot_vis_t, _slot_vis_vel, slot_goal, 280.0, 20.0, dt)
+	_slot_vis_t = clampf(_slot_vis_t + _slot_vis_vel * dt, 0.0, 1.15)
+	if not _slot_shown and _slot_vis_t < 0.01 and absf(_slot_vis_vel) < 0.05:
+		_slot_vis_t = 0.0
+		_slot_vis_vel = 0.0
+	if not _slot_anchor_ready and _slot_anchor != Vector2.ZERO:
+		_slot_cur_anchor = _slot_anchor
+		_slot_anchor_ready = true
+	else:
+		_slot_cur_anchor = _slot_cur_anchor.lerp(_slot_anchor, minf(1.0, dt * 18.0))
+	if _slot_vis_t > 0.005 or absf(_slot_vis_vel) > 0.01:
+		_slot_indicator.queue_redraw()
+	elif _slot_indicator.visible:
+		_slot_indicator.queue_redraw()
 	if not playing:
 		return
 	_reel = fposmod(_reel + delta * (-28.0 if rewind_left > 0.0 else 7.0), TAU)
@@ -181,7 +216,8 @@ func _origin() -> Vector2:
 
 
 func _project(point: Vector3) -> Vector2:
-	var pose := Basis(Vector3.BACK, _tilt.x * 0.10) * Basis(Vector3.UP, _tilt.x * 0.41) * Basis(Vector3.RIGHT, -0.29 + _tilt.y * 0.30)
+	var radial := UiStackDraw.radial_tilt_angles(_center, _viewport, 0.28, 0.06)
+	var pose := Basis(Vector3.BACK, _tilt.x * 0.10) * Basis(Vector3.UP, radial.x + _tilt.x * 0.32) * Basis(Vector3.RIGHT, -0.29 + radial.y + _tilt.y * 0.24)
 	var result := pose * point
 	return _origin() + Vector2(result.x, result.y) * (2.25 * (0.80 + 0.20 * panel_open))
 
@@ -286,3 +322,18 @@ func _draw_badge() -> void:
 		_draw_reel(_badge, Vector2(x, 13), 4.2, 1.0)
 	var text := title_for(loaded_id) + ("  ·  倒带" if rewind_left > 0.0 else "")
 	_badge.draw_string(ThemeDB.fallback_font, Vector2(45, 17), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e3dcca"))
+
+
+func _draw_slot_indicator() -> void:
+	if _slot_vis_t <= 0.005 or loaded_id.is_empty():
+		return
+	var a := clampf(_slot_vis_t, 0.0, 1.0)
+	var sc := lerpf(0.62, 1.0, a)
+	var pop_y := (1.0 - _slot_vis_t) * 24.0
+	var c := _slot_cur_anchor + Vector2(0.0, pop_y)
+	var tex: Texture2D = ItemCatalog.hd_tex(loaded_id)
+	if tex == null:
+		return
+	var slices: int = ItemCatalog.hd_slices(loaded_id, 3)
+	_slot_indicator.draw_circle(c + Vector2(0.0, 3.0), 16.0 * sc, Color(0.02, 0.03, 0.04, 0.32 * a))
+	UiStackDraw.draw_icon(_slot_indicator, tex, slices, c, 2.25 * sc, 0.0, 1.15 * sc, Color(1.0, 1.0, 1.0, a))

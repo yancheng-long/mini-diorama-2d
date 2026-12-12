@@ -99,8 +99,7 @@ func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_wave_t += dt
 	var goal := 1.0 if is_open else 0.0
-	var f := (goal - _open_t) * 180.0 - _open_vel * 18.0
-	_open_vel += f * dt
+	_open_vel = UiSpring.step_velocity(_open_t, _open_vel, goal, 180.0, 18.0, dt)
 	_open_t += _open_vel * dt
 	if not is_open and _open_t <= 0.01 and absf(_open_vel) < 0.05:
 		_open_t = 0.0

@@ -87,8 +87,7 @@ func _target_dock() -> Vector2:
 func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	var goal := 1.0 if expanded else 0.0
-	var f := (goal - _expand_t) * 185.0 - _expand_vel * 18.5
-	_expand_vel += f * dt
+	_expand_vel = UiSpring.step_velocity(_expand_t, _expand_vel, goal, 185.0, 18.5, dt)
 	_expand_t = clampf(_expand_t + _expand_vel * dt, 0.0, 1.25)
 
 	var da_goal := 1.0 if (dock_visible or expanded or _expand_t > 0.02) else 0.0

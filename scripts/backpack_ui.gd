@@ -30,26 +30,9 @@ const SHADER_CONT_FADE := preload("res://shaders/container_viewport_fade.gdshade
 
 # 3x HD item specs (size cost, collision radius, HD texture, layers, usable, category, rarity, has_fake, base_value)
 var cassette_deck := CassetteDeck.new()
+var turntable_deck := TurntableDeck.new()
 
-const ITEM_SPECS := {
-	"cassette_player": {"vol": 1, "radius": 18.0, "hd_slices": 4, "hd_scale": 2.45, "rarity": "gold", "usable": false, "name": "银灰磁带随身听"},
-	"cassette_red": {"vol": 0, "radius": 13.0, "hd_slices": 3, "hd_scale": 2.45, "rarity": "purple", "inspectable": true, "name": "磁带 · 弄堂晚班"},
-	"cassette_blue": {"vol": 0, "radius": 13.0, "hd_slices": 3, "hd_scale": 2.45, "rarity": "purple", "inspectable": true, "name": "磁带 · 雨后末班车"},
-	"revolver":   {"vol": 2, "radius": 34.0, "hd_slices": 12, "hd_scale": 2.35, "usable": false, "rarity": "purple", "caliber": ".38", "name": ".38 左轮手枪"},
-	"water":      {"vol": 1, "radius": 24.0, "hd_slices": 15, "hd_scale": 2.45, "usable": true,  "use_label": "饮用", "caliber": "", "name": "矿泉水"},
-	"ammo_box":   {"vol": 1, "radius": 25.0, "hd_slices": 10, "hd_scale": 2.35, "usable": false, "caliber": ".38", "name": ".38 弹药盒"},
-	"ammo":       {"vol": 0, "radius": 15.0, "hd_slices": 10, "hd_scale": 2.10, "usable": false, "caliber": ".38", "name": ".38 子弹"},
-	"flashlight": {"vol": 1, "radius": 26.0, "hd_slices": 10, "hd_scale": 2.30, "usable": false, "rarity": "green", "caliber": "", "name": "手电筒"},
-	"battery":    {"vol": 0, "radius": 15.0, "hd_slices": 10, "hd_scale": 2.05, "usable": false, "caliber": "",    "name": "干电池"},
-	"blueprint_rain": {"vol": 1, "radius": 24.0, "hd_slices": 10, "hd_scale": 2.25, "usable": true, "use_label": "使用蓝图", "caliber": "", "name": "雨水收集蓝图"},
-	"scrap":      {"vol": 1, "radius": 21.0, "hd_slices": 10, "hd_scale": 2.20, "usable": false, "caliber": "",    "name": "废料"},
-	"pcb":        {"vol": 1, "radius": 22.0, "hd_slices": 10, "hd_scale": 2.15, "usable": false, "rarity": "gold", "caliber": "", "name": "电路板"},
-	"sponge":     {"vol": 1, "radius": 21.0, "hd_slices": 10, "hd_scale": 2.20, "usable": false, "rarity": "blue", "caliber": "", "name": "过滤海绵"},
-	"manual_water": {"vol": 0, "radius": 22.0, "hd_slices": 10, "hd_scale": 2.15, "usable": true, "use_label": "查阅", "undroppable": true, "caliber": "", "name": "生存笔记本"},
-	"moutai":     {"vol": 1, "radius": 24.0, "hd_slices": 15, "hd_scale": 2.48, "usable": false, "category": "collectible", "rarity": "red", "has_fake": true, "base_value": 2800, "caliber": "", "name": "飞天陈酿"},
-	"gold_bar":   {"vol": 1, "radius": 23.0, "hd_slices": 12, "hd_scale": 2.48, "usable": false, "category": "collectible", "rarity": "red", "has_fake": false, "base_value": 4500, "caliber": "", "name": "足金金条"},
-	"lockpick":   {"vol": 1, "radius": 18.0, "hd_slices": 8,  "hd_scale": 2.45, "usable": false, "rarity": "green", "caliber": "", "name": "开锁器"},
-}
+const ITEM_SPECS := ItemCatalog.SPECS
 
 # Outfit color palettes matching WorldData.TEX_OUTFITS[0..5] for the Bongo-Cat portrait!
 const OUTFIT_COLORS := [
@@ -187,6 +170,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	add_child(cassette_deck)
+	add_child(turntable_deck)
 
 	_cont_fade_mat = ShaderMaterial.new()
 	_cont_fade_mat.shader = SHADER_CONT_FADE
@@ -247,7 +231,20 @@ func open_bag() -> void:
 	queue_redraw()
 
 
+func open_turntable_panel() -> void:
+	active_container = {}
+	_container_zone_rects.clear()
+	_container_rect = Rect2()
+	turntable_deck.world_mode = true
+	if is_open:
+		_char_vbounce += 4.0
+		_redraw_all()
+	else:
+		open_bag()
+
+
 func open_with_container(container: Dictionary) -> void:
+	turntable_deck.world_mode = false
 	active_container = container
 	_container_zone_rects.clear()
 	_container_shake = 2.5
@@ -272,6 +269,7 @@ func close_bag() -> void:
 	_cancel_drag()
 	_cancel_scoop()
 	is_open = false
+	turntable_deck.world_mode = false
 	active_container = {}
 	_container_rect = Rect2()
 	_container_zone_rects.clear()
@@ -324,85 +322,19 @@ func can_add_item(item_id: String) -> bool:
 
 
 func _hd_tex_for(item_id: String, fallback: Texture2D) -> Texture2D:
-	var cassette_icon := CassetteDeck.icon_for(item_id)
-	if cassette_icon != null:
-		return cassette_icon
-	if item_id == "revolver":
-		return WorldData.TEX_UI_REVOLVER_HD
-	if item_id == "water":
-		return WorldData.TEX_UI_WATER_HD
-	if item_id == "ammo_box":
-		return WorldData.TEX_UI_AMMO_BOX_HD
-	if item_id == "ammo":
-		return WorldData.TEX_UI_AMMO_HD
-	if item_id == "flashlight":
-		return WorldData.TEX_UI_FLASHLIGHT_HD
-	if item_id == "battery":
-		return WorldData.TEX_UI_BATTERY_HD
-	if item_id == "blueprint_rain":
-		return WorldData.TEX_UI_BLUEPRINT_HD
-	if item_id == "scrap":
-		return WorldData.TEX_UI_SCRAP_HD
-	if item_id == "pcb":
-		return WorldData.TEX_UI_PCB_HD
-	if item_id == "sponge":
-		return WorldData.TEX_UI_SPONGE_HD
-	if item_id == "manual_water":
-		return WorldData.TEX_UI_MANUAL_HD
-	if item_id == "moutai":
-		return WorldData.TEX_UI_MOUTAI_HD
-	if item_id == "gold_bar":
-		return WorldData.TEX_UI_GOLD_BAR_HD
-	if item_id == "lockpick":
-		return WorldData.TEX_UI_LOCKPICK_HD
-	return fallback
+	return ItemCatalog.hd_tex(item_id, fallback)
 
 
 func _world_tex_for(item_id: String) -> Texture2D:
-	var cassette_icon := CassetteDeck.world_icon(item_id)
-	if cassette_icon != null:
-		return cassette_icon
-	match item_id:
-		"revolver": return WorldData.TEX_REVOLVER
-		"water": return WorldData.TEX_BOTTLE
-		"ammo_box": return WorldData.TEX_AMMO_BOX
-		"ammo": return WorldData.TEX_UI_AMMO_HD
-		"flashlight": return WorldData.TEX_FLASHLIGHT
-		"battery": return WorldData.TEX_BATTERY
-		"blueprint_rain": return WorldData.TEX_BLUEPRINT
-		"scrap": return WorldData.TEX_SCRAP
-		"pcb": return WorldData.TEX_PCB
-		"sponge": return WorldData.TEX_SPONGE
-		"manual_water": return WorldData.TEX_MANUAL
-		"moutai": return WorldData.TEX_MOUTAI
-		"gold_bar": return WorldData.TEX_GOLD_BAR
-		"lockpick": return WorldData.TEX_LOCKPICK
-	return WorldData.TEX_BOTTLE
+	return ItemCatalog.world_tex(item_id, WorldData.TEX_BOTTLE)
 
 
 func _world_slices_for(item_id: String) -> int:
-	if item_id == CassetteDeck.PLAYER or CassetteDeck.is_tape(item_id):
-		return CassetteDeck.world_slices(item_id)
-	match item_id:
-		"revolver": return 4
-		"water": return 5
-		"ammo_box": return 4
-		"ammo": return 10
-		"flashlight": return 3
-		"battery": return 4
-		"blueprint_rain": return 4
-		"scrap": return 4
-		"pcb": return 4
-		"sponge": return 5
-		"manual_water": return 4
-		"moutai": return 5
-		"gold_bar": return 4
-		"lockpick": return 3
-	return 4
+	return ItemCatalog.world_slices(item_id, 4)
 
 
 func _is_stackable_item(item_id: String) -> bool:
-	return item_id in ["water", "ammo", "ammo_box", "battery"]
+	return ItemCatalog.is_stackable(item_id)
 
 
 func add_pouch_item(item_id: String, item_name: String, tex: Texture2D, slices: int, drop_local: Vector2 = Vector2.INF, extra_meta: Dictionary = {}) -> bool:
@@ -527,6 +459,9 @@ func _process(delta: float) -> void:
 	var cassette_drag := String(_dragging.item.id) if not _dragging.is_empty() else ""
 	cassette_deck.tick_inventory(delta, is_open, count_item_total(CassetteDeck.PLAYER) > 0,
 		cassette_drag, _mouse_pos, get_viewport_rect().size, not active_container.is_empty())
+	var vinyl_drag := String(_dragging.item.id) if not _dragging.is_empty() and TurntableDeck.is_vinyl(String(_dragging.item.id)) else ""
+	turntable_deck.tick_inventory(delta, is_open, count_item_total(TurntableDeck.PLAYER) > 0,
+		vinyl_drag, _mouse_pos, get_viewport_rect().size, not active_container.is_empty())
 
 	var dt := minf(delta, 0.05)
 	_anim_clock += dt
@@ -534,8 +469,7 @@ func _process(delta: float) -> void:
 	var goal := 1.0 if is_open else 0.0
 	var k := 165.0 if is_open else 220.0
 	var d := 17.5 if is_open else 22.0
-	var f := (goal - _open_t) * k - _open_vel * d
-	_open_vel += f * dt
+	_open_vel = UiSpring.step_velocity(_open_t, _open_vel, goal, k, d, dt)
 	_open_t += _open_vel * dt
 
 	if not is_open and _open_t <= 0.01 and absf(_open_vel) < 0.05:
@@ -549,8 +483,7 @@ func _process(delta: float) -> void:
 	_cap_alpha = lerpf(_cap_alpha, 1.0 if show_cap else 0.38, minf(1.0, dt * 10.0))
 
 	# Bongo-Cat portrait spring physics!
-	var cb_f := -_char_bounce * 210.0 - _char_vbounce * 14.0
-	_char_vbounce += cb_f * dt
+	_char_vbounce = UiSpring.step_velocity(_char_bounce, _char_vbounce, 0.0, 210.0, 14.0, dt)
 	_char_bounce += _char_vbounce * dt
 	_char_hand_cur = _char_hand_cur.lerp(_char_hand_norm, minf(1.0, dt * 18.0))
 	var hand_spd := (_char_hand_norm - _char_hand_cur).length()
@@ -589,8 +522,7 @@ func _process(delta: float) -> void:
 			var st: Dictionary = _nav_btn_state[nav_k]
 			var hov_goal := 1.0 if (_cont_nav_rects.has(nav_k) and (_cont_nav_rects[nav_k] as Rect2).has_point(_mouse_pos)) else 0.0
 			st.hover = lerpf(float(st.hover), hov_goal, minf(1.0, dt * 16.0))
-			var pf := -float(st.press) * 340.0 - float(st.vpress) * 14.5
-			st.vpress = float(st.vpress) + pf * dt
+			st.vpress = UiSpring.step_velocity(float(st.press), float(st.vpress), 0.0, 340.0, 14.5, dt)
 			st.press = clampf(float(st.press) + float(st.vpress) * dt, -0.35, 1.25)
 		if is_open:
 			_tick_container_search_and_physics(dt)
@@ -608,21 +540,17 @@ func _process(delta: float) -> void:
 	var dragging_ammo := (not _dragging.is_empty()) and (String(_dragging.item.id) == "ammo")
 	var show_rev := is_open and player_has_revolver and (dragging_ammo or _rev_hold_t > 0.0)
 	var rev_goal := 1.0 if show_rev else 0.0
-	var rf := (rev_goal - _rev_inspect_t) * 195.0 - _rev_inspect_vel * 18.0
-	_rev_inspect_vel += rf * dt
+	_rev_inspect_vel = UiSpring.step_velocity(_rev_inspect_t, _rev_inspect_vel, rev_goal, 195.0, 18.0, dt)
 	_rev_inspect_t = clampf(_rev_inspect_t + _rev_inspect_vel * dt, 0.0, 1.25)
 
 	var cyl_goal := 1.0 if (show_rev and _rev_inspect_t > 0.28) else 0.0
-	var cf := (cyl_goal - _cyl_swing_t) * 210.0 - _cyl_swing_vel * 16.5
-	_cyl_swing_vel += cf * dt
+	_cyl_swing_vel = UiSpring.step_velocity(_cyl_swing_t, _cyl_swing_vel, cyl_goal, 210.0, 16.5, dt)
 	_cyl_swing_t = clampf(_cyl_swing_t + _cyl_swing_vel * dt, 0.0, 1.28)
 
-	var crf := (_cyl_rot_goal - _cyl_rot_cur) * 260.0 - _cyl_rot_vel * 17.5
-	_cyl_rot_vel += crf * dt
+	_cyl_rot_vel = UiSpring.step_velocity(_cyl_rot_cur, _cyl_rot_vel, _cyl_rot_goal, 260.0, 17.5, dt)
 	_cyl_rot_cur += _cyl_rot_vel * dt
 
-	var kf := -_rev_kick * 260.0 - _rev_vkick * 15.0
-	_rev_vkick += kf * dt
+	_rev_vkick = UiSpring.step_velocity(_rev_kick, _rev_vkick, 0.0, 260.0, 15.0, dt)
 	_rev_kick += _rev_vkick * dt
 
 	# Unified Side-View Magnified Flashlight + Unscrewing Tail-Cap springs (identical feel to Revolver!)
@@ -631,17 +559,14 @@ func _process(delta: float) -> void:
 	var dragging_bat := (not _dragging.is_empty()) and (String(_dragging.item.id) == "battery")
 	var show_fl := is_open and player_has_flashlight and (dragging_bat or _fl_hold_t > 0.0)
 	var fl_goal := 1.0 if show_fl else 0.0
-	var flf := (fl_goal - _fl_inspect_t) * 195.0 - _fl_inspect_vel * 18.0
-	_fl_inspect_vel += flf * dt
+	_fl_inspect_vel = UiSpring.step_velocity(_fl_inspect_t, _fl_inspect_vel, fl_goal, 195.0, 18.0, dt)
 	_fl_inspect_t = clampf(_fl_inspect_t + _fl_inspect_vel * dt, 0.0, 1.25)
 
 	var cap_goal := 1.0 if (show_fl and _fl_inspect_t > 0.28 and _insert_bat_t <= 0.15) else 0.0
-	var capf := (cap_goal - _fl_cap_t) * 210.0 - _fl_cap_vel * 16.5
-	_fl_cap_vel += capf * dt
+	_fl_cap_vel = UiSpring.step_velocity(_fl_cap_t, _fl_cap_vel, cap_goal, 210.0, 16.5, dt)
 	_fl_cap_t = clampf(_fl_cap_t + _fl_cap_vel * dt, 0.0, 1.28)
 
-	var fkf := -_fl_kick * 260.0 - _fl_vkick * 15.0
-	_fl_vkick += fkf * dt
+	_fl_vkick = UiSpring.step_velocity(_fl_kick, _fl_vkick, 0.0, 260.0, 15.0, dt)
 	_fl_kick += _fl_vkick * dt
 
 	# Tick backpack confetti / brass sparks!
@@ -1000,6 +925,15 @@ func _gui_input(event: InputEvent) -> void:
 						cassette_deck.toggle_play()
 					elif _return_loaded_cassette():
 						cassette_deck.eject()
+					accept_event()
+					_redraw_all()
+					return
+				var tt_btn := turntable_deck.handle_click(_mouse_pos)
+				if not tt_btn.is_empty():
+					if tt_btn == "eject":
+						var vid := turntable_deck.loaded_id
+						if vid.is_empty() or add_pouch_item(vid, TurntableDeck.name_for(vid), ItemCatalog.world_tex(vid), ItemCatalog.world_slices(vid)):
+							turntable_deck.eject()
 					accept_event()
 					_redraw_all()
 					return
@@ -1477,6 +1411,18 @@ func _try_release() -> void:
 	var moved_dist := _mouse_pos.distance_to(Vector2(_dragging.get("start_mouse", _mouse_pos)))
 	var release_vel := ((_mouse_pos - Vector2(_dragging.prev_mouse)) * 42.0).limit_length(360.0)
 
+	if TurntableDeck.is_vinyl(String(it.id)) and (turntable_deck.world_mode or count_item_total(TurntableDeck.PLAYER) > 0) and turntable_deck.accepts_vinyl(_mouse_pos):
+		var old_v := turntable_deck.loaded_id
+		if old_v.is_empty() or add_pouch_item(old_v, TurntableDeck.name_for(old_v), ItemCatalog.world_tex(old_v), ItemCatalog.world_slices(old_v)):
+			if String(_dragging.source) == "container":
+				container_item_taken.emit(String(it.id), 1)
+			turntable_deck.load_vinyl(String(it.id), _mouse_pos)
+			_dragging = {}
+			_char_vbounce += 3.5
+		else:
+			_cancel_drag()
+		return
+
 	if CassetteDeck.is_tape(String(it.id)) and count_item_total(CassetteDeck.PLAYER) > 0 and cassette_deck.accepts_tape(_mouse_pos):
 		if _return_loaded_cassette():
 			if String(_dragging.source) == "container":
@@ -1750,6 +1696,7 @@ func _draw() -> void:
 		_draw_flashlight_loading_showcase(alpha)
 
 	cassette_deck.draw_showcase(self, alpha)
+	turntable_deck.draw_showcase(self, alpha)
 
 	# Note: Right-side 3x HD container is rendered inside `_cont_group` (z=1) with 4-way fade shader,
 	# and navigation arrows + sparks + dragged/scooped items are rendered on `_overlay_canvas` (z=2) strictly above!
@@ -2097,62 +2044,131 @@ func _draw_shaped_rucksack(prog: float, alpha: float) -> void:
 
 
 func _draw_revolver_loading_showcase(alpha: float) -> void:
-	# Magnified side-profile 3x HD Revolver + Left Swing-Out 6-Chamber Cylinder!
+	# CS:GO-style cohesive 3/4 R8 Revolver reload showcase (CassetteDeck-class 84x52 resolution!):
+	# - The fluted 6-chamber cylinder stays physically HINGED right beside the open frame window
+	#   (never detached across the screen!), unfolding along a short machined steel yoke arc.
+	# - Perspective tilt shifts the gun & cylinder smoothly into rear 3/4 reload view.
+	# - Larger rounded copper-jacketed / 3-tone brass .38 rounds press straight into the bores.
 	var it := clampf(_rev_inspect_t, 0.0, 1.18)
 	var ct := clampf(_cyl_swing_t, 0.0, 1.22)
+	var c_norm := clampf(ct, 0.0, 1.0)
+	var c_ease := c_norm * c_norm * (3.0 - 2.0 * c_norm)
 	var show_a := clampf(it * 1.35, 0.0, 1.0) * alpha
-	# Dock snugly at the lower-left edge of the open backpack (close to bag cavity, never covering bottom-left character!)
-	var rev_c := Vector2(_bag_rect.position.x + 68.0, _bag_rect.end.y - 82.0 + (1.0 - minf(1.0, it)) * 32.0)
+
+	# Dock on the left side matching CassetteDeck's clean showcase footprint!
+	var vp := get_viewport_rect().size
+	var rev_base := Vector2(vp.x * (0.205 if not active_container.is_empty() else 0.315), vp.y * 0.62 + (1.0 - minf(1.0, it)) * 38.0)
+	var tilt := _bag_tilt
 	var kick_off := Vector2(_rev_kick * 5.0, -absf(_rev_kick) * 2.5)
-	var rev_pos := rev_c + kick_off
+	var rev_pos := rev_base + kick_off + Vector2(tilt.x * 5.0, tilt.y * 3.0)
 
-	# Swung-out 6-chamber cylinder pops out cleanly to the LEFT on a steel crane arm!
-	var cyl_pos := rev_pos + Vector2(-80.0 * ct, 6.0 * ct)
-	var cyl_sc := (2.05 + _rev_kick * 0.08) * clampf(0.45 + 0.55 * ct, 0.0, 1.25)
-	var rev_sc := (3.95 + _rev_kick * 0.10) * clampf(0.55 + 0.45 * it, 0.0, 1.2)
-	_rev_showcase_rect = Rect2(cyl_pos.x - 56.0, rev_pos.y - 74.0, 236.0, 154.0)
+	# Cohesive 1-piece frame scale & subtle CS:GO inspect roll/perspective turn
+	var frame_sc := (2.45 + _rev_kick * 0.06) * clampf(0.65 + 0.35 * minf(1.0, it), 0.0, 1.15)
+	var frame_rot := -0.05 - 0.14 * c_ease + _rev_kick * 0.028 + tilt.x * 0.032
+	var frame_step := Vector2(tilt.x * 0.65 - 0.42 * c_ease, -0.58 - tilt.y * 0.22) * (frame_sc / 2.4)
 
-	# 1. Hinged steel crane arm connecting the side-view revolver frame to the swung-out left cylinder!
-	if ct > 0.06:
-		draw_line(rev_pos + Vector2(-8.0, 10.0), cyl_pos, Color(0.18, 0.21, 0.26, show_a), 10.0)
-		draw_line(rev_pos + Vector2(-8.0, 10.0), cyl_pos, Color(0.42, 0.47, 0.54, show_a), 5.0)
+	# Hinged yoke/crane sits right beneath the front edge of the cylinder window!
+	var yoke_pt := rev_pos + Vector2(18.0, 22.0).rotated(frame_rot)
+	var cyl_closed := rev_pos + Vector2(1.0, -18.0).rotated(frame_rot)
+	# Short hinged swing — keeps cylinder snug against the LEFT side of the frame recoil shield!
+	var cyl_open := rev_pos + Vector2(-48.0, -4.0).rotated(frame_rot) + Vector2(tilt.x * 4.0, tilt.y * 2.5)
+	var arc_pop := Vector2(-sin(c_norm * PI) * 8.0, sin(c_norm * PI) * 12.0)
+	var cyl_pos := cyl_closed.lerp(cyl_open, c_ease) + arc_pop
 
-	# 2. Magnified 3x HD Side-View Revolver (12-layer pixel-stacked side profile!)
-	_draw_hd_stacked_item(WorldData.TEX_UI_REVOLVER_HD, 12, rev_pos + Vector2(8.0, 14.0), rev_sc, -0.06, Color(0.01, 0.02, 0.03, 0.44 * show_a))
-	_draw_hd_stacked_item(WorldData.TEX_UI_REVOLVER_HD, 12, rev_pos, rev_sc, -0.06 + _rev_kick * 0.03, Color(1.0, 1.0, 1.0, show_a))
+	var cyl_base_sc := (1.88 + _rev_kick * 0.05) * clampf(0.76 + 0.24 * c_norm, 0.0, 1.15)
+	# Smooth pseudo-3D unfolding from edge-on inside the window (0.34) to full rear 3/4 view (1.0)
+	var cyl_sc := Vector2(cyl_base_sc * lerpf(0.34, 1.0, c_ease), cyl_base_sc)
+	var cyl_step := Vector2(tilt.x * 0.42 - (1.0 - c_ease) * 1.1, -0.72 - tilt.y * 0.18) * (cyl_base_sc / 1.9)
+	_rev_showcase_rect = Rect2(cyl_pos.x - 56.0, rev_pos.y - 82.0, 250.0, 168.0)
 
-	# 3. Left Swung-Out 6-Chamber Fluted Steel Cylinder showing LIVE loaded vs empty chambers!
-	if ct > 0.04:
-		var c_tex: Texture2D = WorldData.TEX_UI_REVOLVER_CYLINDER
-		_draw_stack_slice_range(c_tex, 6, 1, 0, 0, 5, cyl_pos + Vector2(6.0, 10.0), Vector2(cyl_sc, cyl_sc), _cyl_rot_cur, Vector2(0.0, -0.9 * cyl_sc), Color(0.01, 0.02, 0.03, 0.45 * show_a))
-		_draw_stack_slice_range(c_tex, 6, 1, 0, 0, 5, cyl_pos, Vector2(cyl_sc, cyl_sc), _cyl_rot_cur, Vector2(0.0, -0.9 * cyl_sc), Color(1.0, 1.0, 1.0, show_a))
+	# Soft grounded shadow under the unified revolver assembly
+	draw_circle(rev_pos + Vector2(-10.0, 42.0), 82.0, Color(0.01, 0.02, 0.03, 0.28 * show_a))
 
-		var top_c := cyl_pos + Vector2(0.0, -5.0 * 0.9 * cyl_sc)
-		var ch_orbit := 10.6 * cyl_sc
-		var ch_r := 3.9 * cyl_sc
+	# 1. Magnified brushed-stainless R8 frame (84x52, 12 slices, hollow cylinder window!)
+	var frame_tex: Texture2D = ItemCatalog.TEX_UI_R8_FRAME_HD
+	_draw_stack_slice_range(frame_tex, 12, 1, 0, 0, 11, rev_pos + Vector2(6.0, 12.0), Vector2(frame_sc, frame_sc), frame_rot, frame_step, Color(0.01, 0.02, 0.03, 0.36 * show_a))
+	_draw_stack_slice_range(frame_tex, 12, 1, 0, 0, 11, rev_pos, Vector2(frame_sc, frame_sc), frame_rot, frame_step, Color(1.0, 1.0, 1.0, show_a))
+
+	# Subtle brushed stainless sheen sweeping along the barrel during inspect swing
+	if c_norm > 0.05 and c_norm < 0.95:
+		var sheen_x := lerpf(-68.0, 82.0, c_ease)
+		draw_line(rev_pos + Vector2(sheen_x - 14.0, -48.0), rev_pos + Vector2(sheen_x + 14.0, 18.0), Color(1.0, 1.0, 1.0, sin(c_norm * PI) * 0.24 * show_a), 5.0)
+
+	# 2. Thick machined stainless yoke/crane arm joining cylinder RIGHT TO the frame hinge!
+	if c_norm > 0.03:
+		var crane_a := show_a * clampf(c_norm * 2.0, 0.0, 1.0)
+		var elbow := yoke_pt.lerp(cyl_pos, 0.45) + Vector2(0.0, 14.0 * c_ease)
+		draw_line(yoke_pt, elbow, Color(0.18, 0.20, 0.24, crane_a), 14.0)
+		draw_line(elbow, cyl_pos, Color(0.18, 0.20, 0.24, crane_a), 12.0)
+		draw_line(yoke_pt, elbow, Color(0.68, 0.72, 0.76, crane_a), 8.0)
+		draw_line(elbow, cyl_pos, Color(0.72, 0.76, 0.80, crane_a), 6.5)
+		draw_line(yoke_pt, elbow, Color(0.92, 0.94, 0.97, crane_a * 0.8), 2.2)
+
+	# 3. Fluted stainless 6-chamber cylinder (48x48, 10 slices) snugly swung out to the LEFT!
+	if c_norm > 0.02:
+		var c_tex: Texture2D = ItemCatalog.TEX_UI_R8_CYLINDER_HD
+		_draw_stack_slice_range(c_tex, 10, 1, 0, 0, 9, cyl_pos + Vector2(4.0, 8.0), cyl_sc, _cyl_rot_cur, cyl_step, Color(0.01, 0.02, 0.03, 0.36 * show_a))
+		_draw_stack_slice_range(c_tex, 10, 1, 0, 0, 9, cyl_pos, cyl_sc, _cyl_rot_cur, cyl_step, Color(1.0, 1.0, 1.0, show_a))
+
+		var top_c := cyl_pos + cyl_step * 9.0
+		var ch_orbit := 12.8 * cyl_base_sc
+		var ch_r := 4.9 * cyl_base_sc
 		var hovering_drop := (not _dragging.is_empty()) and (String(_dragging.item.id) == "ammo") and _rev_showcase_rect.grow(16.0).has_point(_mouse_pos)
+		var next_bore_pos := top_c + Vector2(0.0, -ch_orbit)
 		for i in 6:
 			var ang := _cyl_rot_cur - PI * 0.5 + float(i) * (TAU / 6.0)
-			var cp := top_c + Vector2(cos(ang), sin(ang)) * ch_orbit
-			draw_circle(cp, ch_r, Color(0.08, 0.10, 0.12, show_a))
+			var cp := top_c + Vector2(cos(ang) * ch_orbit * lerpf(0.34, 1.0, c_ease), sin(ang) * ch_orbit)
+			var bore_sc := Vector2(lerpf(0.34, 1.0, c_ease), 1.0)
+			draw_set_transform(cp, 0.0, bore_sc)
+			draw_circle(Vector2.ZERO, ch_r, Color(0.06, 0.07, 0.09, show_a))
 			if i < revolver_ammo:
-				draw_circle(cp, ch_r * 0.84, Color(0.86, 0.70, 0.28, show_a))
-				draw_circle(cp, ch_r * 0.42, Color(0.84, 0.88, 0.92, show_a))
+				# Realistic brass cartridge rim + shiny silver primer (Photo 1!)
+				draw_circle(Vector2.ZERO, ch_r * 0.90, Color(0.60, 0.46, 0.14, show_a))
+				draw_circle(Vector2.ZERO, ch_r * 0.80, Color(0.90, 0.76, 0.28, show_a))
+				draw_arc(Vector2.ZERO, ch_r * 0.64, -2.4, -0.4, 10, Color(1.0, 0.94, 0.68, show_a * 0.9), 1.3)
+				draw_circle(Vector2.ZERO, ch_r * 0.36, Color(0.56, 0.60, 0.66, show_a))
+				draw_circle(Vector2(-ch_r * 0.08, -ch_r * 0.08), ch_r * 0.23, Color(0.92, 0.95, 0.98, show_a))
 			else:
-				var is_next := (i == revolver_ammo and hovering_drop)
-				var ring_c := Color(0.96, 0.80, 0.36, show_a) if is_next else Color(0.24, 0.28, 0.34, show_a)
-				draw_arc(cp, ch_r * 0.76, 0.0, TAU, 14, ring_c, 2.2 if is_next else 1.3)
+				var is_next := (i == revolver_ammo)
+				if is_next:
+					next_bore_pos = cp
+				var ring_c := Color(0.98, 0.82, 0.34, show_a) if (is_next and hovering_drop) else Color(0.28, 0.32, 0.38, show_a)
+				draw_arc(Vector2.ZERO, ch_r * 0.78, 0.0, TAU, 16, ring_c, 2.2 if (is_next and hovering_drop) else 1.2)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-		# Silky bullet insertion animation pressing into the top chamber!
+		# Forward-extending stainless ejector rod emerging from the cylinder star hub (Photo 2!)
+		var rod_tip := top_c + Vector2(-24.0, -28.0) * c_ease
+		draw_line(top_c, rod_tip, Color(0.22, 0.24, 0.28, show_a * c_ease), 5.0)
+		draw_line(top_c, rod_tip, Color(0.86, 0.90, 0.93, show_a * c_ease), 2.4)
+		draw_circle(rod_tip, 2.8, Color(0.95, 0.97, 0.99, show_a * c_ease))
+
+		# Large, unmistakable rounded metallic .38 bullet guide & axial press-in animation!
+		var ammo_tex: Texture2D = ItemCatalog.hd_tex("ammo")
+		var ammo_slices: int = ItemCatalog.hd_slices("ammo", 10)
+		if hovering_drop and revolver_ammo < revolver_max and _insert_bullet_t <= 0.01:
+			var bob := sin(_anim_clock * 7.0) * 3.0
+			_draw_hd_stacked_item(ammo_tex, ammo_slices, next_bore_pos + Vector2(-10.0, -28.0 + bob), 2.85, -0.22, Color(1.0, 0.98, 0.88, 0.72 * show_a))
+
 		if _insert_bullet_t > 0.01:
-			var ins_p := top_c + Vector2(0.0, -ch_orbit - _insert_bullet_t * 22.0)
-			_draw_hd_stacked_item(WorldData.TEX_UI_AMMO_HD, 10, ins_p, 1.9 * (0.7 + 0.3 * _insert_bullet_t), 0.0, Color(1.0, 1.0, 1.0, show_a))
+			var press_p := 1.0 - clampf(_insert_bullet_t, 0.0, 1.0)
+			if press_p < 0.78:
+				var slide_t := press_p / 0.78
+				var ease_in := slide_t * slide_t * (3.0 - 2.0 * slide_t)
+				var start_off := Vector2(-14.0, -40.0)
+				var b_pos := next_bore_pos + start_off.lerp(Vector2.ZERO, ease_in)
+				var b_sc := lerpf(3.25, 1.45, ease_in)
+				var b_rot := lerpf(-0.26, 0.0, ease_in)
+				var b_alpha := show_a * (1.0 - maxf(0.0, (ease_in - 0.72) / 0.28))
+				_draw_hd_stacked_item(ammo_tex, ammo_slices, b_pos, b_sc, b_rot, Color(1.0, 1.0, 1.0, b_alpha))
+			else:
+				var flash_t := (press_p - 0.78) / 0.22
+				draw_arc(next_bore_pos, ch_r * (0.9 + flash_t * 0.95), 0.0, TAU, 18, Color(0.98, 0.88, 0.48, (1.0 - flash_t) * show_a), 2.4)
 
-		# Live chamber count readout beneath the swung-out cylinder
+		# Live chamber count readout beneath the unified cylinder
 		var cnt_txt := "%d / %d" % [revolver_ammo, revolver_max] if revolver_ammo < revolver_max else "已满 6 / 6"
 		var csz := _font.get_string_size(cnt_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
 		var cnt_col := Color(0.94, 0.82, 0.46, show_a) if revolver_ammo < revolver_max else Color(0.46, 0.84, 0.56, show_a)
-		draw_string(_font, Vector2(cyl_pos.x - csz.x * 0.5, cyl_pos.y + 62.0), cnt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, cnt_col)
+		draw_string(_font, Vector2(cyl_pos.x - csz.x * 0.5 - 6.0, cyl_pos.y + 82.0), cnt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, cnt_col)
 
 
 func _draw_flashlight_loading_showcase(alpha: float) -> void:
@@ -2214,15 +2230,7 @@ func _draw_stack_slice_range(tex: Texture2D, total_slices: int, rows: int, row: 
 
 
 func _draw_stack_slice_range_on(cv: CanvasItem, tex: Texture2D, total_slices: int, rows: int, row: int, s_from: int, s_to: int, pos: Vector2, sc: Vector2, rot: float, step_vec: Vector2, mod: Color) -> void:
-	var sw := float(tex.get_width()) / float(total_slices)
-	var sh := float(tex.get_height()) / float(rows)
-	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
-	for s_i in range(s_from, mini(s_to + 1, total_slices)):
-		var src := Rect2(float(s_i) * sw, float(row) * sh, sw, sh)
-		var lp := pos + step_vec * float(s_i)
-		cv.draw_set_transform(lp, rot, sc)
-		cv.draw_texture_rect_region(tex, dst, src, mod)
-	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	UiStackDraw.draw_slices(cv, tex, total_slices, rows, row, s_from, s_to, pos, sc, rot, step_vec, mod)
 
 
 func _draw_hd_stacked_item(tex: Texture2D, slices: int, pos: Vector2, px_scale: float, rot: float, mod: Color) -> void:
@@ -2234,16 +2242,8 @@ func _draw_hd_stacked_item_vec(tex: Texture2D, slices: int, pos: Vector2, sc: Ve
 
 
 func _draw_hd_stacked_item_vec_on(cv: CanvasItem, tex: Texture2D, slices: int, pos: Vector2, sc: Vector2, rot: float, mod: Color) -> void:
-	var sw := float(tex.get_width()) / float(slices)
-	var sh := float(tex.get_height())
-	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 	var step := 1.15 * (sc.y / 2.4)
-	for s_i in slices:
-		var src := Rect2(s_i * sw, 0.0, sw, sh)
-		var lp := Vector2(pos.x, pos.y - float(s_i) * step)
-		cv.draw_set_transform(lp, rot, sc)
-		cv.draw_texture_rect_region(tex, dst, src, mod)
-	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	UiStackDraw.draw_slices(cv, tex, slices, 1, 0, 0, slices - 1, pos, sc, rot, Vector2(0.0, -step), mod)
 
 
 func _draw_sloshing_water_bottle_on(cv: CanvasItem, tex: Texture2D, slices: int, pos: Vector2, sc: Vector2, rot: float, step_vec: Vector2, slosh: float, alpha: float) -> void:
