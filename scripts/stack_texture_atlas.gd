@@ -35,6 +35,12 @@ func _new_page() -> void:
 	_shelf_h = 0
 
 
+# Only a first encounter can change the atlas. Never read back a known texture.
+func prepare(tex: Texture2D, slices: int, rows: int) -> void:
+	if tex != null and not _entries.has(tex) and not _failed.has(tex):
+		lookup(tex, slices, rows)
+
+
 func lookup(tex: Texture2D, slices: int, rows: int) -> Dictionary:
 	if tex == null or slices <= 0 or rows <= 0:
 		return {}
@@ -70,6 +76,12 @@ func _pack_texture(tex: Texture2D, slices: int, rows: int) -> Dictionary:
 		_failed[tex] = true
 		return {}
 	if sw + PAD * 2 > ATLAS_SIZE or sh + PAD * 2 > ATLAS_SIZE:
+		_failed[tex] = true
+		return {}
+	# A new page cannot fix a stack larger than a complete empty shelf grid.
+	var cols := int((ATLAS_SIZE - PAD) / (sw + PAD))
+	var lines := int((ATLAS_SIZE - PAD) / (sh + PAD))
+	if slices * rows > cols * lines:
 		_failed[tex] = true
 		return {}
 	var src_img := tex.get_image()

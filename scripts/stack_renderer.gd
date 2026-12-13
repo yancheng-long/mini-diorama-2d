@@ -54,14 +54,16 @@ var _z_buckets: Array = []
 var _blood_node := Node2D.new()
 var _sun_shadow_group := CanvasGroup.new()
 var _sun_shadow_node := Node2D.new()
-var _sun_shadow_sig: int = -1
 var _shadow_group := CanvasGroup.new()
 var _shadow_node := Node2D.new()
 var _static_node := Node2D.new()
 var _static_items: Array[Dictionary] = []
 var _static_sig: int = -1
+var _static_textures: Dictionary = {}
+
+
+var power_wires: Array[Array] = []
 var _dyn_items: Array[Dictionary] = []
-var _meta_pool: Array[Dictionary] = []
 var _outline_group := CanvasGroup.new()
 var _outline_node := Node2D.new()
 var _fx_node := Node2D.new()
@@ -74,6 +76,11 @@ var _u_dark_z_dir: Array[Vector2] = []
 var _last_stack_occ_tex: Texture2D = null
 var _last_ground_occ_tex: Texture2D = null
 var _atlas := StackTextureAtlas.new()
+
+
+var _wire_node := Node2D.new()
+var _wire_angle := INF
+var _wire_count := -1
 
 
 func _ready() -> void:
@@ -134,6 +141,9 @@ func _ready() -> void:
 	_outline_node.draw.connect(_draw_outlines)
 	_outline_group.add_child(_outline_node)
 
+	_wire_node.z_index = 10
+	_wire_node.draw.connect(_draw_wires)
+	add_child(_wire_node)
 	_fx_node.z_index = 10
 	_fx_node.use_parent_material = false
 	_fx_node.draw.connect(_draw_fx)
@@ -145,13 +155,29 @@ func _ready() -> void:
 	add_child(_static_node)
 
 
+func _static_candidate(tex: Texture2D) -> bool:
+	# Never retain replaced runtime outfit or vehicle textures in a path cache.
+	if tex is ImageTexture:
+		return false
+	if not _static_textures.has(tex):
+		var path := tex.resource_path
+		_static_textures[tex] = ("prop_yj_" in path or "env_overpass_pier" in path
+			or "lamp" in path or "building_" in path or "apt_base" in path
+			or "apt_wing" in path or "barber_shell" in path)
+	return _static_textures[tex]
+
+
+func view_radius() -> float:
+	return view_half_extents.length() + 340.0
+
+
 func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	var up_dir := Vector2.UP.rotated(camera_rotation)
 	_view_up = up_dir
 	_view_right = -up_dir.orthogonal()
 	var down_dir := -up_dir
 	# Rotation-safe frustum radius so rotating the camera NEVER pops wide buildings or items near edges!
-	var view_rad := view_half_extents.length() + 340.0
+	var view_rad := view_radius()
 
 	_visible_cache.clear()
 	for item in items:
@@ -248,45 +274,43 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		_shadow_node.queue_redraw()
 
 	_blood_node.queue_redraw()
-	for item in _visible_cache:
-		var t: Texture2D = item.tex
-		if t != null:
-			_atlas.lookup(t, int(item.slices), int(item.rows))
-	_atlas.flush()
-	# Partition strictly low-height static props? Better: check static signature for caching
-	# items flagged static/building/street-furniture when they don't sway or move!
 	_static_items.clear()
 	_dyn_items.clear()
-	var s_sig := int(round(camera_rotation * 1000.0)) * 73856093
-	s_sig ^= int(floor(view_center.x / 128.0)) * 19349663
-	s_sig ^= int(floor(view_center.y / 128.0)) * 83492791
+	var s_sig := hash(Vector2(camera_rotation, layer_spacing))
 	for item in _visible_cache:
-		var sw_f := float(item.get("wind_sway", 0.0))
 		var t_ref: Texture2D = item.tex
+		_atlas.prepare(t_ref, item.slices, item.rows)
 		var is_cacheable := (
-			sw_f <= 0.0
+			t_ref != null and _static_candidate(t_ref)
+			and float(item.get("wind_sway", 0.0)) <= 0.0
 			and not bool(item.get("outline_only", false))
 			and not bool(item.get("indoor_shadow", false))
 			and not item.has("glass_panes")
 			and int(item.get("crack_stage", 0)) == 0
 			and float(item.get("flash", 0.0)) <= 0.001
 			and float(item.get("holo", 0.0)) <= 0.001
-			and t_ref != null
-			and int(item.get("z_offset", 0.0)) <= 0.5
-			and ("prop_yj_" in t_ref.resource_path or "env_overpass_pier" in t_ref.resource_path or "lamp" in t_ref.resource_path or "building_" in t_ref.resource_path or "apt_base" in t_ref.resource_path or "apt_wing" in t_ref.resource_path or "barber_shell" in t_ref.resource_path)
+			and float(item.get("z_offset", 0.0)) <= 0.5
 		)
 		if is_cacheable:
 			_static_items.append(item)
-			var ip: Vector2 = item.pos
-			s_sig ^= int(round(ip.x)) * 31 + int(round(ip.y)) * 17 + int(round(float(item.get("opacity", 1.0)) * 100.0)) * 13 + int(item.slices)
+			# Include order, asset identity and transforms. Equal-size swapped sprites
+			# and same-depth ties must invalidate the draw commands.
+			s_sig = hash([s_sig, t_ref, item.pos, item.rot, item.scale, item.row, item.rows,
+				item.slices, item.spacing_mul, item.lod_step, item.get("z_offset"),
+				item.get("sub_rect"), item.get("opacity")])
 		else:
 			_dyn_items.append(item)
+	_atlas.flush()
 	if s_sig != _static_sig:
 		_static_sig = s_sig
 		_static_node.queue_redraw()
 	queue_redraw()
 	_outline_mat.set_shader_parameter("outline_color", outline_color)
 	_outline_node.queue_redraw()
+	if _wire_angle != camera_rotation or _wire_count != power_wires.size():
+		_wire_angle = camera_rotation
+		_wire_count = power_wires.size()
+		_wire_node.queue_redraw()
 	_fx_node.queue_redraw()
 
 
@@ -587,6 +611,44 @@ func _draw_static_cache() -> void:
 			_static_node.draw_texture_rect_region(a_tex if use_atlas else m.tex, m.dst, Rect2(src_pos, sub.size), enc)
 
 
+class StackFrame:
+	var tex: Texture2D
+	var atlas_tex: Texture2D
+	var atlas_origins: Array
+	var sw: float
+	var sh: float
+	var sub: Rect2
+	var pos: Vector2
+	var rot: float
+	var rows: int
+	var slices: int
+	var has_grade: bool
+	var grade: float
+	var holo: float
+	var dst: Rect2
+	var sc: Vector2
+	var row: int
+	var flash: float
+	var crack_stage: int
+	var lean_vec: Vector2
+	var opacity: float
+	var split_l: int
+	var u_rot: float
+	var u_row: int
+	var wind_sway: float
+	var wind_trunk_frac: float
+	var inv_max: float
+	var glass_panes: Array
+	var glass_tex: Texture2D
+	var plain_atlas: bool
+	var row_start: int
+	var upper_start: int
+
+
+# Reuse typed per-object metadata across all slices and frames.
+var _frames: Array[StackFrame] = []
+
+
 func _draw() -> void:
 	# Exact Global Z-Slice Painter's Algorithm (dynamic items only; static props live in _static_node!):
 	var up_dir := Vector2.UP.rotated(camera_rotation)
@@ -596,8 +658,8 @@ func _draw() -> void:
 
 	# Pre-compute per-item metadata once and push each slice into its exact height bucket
 	var d_list := _dyn_items
-	var meta_list: Array[Dictionary] = []
-	meta_list.resize(d_list.size())
+	while _frames.size() < d_list.size():
+		_frames.append(StackFrame.new())
 	for idx in d_list.size():
 		var item := d_list[idx]
 		if bool(item.get("outline_only", false)):
@@ -630,24 +692,39 @@ func _draw() -> void:
 		if not indoor_shadow and crack_stage == 0 and not _sweep_reaches_view(start, end, radius):
 			continue
 		var ae := _atlas.lookup(tex, slices, rows)
-		meta_list[idx] = {
-			"tex": tex, "atlas_tex": ae.get("tex", null), "atlas_origins": ae.get("origins", []),
-			"sw": sw, "sh": sh, "sub": sub,
-			"pos": p, "rot": float(item.rot), "rows": rows, "slices": slices,
-			"has_grade": has_grade, "grade": grade, "holo": float(item.get("holo", 0.0)),
-			"dst": Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y),
-			"sc": sc, "row": row, "flash": float(item.flash), "crack_stage": crack_stage,
-			"lean_vec": lean, "opacity": float(item.get("opacity", 1.0)),
-			"split_l": int(item.get("split_layer", -1)),
-			"u_rot": float(item.get("upper_rot", item.rot)),
-			"u_row": int(item.get("upper_row", row)),
-			"wind_sway": sway,
-			"wind_trunk_frac": float(item.get("wind_trunk_frac", 0.34)),
-			"inv_max": inv_max,
-		}
+		var frame := _frames[idx]
+		frame.plain_atlas = not ae.is_empty() and sway <= 0.0 and not has_grade and crack_stage == 0
+		frame.tex = tex
+		frame.atlas_tex = ae.get("tex")
+		frame.atlas_origins = ae.get("origins", [])
+		frame.sw = sw
+		frame.sh = sh
+		frame.sub = sub
+		frame.pos = p
+		frame.rot = item.rot
+		frame.rows = rows
+		frame.slices = slices
+		frame.has_grade = has_grade
+		frame.grade = grade
+		frame.holo = item.get("holo", 0.0)
+		frame.dst = Rect2(-sub.size * 0.5, sub.size)
+		frame.sc = sc
+		frame.row = row
+		frame.flash = item.flash
+		frame.crack_stage = crack_stage
+		frame.lean_vec = lean
+		frame.opacity = item.get("opacity", 1.0)
+		frame.split_l = item.get("split_layer", -1)
+		frame.u_rot = item.get("upper_rot", item.rot)
+		frame.u_row = item.get("upper_row", row)
+		frame.row_start = row * slices
+		frame.upper_start = frame.u_row * slices
+		frame.wind_sway = sway
+		frame.wind_trunk_frac = item.get("wind_trunk_frac", 0.34)
+		frame.inv_max = inv_max
+		frame.glass_panes = item.get("glass_panes", [])
+		frame.glass_tex = item.get("glass_tex")
 		if item.has("glass_panes"):
-			meta_list[idx]["glass_panes"] = item.glass_panes
-			meta_list[idx]["glass_tex"] = item.glass_tex
 			var panes: Array = item.glass_panes
 			for pane_idx in panes.size():
 				var pane: PackedVector3Array = panes[pane_idx]
@@ -698,7 +775,17 @@ func _draw() -> void:
 			var z_h: float = bucket[k + 2]
 			k += 3
 
-			var m := meta_list[idx]
+			var m := _frames[idx]
+			if i >= 0 and m.plain_atlas:
+				# Common path includes split poses and lean. Keep the same Z and
+				# sub-rect math as the material effects path below.
+				var upper := m.split_l >= 0 and i >= m.split_l
+				var origin: Vector2 = m.atlas_origins[(m.upper_start if upper else m.row_start) + i]
+				var pos := m.pos + up_dir * z_h + m.lean_vec * (float(i) * m.inv_max * 5.0)
+				draw_set_transform(pos, m.u_rot if upper else m.rot, m.sc)
+				draw_texture_rect_region(m.atlas_tex, m.dst, Rect2(origin + m.sub.position, m.sub.size),
+					Color(clampf((z_h + Z_MIN_OFFSET) / 320.0, 0.0, 1.0), m.flash, m.holo, m.opacity))
+				continue
 			if i < -1:
 				var band_index := -i - 2
 				_draw_glass_pane(m.glass_panes[band_index / 2], band_index % 2, m.glass_tex, m.pos, up_dir)
@@ -808,6 +895,37 @@ func _draw_outlines() -> void:
 			_outline_node.draw_set_transform(layer_pos, ang_use, sc)
 			_outline_node.draw_texture_rect_region(tex, dst, src, sil_col)
 			i += 1
+
+
+func _draw_wires() -> void:
+	var up_dir := Vector2.UP.rotated(camera_rotation)
+	if not power_wires.is_empty():
+		var wire_col := Color(0.05, 0.05, 0.08, 0.62)
+		var wire_drop_col := Color(0.05, 0.05, 0.08, 0.46)
+		var wire_hi := Color(0.32, 0.36, 0.44, 0.20)
+		for sp in power_wires:
+			# Supports [pos_a, z_a, pos_b, z_b, kind] where kind 0 = main 3-strand trunk, 1 = thin building service drop
+			var pa: Vector2 = Vector2(sp[0]) + up_dir * float(sp[1])
+			var pb: Vector2 = Vector2(sp[2]) + up_dir * float(sp[3])
+			var kind: int = int(sp[4]) if sp.size() >= 5 else 0
+			var span_len := pa.distance_to(pb)
+			var is_drop := (kind == 1)
+			var strand_count := 2 if is_drop else 3
+			var sag_base := minf(8.0 if is_drop else 15.0, span_len * (0.09 if is_drop else 0.052))
+			var col := wire_drop_col if is_drop else wire_col
+			for strand in strand_count:
+				var off_v := Vector2(0.0, (float(strand) - (float(strand_count - 1) * 0.5)) * (0.95 if is_drop else 1.2))
+				var sag := sag_base + float(strand) * (1.1 if is_drop else 1.8)
+				var ctrl := (pa + pb) * 0.5 - up_dir * sag + off_v
+				var pts := PackedVector2Array()
+				var segs := 14
+				for si in segs + 1:
+					var u := float(si) / float(segs)
+					pts.append((pa + off_v).lerp(ctrl, u).lerp(ctrl.lerp(pb + off_v, u), u))
+				var w := 0.42 if is_drop else (0.72 if strand == 1 else 0.50)
+				_wire_node.draw_polyline(pts, col, w, true)
+				if not is_drop and strand == 0:
+					_wire_node.draw_polyline(pts, wire_hi, 0.42, true)
 
 
 func _draw_fx() -> void:

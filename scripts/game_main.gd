@@ -22,6 +22,12 @@ static var saved_view := {}
 var world := WorldData.new()
 var chunk_store := WorldChunkStore.new()
 var crowd := CrowdSystem.new()
+var npc_manager := NpcManager.new()
+var _trade_merchant: MerchantNpc = null
+var _trade_phase: String = ""   # "" | "open"
+var _pending_trade_payout: int = 0
+var _delayed_gold_pops: Array[Dictionary] = []
+var _world_view := preload("res://scripts/world_view.gd").new()
 var combat := CombatSystem.new()
 var rv := RvSystem.new()
 var apt := ApartmentBuildingSystem.new()
@@ -30,7 +36,6 @@ var hud := HudController.new()
 
 var _ground := Sprite2D.new()
 var _shop_floor := Sprite2D.new()
-var _rv_floor := Sprite2D.new()
 var _ground_mat := ShaderMaterial.new()
 var _renderer := StackRenderer2D.new()
 var _light_layer := LightLayer2D.new()
@@ -140,6 +145,7 @@ var _flying_pickups: Array[Dictionary] = []
 func _ready() -> void:
 	_setup_input_actions()
 	world.build_district()
+	_renderer.power_wires = world.power_wire_spans
 	rv.setup()
 	apt.setup()
 	crowd.setup(world, rv, apt)
@@ -166,14 +172,6 @@ func _ready() -> void:
 	barber_floor.z_index = _shop_floor.z_index
 	add_child(barber_floor)
 
-	_rv_floor.texture = WorldData.TEX_RV_FLOOR
-	_rv_floor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_rv_floor.material = _ground_mat
-	_rv_floor.position = rv.pos
-	_rv_floor.rotation = rv.angle
-	_rv_floor.scale = Vector2.ONE * RvSystem.RV_SCALE
-	_rv_floor.z_index = -88
-	add_child(_rv_floor)
 
 	_renderer.z_index = 0
 	add_child(_renderer)
@@ -222,9 +220,13 @@ func _ready() -> void:
 	_build_debug_time_ui()
 	hud.action_key_pressed.connect(_trigger_key)
 	hud.backpack_toggled.connect(_toggle_backpack)
-	hud.backpack.closed.connect(func(): hud.blueprint_build.close_ui(); hud.lockpick_ui.close_ui())
+	hud.backpack.closed.connect(func(): hud.blueprint_build.close_ui(); hud.lockpick_ui.close_ui(); if hud.merchant_trade.is_open: _on_merchant_trade_cancelled())
 	hud.backpack.try_drop_blueprint_cb = func(iid: String, sp: Vector2): return hud.blueprint_build.try_drop_from_backpack(iid, sp)
 	hud.backpack.try_drop_lockpick_cb = func(iid: String, sp: Vector2): return hud.lockpick_ui.try_insert_lockpick(iid, sp)
+	hud.merchant_trade.trade_confirmed.connect(_on_merchant_trade_confirmed)
+	hud.merchant_trade.trade_cancelled.connect(_on_merchant_trade_cancelled)
+	hud.merchant_trade.celebration_finished.connect(_on_merchant_trade_celebration_finished)
+	hud.merchant_trade.cancel_animation_finished.connect(_exit_merchant_trade)
 	hud.lockpick_ui.lock_click_sfx.connect(func(c: float): combat.play_sfx(SFX_LOCK_CLICK, lerpf(-9.0, -2.5, c), 0.10))
 	hud.lockpick_ui.door_unlocked.connect(_on_lockpick_door_unlocked)
 	hud.lockpick_ui.lockpick_returned.connect(func(): hud.backpack.add_pouch_item("lockpick", "开锁器", ItemCatalog.world_tex("lockpick"), ItemCatalog.world_slices("lockpick")))
@@ -281,6 +283,11 @@ func _ready() -> void:
 		saved_view.clear()
 
 	crowd.populate_initial(player_pos, peaceful_reset)
+	crowd.set_npc_manager(npc_manager)
+	npc_manager.clear()
+	npc_manager.spawn(LittleGirlNpc.new())
+	npc_manager.spawn(MerchantNpc.new())
+	npc_manager.spawn(MerchantNpc.make_seller())
 	peaceful_reset = false
 
 	_cam_pos = player_pos
@@ -393,7 +400,7 @@ func _build_debug_time_ui() -> void:
 
 
 func _is_any_modal_ui_open() -> bool:
-	return hud.backpack.is_open or hud.item_inspect.is_open or hud.manual_paper.is_open or hud.water_tank.is_open or hud.blueprint_build.is_open or hud.lockpick_ui.is_open or hud.radio_menu.is_open or hud.smartwatch.expanded
+	return hud.backpack.is_open or hud.item_inspect.is_open or hud.manual_paper.is_open or hud.water_tank.is_open or hud.blueprint_build.is_open or hud.lockpick_ui.is_open or hud.merchant_trade.is_open or (not _trade_phase.is_empty()) or hud.radio_menu.is_open or hud.smartwatch.expanded
 
 
 func _camera_input_locked() -> bool:
@@ -640,6 +647,8 @@ func _toggle_backpack() -> void:
 	if hud.quick_wheel.is_open:
 		hud.quick_wheel.release_and_close()
 	if hud.backpack.is_open:
+		if hud.merchant_trade.is_open and (hud.merchant_trade.is_cancelling() or hud.merchant_trade.is_celebrating() or hud.merchant_trade.start_cancel_rollback()):
+			return
 		_bag_open_delay = 0.0
 		hud.backpack.close_bag()
 		return
@@ -678,6 +687,119 @@ func _use_blueprint_rain() -> void:
 		combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
 		_spawn_grab_ripple(rv.water_tank_pos(), 14.0)
 		hud.spawn_float_toast(xform * (rv.pos + up_dir * 32.0), "蓝图虚影已部署到房车！靠近交互并投入材料修理建造", Color("72d8ff"))
+
+
+func _open_merchant_trade_now(m: MerchantNpc) -> void:
+	if m == null or not m.alive or m.has_traded:
+		return
+	_trade_merchant = m
+	_trade_phase = "open"
+	m.is_trading = true
+	m.vel = Vector2.ZERO
+	_player_vel = Vector2.ZERO
+	var m_tex := preload("res://assets/sprites/ui_merchant_suitcase_hd.png")
+	var m_cont := SearchableContainer.create_instance("merchant_suitcase_" + m.id, "merchant_suitcase", m.pos, Vector2(12, 8), m_tex, m_tex, m_tex)
+	m_cont["name"] = "商人手提箱"
+	m_cont["searched_world"] = true
+	m_cont["zones"][0]["state"] = "revealed"
+	var z_items: Array[Dictionary] = []
+	if m.mode == MerchantNpc.TradeMode.SELL:
+		var spread := m.stock_items.size()
+		for si in spread:
+			var sid := String(m.stock_items[si])
+			var ox := (float(si) - float(spread - 1) * 0.5) * 44.0
+			z_items.append({
+				"id": sid, "count": 1,
+				"pos": Vector2(ox, sin(float(si) * 1.9) * 10.0),
+				"vel": Vector2.ZERO, "rot": randf_range(-0.18, 0.18),
+				"vrot": 0.0, "lift": 0.0, "z_order": si + 1,
+			})
+	m_cont["zones"][0]["items"] = z_items
+	_sync_backpack()
+	hud.backpack.open_with_container(m_cont)
+	hud.merchant_trade.open_trade(m, m_cont)
+	combat.play_sfx(SFX_PICKUP, -5.0, 0.08)
+
+
+func _tick_delayed_gold_pops(dt: float) -> void:
+	var i := _delayed_gold_pops.size() - 1
+	while i >= 0:
+		var gp: Dictionary = _delayed_gold_pops[i]
+		gp.delay = float(gp.delay) - dt
+		if float(gp.delay) <= 0.0:
+			var m_ref: MerchantNpc = gp.merchant as MerchantNpc
+			var payout := int(gp.payout)
+			var is_spend := bool(gp.get("spend", false))
+			var head_scr := get_viewport_rect().size * 0.5
+			if m_ref != null:
+				var up_dir := Vector2.UP.rotated(_cam_angle)
+				head_scr = get_viewport().get_canvas_transform() * (m_ref.pos + up_dir * (m_ref.climb_z + 24.0))
+			if payout > 0:
+				var n_fly := clampi(int(ceil(float(payout) / 15.0)), 1, 8)
+				var per_val := int(floor(float(payout) / float(n_fly)))
+				var rem := payout - per_val * n_fly
+				for k in n_fly:
+					var amt := per_val + (rem if k == n_fly - 1 else 0)
+					if amt > 0:
+						var nid := "gold_nugget_5" if amt >= 15 else ("gold_nugget_3" if amt >= 5 else "gold_nugget_1")
+						if is_spend:
+							hud.gold_hud.spend_to(head_scr + Vector2(randf_range(-10.0, 10.0), randf_range(-6.0, 2.0)), amt, ItemCatalog.hd_tex(nid), ItemCatalog.hd_slices(nid))
+						else:
+							hud.gold_hud.collect_from(head_scr + Vector2(randf_range(-10.0, 10.0), randf_range(-6.0, 2.0)), amt, ItemCatalog.hd_tex(nid), ItemCatalog.hd_slices(nid))
+				combat.play_sfx(SFX_PICKUP, -2.0, 0.14)
+			_delayed_gold_pops.remove_at(i)
+		i -= 1
+
+
+func _tick_merchant_trade(_dt: float) -> void:
+	if _trade_merchant == null or _trade_phase.is_empty():
+		return
+	if not _trade_merchant.alive:
+		_on_merchant_trade_cancelled()
+
+
+func _on_merchant_trade_confirmed(_btn_pos: Vector2, payout: int) -> void:
+	if payout >= 0 and not hud.merchant_trade.trade_container.is_empty():
+		hud.merchant_trade.trade_container.zones[0].items.clear()
+	# Positive payout = merchant pays player; negative payout = player pays merchant (SELL mode)!
+	_pending_trade_payout = payout
+	if not hud.merchant_trade.is_celebrating():
+		_on_merchant_trade_celebration_finished()
+
+
+func _on_merchant_trade_celebration_finished() -> void:
+	var m := _trade_merchant
+	var payout := _pending_trade_payout
+	_pending_trade_payout = 0
+	_exit_merchant_trade()
+	if payout != 0 and m != null:
+		_delayed_gold_pops.append({"merchant": m, "payout": absi(payout), "spend": payout < 0, "delay": 1.0})
+
+
+func _on_merchant_trade_cancelled() -> void:
+	# Never lose a confirmed trade's payout/charge if the player closes the bag/moves during celebration!
+	if hud.merchant_trade.is_celebrating() or _pending_trade_payout != 0:
+		_on_merchant_trade_celebration_finished()
+		return
+	if hud.merchant_trade.is_cancelling():
+		return
+	# Atomic rollback with return bounce animation whenever misplaced items exist!
+	if hud.merchant_trade.is_open:
+		hud.merchant_trade.restore_snapshots()
+	_exit_merchant_trade()
+
+
+func _exit_merchant_trade() -> void:
+	if _trade_merchant != null:
+		_trade_merchant.is_trading = false
+		_trade_merchant.is_waving_player = false
+	_trade_merchant = null
+	_trade_phase = ""
+	_player_spacing = 1.0
+	if hud.merchant_trade.is_open:
+		hud.merchant_trade.close_trade()
+	if hud.backpack.is_open:
+		hud.backpack.close_bag()
 
 
 func _on_lockpick_door_unlocked(door_ref: Dictionary) -> void:
@@ -720,9 +842,10 @@ func _on_water_tank_replace_sponge() -> void:
 func _on_water_tank_fill_bottle() -> void:
 	if rv.rain_water < 25.0:
 		return
+	if not _route_pickup(rv.water_tank_pos(), 12.0, "water", "矿泉水", WorldData.TEX_BOTTLE, 5, WorldData.TEX_UI_WATER_HD, 15, true, Color("8cd8f8")):
+		return
 	rv.rain_water = maxf(0.0, rv.rain_water - 25.0)
 	bag += 1
-	_route_pickup(rv.water_tank_pos(), 12.0, "water", "矿泉水", WorldData.TEX_BOTTLE, 5, WorldData.TEX_UI_WATER_HD, 15, true, Color("8cd8f8"))
 
 
 func _on_water_tank_direct_drink() -> void:
@@ -774,62 +897,23 @@ func _flashlight_active() -> bool:
 	return (not _dead) and _equipped_id() == "flashlight" and flashlight_on and flashlight_has_battery and flashlight_battery > 0.0
 
 
-func _segment_hits_rect(a: Vector2, b: Vector2, r: Rect2) -> bool:
-	var d := b - a
-	var t0 := 0.0
-	var t1 := 1.0
-	if absf(d.x) < 0.0001:
-		if a.x < r.position.x or a.x > r.end.x:
-			return false
-	else:
-		var inv_x := 1.0 / d.x
-		var tx0 := (r.position.x - a.x) * inv_x
-		var tx1 := (r.end.x - a.x) * inv_x
-		if tx0 > tx1:
-			var tmp := tx0
-			tx0 = tx1
-			tx1 = tmp
-		t0 = maxf(t0, tx0)
-		t1 = minf(t1, tx1)
-		if t0 > t1:
-			return false
-	if absf(d.y) < 0.0001:
-		if a.y < r.position.y or a.y > r.end.y:
-			return false
-	else:
-		var inv_y := 1.0 / d.y
-		var ty0 := (r.position.y - a.y) * inv_y
-		var ty1 := (r.end.y - a.y) * inv_y
-		if ty0 > ty1:
-			var tmp2 := ty0
-			ty0 = ty1
-			ty1 = tmp2
-		t0 = maxf(t0, ty0)
-		t1 = minf(t1, ty1)
-		if t0 > t1:
-			return false
-	return t1 >= 0.0 and t0 <= 1.0
-
-
 func _has_line_of_sight(from_pos: Vector2, to_pos: Vector2, ignore_door: bool = false) -> bool:
-	# Check structural store walls (0..4) and city buildings (>= 10), skipping interior furniture (5..9)
-	for i in world.colliders.size():
-		if i >= 5 and i <= 9:
-			continue
-		if _segment_hits_rect(from_pos, to_pos, world.colliders[i]):
-			return false
-	if not ignore_door and not world.barber.door_open and _segment_hits_rect(from_pos, to_pos, BarberShop.DOOR_RECT):
+	if world.chunks.blocks_sight(from_pos, to_pos):
+		return false
+	if not ignore_door and not world.barber.door_open and WorldChunkManager._segment_hits_rect(from_pos, to_pos, BarberShop.DOOR_RECT):
 		return false
 	if not ignore_door and not world.door_open and not world.door_broken:
 		var door_rect := Rect2(WorldData.DOOR_POS - Vector2(10.0, 3.0), Vector2(20.0, 6.0))
-		if _segment_hits_rect(from_pos, to_pos, door_rect):
+		if WorldChunkManager._segment_hits_rect(from_pos, to_pos, door_rect):
 			return false
 	return true
 
 
-func _item_detect_range(item_pos: Vector2) -> float:
+const MAX_DETECT_RANGE := 145.0
+
+func _item_detect_range(item_pos: Vector2, sight_checked := false) -> float:
 	# Strict wall occlusion: cannot see outline or interact with items through walls or closed door!
-	if not _has_line_of_sight(player_pos, item_pos):
+	if not sight_checked and not _has_line_of_sight(player_pos, item_pos):
 		return 0.0
 	# Without active flashlight beam: only close items reveal outline & hover interact!
 	# Inside active flashlight beam cone: items reveal from much farther away!
@@ -837,7 +921,7 @@ func _item_detect_range(item_pos: Vector2) -> float:
 		var to_item := item_pos - player_pos
 		var d := to_item.length()
 		if d > 1.0 and (to_item / d).dot(Vector2.RIGHT.rotated(_player_angle)) >= 0.76:
-			return 145.0
+			return MAX_DETECT_RANGE
 	return 34.0
 
 
@@ -1006,19 +1090,20 @@ func _route_pickup(
 	target_pos: Vector2, start_z: float, item_id: String, item_name: String,
 	world_tex: Texture2D, world_slices: int, ui_tex: Texture2D, ui_slices: int,
 	stackable: bool, toast_col: Color
-) -> void:
+) -> bool:
 	var xform := get_viewport().get_canvas_transform()
 	var up_dir := Vector2.UP.rotated(_cam_angle)
 	var start_screen := xform * (target_pos + up_dir * start_z)
 	var screen_p := xform * (player_pos + up_dir * 26.0)
-	_spawn_grab_ripple(target_pos, start_z)
 
 	# Default ALL pickups to bottom hotbar first; if hotbar is full, automatically overflow into Backpack!
 	if hud.hotbar.can_fit_in_hotbar(item_id, stackable):
 		hud.hotbar.fly_pickup_to_slot(start_screen, item_id, item_name, ui_tex, ui_slices, stackable)
 		hud.spawn_float_toast(screen_p, "获得 %s" % item_name, toast_col)
 	else:
-		hud.backpack.add_pouch_item(item_id, item_name, ui_tex, ui_slices)
+		if not hud.backpack.add_pouch_item(item_id, item_name, ui_tex, ui_slices):
+			hud.spawn_float_toast(screen_p, "空间不足，无法拾取", Color("e8846c"))
+			return false
 		hud.hotbar.fly_pickup_to_bag(start_screen, item_id, ui_tex, ui_slices)
 		_flying_pickups.append({
 			"tex": world_tex, "slices": world_slices,
@@ -1027,6 +1112,8 @@ func _route_pickup(
 		})
 		combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
 		hud.spawn_float_toast(screen_p, "快捷栏已满 · %s → 背包" % item_name, toast_col)
+	_spawn_grab_ripple(target_pos, start_z)
+	return true
 
 
 func do_interact(target: Dictionary) -> void:
@@ -1034,7 +1121,7 @@ func do_interact(target: Dictionary) -> void:
 	if target.kind != "door" and target.kind != "barber_door" and target.kind != "apt_door" and target.kind != "apt_roof_door" and not _has_line_of_sight(player_pos, target_pos):
 		return
 	if _target_requires_light(String(target.kind)):
-		var tz := apt.player_z + 6.0 if apt.in_building else 6.0
+		var tz := _current_actor_z() + 6.0
 		if not _is_target_lit_enough(target_pos, tz):
 			return
 
@@ -1056,7 +1143,7 @@ func do_interact(target: Dictionary) -> void:
 		if bool(u.get("locked", false)) and not bool(u.get("broken", false)):
 			_aiming = false
 			_held = false
-			hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+			_sync_backpack()
 			hud.backpack.open_bag()
 			hud.lockpick_ui.open_for_door(u)
 			combat.play_sfx(SFX_PICKUP, -6.0, 0.08)
@@ -1095,7 +1182,7 @@ func do_interact(target: Dictionary) -> void:
 		return
 	elif target.kind == "rv_blueprint_site":
 		if rv.rain_mod_state == "blueprint":
-			hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+			_sync_backpack()
 			hud.backpack.open_bag()
 			hud.blueprint_build.open_for_rv(rv, hud.backpack)
 			combat.play_sfx(SFX_PICKUP, -5.0, 0.08)
@@ -1105,8 +1192,22 @@ func do_interact(target: Dictionary) -> void:
 			hud.water_tank.open_tank(rv.rain_water, rv.sponge_durability, hud.backpack.count_item_total("sponge") > 0, _rain_active, rv.water_slosh)
 			combat.play_sfx(SFX_PICKUP, -6.0, 0.10)
 		return
+	elif target.kind == "npc_merchant":
+		var m: MerchantNpc = target.ref as MerchantNpc
+		if m != null and m.alive and not m.has_traded and _trade_phase.is_empty():
+			_active_search = {
+				"kind": "npc_merchant",
+				"ref": m,
+				"pos": m.pos,
+				"t": 0.0,
+				"dur": 0.5,
+				"label": "交易",
+				"ring_h": m.climb_z + 20.0,
+			}
+			combat.play_sfx(SFX_PICKUP, -8.0, 0.08)
+		return
 	elif target.kind == "rv_turntable":
-		hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+		_sync_backpack()
 		hud.backpack.open_turntable_panel()
 		combat.play_sfx(SFX_DOOR, -6.5, 0.08)
 		return
@@ -1125,10 +1226,12 @@ func do_interact(target: Dictionary) -> void:
 	elif target.kind == "rv_pickup":
 		var pk: Dictionary = target.ref
 		if not pk.collected:
-			pk.collected = true
 			var wp: Vector2 = rv.to_world(Vector2(pk.local_pos))
 			var vis := RvSystem.pickup_visual(String(pk.kind))
 			var iid := String(vis.id)
+			if not _route_pickup(wp, float(pk.z_offset), iid, String(vis.name), vis.tex, int(vis.slices), vis.ui_tex, int(vis.ui_slices), bool(vis.stack), vis.col):
+				return
+			pk.collected = true
 			if iid == "water":
 				bag += 1
 			elif iid == "revolver":
@@ -1136,34 +1239,37 @@ func do_interact(target: Dictionary) -> void:
 				combat.selected = 0
 			elif iid == "flashlight":
 				has_flashlight = true
-			_route_pickup(wp, float(pk.z_offset), iid, String(vis.name), vis.tex, int(vis.slices), vis.ui_tex, int(vis.ui_slices), bool(vis.stack), vis.col)
 		return
 	elif target.kind == "revolver":
 		if not world.revolver_pickup.collected:
 			target_pos = world.revolver_pickup.pos
+			if not _route_pickup(target_pos, float(world.revolver_pickup.z_offset), "revolver", ".38 左轮手枪", ItemCatalog.world_tex("revolver"), ItemCatalog.world_slices("revolver"), ItemCatalog.hd_tex("revolver"), ItemCatalog.hd_slices("revolver"), false, Color("f6d878")):
+				return
 			world.revolver_pickup.collected = true
 			has_revolver = true
 			combat.selected = 0
-			_route_pickup(target_pos, float(world.revolver_pickup.z_offset), "revolver", ".38 左轮手枪", ItemCatalog.world_tex("revolver"), ItemCatalog.world_slices("revolver"), ItemCatalog.hd_tex("revolver"), ItemCatalog.hd_slices("revolver"), false, Color("f6d878"))
 	elif target.kind == "bottle":
 		var b: Dictionary = target.ref
 		if not b.collected:
 			target_pos = b.pos
+			if not _route_pickup(target_pos, float(b.get("z_offset", 0.0)), "water", "矿泉水", WorldData.TEX_BOTTLE, 5, WorldData.TEX_UI_WATER_HD, 15, true, Color("8cd8f8")):
+				return
 			b.collected = true
 			bag += 1
-			_route_pickup(target_pos, float(b.get("z_offset", 0.0)), "water", "矿泉水", WorldData.TEX_BOTTLE, 5, WorldData.TEX_UI_WATER_HD, 15, true, Color("8cd8f8"))
 	elif target.kind == "ammo_box":
 		var ab: Dictionary = target.ref
 		if not ab.collected:
 			target_pos = ab.pos
+			if not _route_pickup(target_pos, float(ab.get("z_offset", 0.0)), "ammo_box", ".38 弹药盒", ItemCatalog.world_tex("ammo_box"), ItemCatalog.world_slices("ammo_box"), ItemCatalog.hd_tex("ammo_box"), ItemCatalog.hd_slices("ammo_box"), false, Color("f0ce68")):
+				return
 			ab.collected = true
-			_route_pickup(target_pos, float(ab.get("z_offset", 0.0)), "ammo_box", ".38 弹药盒", ItemCatalog.world_tex("ammo_box"), ItemCatalog.world_slices("ammo_box"), ItemCatalog.hd_tex("ammo_box"), ItemCatalog.hd_slices("ammo_box"), false, Color("f0ce68"))
 	elif target.kind == "flashlight":
 		if not world.flashlight_pickup.collected:
 			target_pos = world.flashlight_pickup.pos
+			if not _route_pickup(target_pos, float(world.flashlight_pickup.z_offset), "flashlight", "手电筒", ItemCatalog.world_tex("flashlight"), ItemCatalog.world_slices("flashlight"), ItemCatalog.hd_tex("flashlight"), ItemCatalog.hd_slices("flashlight"), false, Color("b8d8f0")):
+				return
 			world.flashlight_pickup.collected = true
 			has_flashlight = true
-			_route_pickup(target_pos, float(world.flashlight_pickup.z_offset), "flashlight", "手电筒", ItemCatalog.world_tex("flashlight"), ItemCatalog.world_slices("flashlight"), ItemCatalog.hd_tex("flashlight"), ItemCatalog.hd_slices("flashlight"), false, Color("b8d8f0"))
 	elif target.kind == "misc_pickup":
 		var mp: Dictionary = target.ref
 		if not mp.collected:
@@ -1186,31 +1292,27 @@ func do_interact(target: Dictionary) -> void:
 				var xf := get_viewport().get_canvas_transform()
 				hud.spawn_float_toast(xf * (target_pos + Vector2.UP.rotated(_cam_angle) * (float(mp.get("z_offset", 0.0)) + 14.0)), "已装备 %s" % String(vis.name), Color("8ad890"))
 			else:
+				if not mp.get("bag_contents", []).is_empty():
+					hud.spawn_float_toast(get_viewport().get_canvas_transform() * target_pos, "请先卸下背包，再换上这个背包", Color("e8846c"))
+					return
+				if not _route_pickup(target_pos, float(mp.get("z_offset", 0.0)), String(vis.id), String(vis.name), vis.tex, int(vis.slices), vis.ui_tex, int(vis.ui_slices), bool(vis.stack), vis.col):
+					return
 				mp.collected = true
-				_route_pickup(target_pos, float(mp.get("z_offset", 0.0)), String(vis.id), String(vis.name), vis.tex, int(vis.slices), vis.ui_tex, int(vis.ui_slices), bool(vis.stack), vis.col)
 	elif target.kind == "battery":
 		var bt: Dictionary = target.ref
 		if not bt.collected:
 			target_pos = bt.pos
+			if not _route_pickup(target_pos, float(bt.get("z_offset", 0.0)), "battery", "干电池", ItemCatalog.world_tex("battery"), ItemCatalog.world_slices("battery"), ItemCatalog.hd_tex("battery"), ItemCatalog.hd_slices("battery"), false, Color("e8a864")):
+				return
 			bt.collected = true
-			_route_pickup(target_pos, float(bt.get("z_offset", 0.0)), "battery", "干电池", ItemCatalog.world_tex("battery"), ItemCatalog.world_slices("battery"), ItemCatalog.hd_tex("battery"), ItemCatalog.hd_slices("battery"), false, Color("e8a864"))
 	elif target.kind == "container":
 		var cont: Dictionary = target.ref
 		target_pos = cont.pos
-		if bool(cont.searched_world):
-			# Already searched before: skip world ring progress and open immediately!
-			_active_search = {}
-			hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
-			hud.backpack.open_with_container(cont)
-			combat.play_sfx(SFX_DOOR, -6.5, 0.08)
-		else:
-			# First-time search: start circular ring progress bar at container position!
-			_active_search = {
-				"container": cont,
-				"t": 0.0,
-				"dur": float(cont.world_search_time),
-			}
-			combat.play_sfx(SFX_PICKUP, -8.0, 0.08)
+		cont.searched_world = true
+		_active_search = {}
+		_sync_backpack()
+		hud.backpack.open_with_container(cont)
+		combat.play_sfx(SFX_DOOR, -6.5, 0.08)
 
 	# Trigger expressive universal upper-body reach-and-grab animation
 	var to_t := target_pos - player_pos
@@ -1279,6 +1381,10 @@ func _on_player_hit(dmg: int) -> void:
 		_dead = true
 
 
+func _sync_backpack() -> void:
+	hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+
+
 func _process(delta: float) -> void:
 	_elapsed += delta
 	if _hitstop > 0.0:
@@ -1286,35 +1392,66 @@ func _process(delta: float) -> void:
 		_render_frame()
 		return
 
+	_tick_ui_input(delta)
+	var world_dt := _simulation_delta(delta)
+	if world_dt > 0.0:
+		_simulate(world_dt, delta)
+	_tick_camera(delta)
+	_render_frame()
+	_update_hud_and_holds(world_dt)
+
+
+func _tick_ui_input(delta: float) -> void:
 	# Pre-open character rummaging montage countdown -> seamless handoff into Backpack UI!
 	if _bag_open_delay > 0.0:
 		_bag_open_delay -= delta
 		if _bag_open_delay <= 0.0:
 			_bag_open_delay = 0.0
-			hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
+			_sync_backpack()
 			hud.backpack.open_bag()
 
-	hud.backpack.live_lower_row = _player_row
-	hud.backpack.live_upper_row = _upper_row
-	hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
-	hud.hotbar.set_bag_count(hud.backpack.pouch_items.size(), BackpackUI.MAX_CAPACITY)
+	if hud.backpack.visible or hud.backpack.is_open:
+		hud.backpack.live_lower_row = _player_row
+		hud.backpack.live_upper_row = _upper_row
+		_sync_backpack()
 	hud.smartwatch.set_metrics(float(health), stress, infection, _hour, _clock_paused)
 	if hud.smartwatch.expanded and hud.quick_wheel.is_open:
 		hud.quick_wheel.is_open = false
+	_tick_delayed_gold_pops(delta)
+	_world_view.tick_hover(delta, _hovered_interact)
 	if hud.item_inspect.is_open:
 		var insp_pose := 2 if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0
-		hud.hand_cursor.set_hand_state(true, insp_pose, get_viewport().get_mouse_position(), Vector2.ZERO, false, 0.0)
-	else:
+		hud.hand_cursor.set_hand_state(true, insp_pose, get_viewport().get_mouse_position(), Vector2.ZERO, false, 0.0, true, false)
+	elif hud.backpack.is_open and not hud.smartwatch.expanded and not hud.radio_menu.is_open:
 		var h_info := hud.backpack.get_hand_cursor_info()
 		hud.hand_cursor.set_hand_state(
-			hud.backpack.is_open and not hud.smartwatch.expanded and not hud.radio_menu.is_open,
+			true,
 			int(h_info.pose),
 			get_viewport().get_mouse_position(),
 			Vector2(h_info.snap_pos),
 			bool(h_info.has_snap),
-			float(h_info.get("scoop_prog", 0.0))
+			float(h_info.get("scoop_prog", 0.0)),
+			true,
+			false
+		)
+	else:
+		var world_hov := (not _hovered_interact.is_empty()) and (not hud.smartwatch.expanded) and (not hud.radio_menu.is_open)
+		var h_kind := String(_hovered_interact.get("kind", "")) if world_hov else ""
+		var c_mode := "trade" if h_kind == "npc_merchant" else ("search" if h_kind == "container" else "default")
+		hud.hand_cursor.set_hand_state(
+			true,
+			0 if c_mode == "trade" else (1 if world_hov else 0),
+			get_viewport().get_mouse_position(),
+			Vector2.ZERO,
+			false,
+			0.0,
+			true,
+			world_hov,
+			c_mode
 		)
 
+
+func _simulation_delta(delta: float) -> float:
 	# Diegetic UI time scaling:
 	# - Radio Esc menu: pauses world cleanly
 	# - Backpack / Pre-open montage / Watch close-up / Quick-Use Wheel: slight slow-motion preserving tension!
@@ -1325,175 +1462,178 @@ func _process(delta: float) -> void:
 		world_dt = delta * 0.28
 	elif hud.quick_wheel.is_open:
 		world_dt = delta * 0.36
+	return world_dt
 
-	if world_dt > 0.0:
-		# Live survival physiology: nearby zombies & night raise stress; calm recovers; high infection slowly spreads
-		var near_z := 0
-		for a in crowd.residents:
-			if a.infected and not a.fallen and a.pos.distance_squared_to(player_pos) < 8100.0:
-				near_z += 1
-		var stress_rate := float(near_z) * 2.8 + _night_mix * 0.8 - 2.2
-		stress = clampf(stress + stress_rate * world_dt, 0.0, 100.0)
-		if infection > 25.0:
-			infection = minf(100.0, infection + 0.35 * world_dt)
-		# Continuous battery drain while handheld flashlight is switched ON!
-		if _flashlight_active():
-			flashlight_battery = maxf(0.0, flashlight_battery - world_dt * 2.4)
-			if flashlight_battery <= 0.0:
-				flashlight_on = false
-				combat.play_sfx(CombatSystem.SFX_RELOADS[0], -12.0, 0.2)
-		if not _clock_paused:
-			# Daytime (06:00..18:00) = 12 real minutes (12h / 720s); Nighttime (18:00..06:00) = 5 real minutes (12h / 300s)!
-			var hour_rate := (12.0 / 720.0) if (_hour >= 6.0 and _hour < 18.0) else (12.0 / 300.0)
-			_hour = fposmod(_hour + world_dt * hour_rate * _time_speed_mul, 24.0)
-			_update_lighting()
-		if _dbg_time_label != null:
-			var hh := int(floor(_hour)) % 24
-			var mm := int(floor((_hour - floor(_hour)) * 60.0)) % 60
-			var spd_s := "暂停" if _clock_paused else ("%dx" % int(_time_speed_mul))
-			_dbg_time_label.text = "测试时间 %02d:%02d [%s]" % [hh, mm, spd_s]
-		combat.tick(
-			world_dt,
-			func(): return hud.hotbar.count_item_in_hotbar("ammo") > 0,
-			func(): return hud.hotbar.consume_one_in_hotbar("ammo")
-		)
-		rv.tick_visuals(delta, player_pos)
-		apt.update(player_pos, world_dt, _renderer.layer_spacing)
-		_rain_timer -= world_dt
-		if _rain_timer <= 0.0:
-			_rain_active = not _rain_active
-			_rain_timer = randf_range(38.0, 68.0) if _rain_active else randf_range(55.0, 95.0)
-		_rain_intensity = lerpf(_rain_intensity, 1.0 if _rain_active else 0.0, minf(1.0, world_dt * 1.15))
-		# Ground wets smoothly during rain and dries slowly afterward so puddles linger naturally!
-		if _rain_active:
-			_rain_wetness = minf(1.0, _rain_wetness + world_dt * 0.18 * _rain_intensity)
+
+func _simulate(world_dt: float, delta: float) -> void:
+	# Live survival physiology: nearby zombies & night raise stress; calm recovers; high infection slowly spreads
+	var near_z := 0
+	for a in crowd.residents:
+		if a.infected and not a.fallen and a.pos.distance_squared_to(player_pos) < 8100.0:
+			near_z += 1
+	var stress_rate := float(near_z) * 2.8 + _night_mix * 0.8 - 2.2
+	stress = clampf(stress + stress_rate * world_dt, 0.0, 100.0)
+	if infection > 25.0:
+		infection = minf(100.0, infection + 0.35 * world_dt)
+	# Continuous battery drain while handheld flashlight is switched ON!
+	if _flashlight_active():
+		flashlight_battery = maxf(0.0, flashlight_battery - world_dt * 2.4)
+		if flashlight_battery <= 0.0:
+			flashlight_on = false
+			combat.play_sfx(CombatSystem.SFX_RELOADS[0], -12.0, 0.2)
+	if not _clock_paused:
+		# Daytime (06:00..18:00) = 12 real minutes (12h / 720s); Nighttime (18:00..06:00) = 5 real minutes (12h / 300s)!
+		var hour_rate := (12.0 / 720.0) if (_hour >= 6.0 and _hour < 18.0) else (12.0 / 300.0)
+		_hour = fposmod(_hour + world_dt * hour_rate * _time_speed_mul, 24.0)
+		_update_lighting()
+	if _dbg_time_label != null:
+		var hh := int(floor(_hour)) % 24
+		var mm := int(floor((_hour - floor(_hour)) * 60.0)) % 60
+		var spd_s := "暂停" if _clock_paused else ("%dx" % int(_time_speed_mul))
+		_dbg_time_label.text = "测试时间 %02d:%02d [%s]" % [hh, mm, spd_s]
+	combat.tick(
+		world_dt,
+		func(): return hud.hotbar.count_item_in_hotbar("ammo") > 0,
+		func(): return hud.hotbar.consume_one_in_hotbar("ammo")
+	)
+	rv.tick_visuals(delta, player_pos)
+	apt.update(player_pos, world_dt, _renderer.layer_spacing)
+	_rain_timer -= world_dt
+	if _rain_timer <= 0.0:
+		_rain_active = not _rain_active
+		_rain_timer = randf_range(38.0, 68.0) if _rain_active else randf_range(55.0, 95.0)
+	_rain_intensity = lerpf(_rain_intensity, 1.0 if _rain_active else 0.0, minf(1.0, world_dt * 1.15))
+	# Ground wets smoothly during rain and dries slowly afterward so puddles linger naturally!
+	if _rain_active:
+		_rain_wetness = minf(1.0, _rain_wetness + world_dt * 0.18 * _rain_intensity)
+	else:
+		_rain_wetness = maxf(0.0, _rain_wetness - world_dt * 0.045)
+	# Occasional soft distant thunderstorm flash during heavy rain
+	if _rain_intensity > 0.65:
+		_lightning_cd -= world_dt
+		if _lightning_cd <= 0.0:
+			_rain_lightning = 1.0
+			_lightning_cd = randf_range(11.0, 24.0)
+	_rain_lightning = maxf(0.0, _rain_lightning - world_dt * 3.8)
+	# Ultra-lightweight world-space pixel raindrop splashes on wet road & RV roof (capped pool, zero GC spike)
+	if _rain_intensity > 0.15 and _renderer.particles.size() < 96:
+		_rain_splash_acc += world_dt * (22.0 * _rain_intensity)
+		while _rain_splash_acc >= 1.0:
+			_rain_splash_acc -= 1.0
+			var sp_pos := _camera.position + Vector2(randf_range(-190.0, 190.0), randf_range(-125.0, 125.0))
+			if not WorldData.SHOP_INTERIOR_RECT.has_point(sp_pos):
+				var on_rv := rv.is_point_inside(sp_pos)
+				var splash_z := 24.0 if on_rv else 0.5
+				var sc_col := Color(0.76, 0.88, 0.98, 0.72 * _rain_intensity) if _night_mix < 0.5 else Color(0.58, 0.76, 0.96, 0.65 * _rain_intensity)
+				_renderer.particles.append({
+					"pos": sp_pos, "vel": Vector2(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0)),
+					"z": splash_z, "vz": randf_range(12.0, 22.0), "size": randf_range(1.2, 2.0),
+					"col": sc_col, "life": randf_range(0.14, 0.24), "max_life": 0.24,
+				})
+	_ground_mat.set_shader_parameter("u_rain_intensity", _rain_intensity)
+	_ground_mat.set_shader_parameter("u_wetness", _rain_wetness)
+	# Fully dry frames are transparent in rain_screen.gdshader.
+	_rain_overlay.visible = _rain_intensity > 0.005
+	if _rain_overlay.visible:
+		var indoor_mix := 1.0 if (rv.is_point_inside(player_pos) or WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)) else 0.0
+		var wind_slant := (0.28 if _gust else 0.16) + sin(_elapsed * 0.65) * 0.05
+		_rain_mat.set_shader_parameter("u_rain_intensity", _rain_intensity)
+		_rain_mat.set_shader_parameter("u_wind", wind_slant)
+		_rain_mat.set_shader_parameter("u_cam_pos", _camera.position)
+		_rain_mat.set_shader_parameter("u_indoor_mix", indoor_mix)
+		_rain_mat.set_shader_parameter("u_night_mix", _night_mix)
+		_rain_mat.set_shader_parameter("u_lightning", _rain_lightning)
+	if rv.tick_rain_and_water(world_dt, _rain_intensity):
+		var xp_spg := get_viewport().get_canvas_transform() * (rv.water_tank_pos() + Vector2.UP.rotated(_cam_angle) * 28.0)
+		hud.spawn_float_toast(xp_spg, "蓄水过滤海绵已耗尽！请更换新海绵", Color("f26854"))
+	if hud.water_tank.is_open:
+		hud.water_tank.sync_live(rv.rain_water, rv.sponge_durability, hud.backpack.count_item_total("sponge") > 0, _rain_active, rv.water_slosh)
+	if rv.driving:
+		# Hold F for 0.55s to smoothly exit driver's seat (E stays free for camera rotation; RMB toggles headlights)
+		if Input.is_physical_key_pressed(KEY_F) and not hud.radio_menu.is_open:
+			_exit_drive_hold_t += delta
+			if _exit_drive_hold_t >= 0.55:
+				_exit_drive_hold_t = 0.0
+				rv.start_sit_out_transit()
+				combat.play_sfx(SFX_DOOR, -5.0, 0.06)
 		else:
-			_rain_wetness = maxf(0.0, _rain_wetness - world_dt * 0.045)
-		# Occasional soft distant thunderstorm flash during heavy rain
-		if _rain_intensity > 0.65:
-			_lightning_cd -= world_dt
-			if _lightning_cd <= 0.0:
-				_rain_lightning = 1.0
-				_lightning_cd = randf_range(11.0, 24.0)
-		_rain_lightning = maxf(0.0, _rain_lightning - world_dt * 3.8)
-		# Ultra-lightweight world-space pixel raindrop splashes on wet road & RV roof (capped pool, zero GC spike)
-		if _rain_intensity > 0.15 and _renderer.particles.size() < 96:
-			_rain_splash_acc += world_dt * (22.0 * _rain_intensity)
-			while _rain_splash_acc >= 1.0:
-				_rain_splash_acc -= 1.0
-				var sp_pos := _camera.position + Vector2(randf_range(-190.0, 190.0), randf_range(-125.0, 125.0))
-				if not WorldData.SHOP_INTERIOR_RECT.has_point(sp_pos):
-					var on_rv := rv.is_point_inside(sp_pos)
-					var splash_z := 24.0 if on_rv else 0.5
-					var sc_col := Color(0.76, 0.88, 0.98, 0.72 * _rain_intensity) if _night_mix < 0.5 else Color(0.58, 0.76, 0.96, 0.65 * _rain_intensity)
-					_renderer.particles.append({
-						"pos": sp_pos, "vel": Vector2(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0)),
-						"z": splash_z, "vz": randf_range(12.0, 22.0), "size": randf_range(1.2, 2.0),
-						"col": sc_col, "life": randf_range(0.14, 0.24), "max_life": 0.24,
-					})
-		_ground_mat.set_shader_parameter("u_rain_intensity", _rain_intensity)
-		_ground_mat.set_shader_parameter("u_wetness", _rain_wetness)
-		# Fully dry frames are transparent in rain_screen.gdshader.
-		_rain_overlay.visible = _rain_intensity > 0.005
-		if _rain_overlay.visible:
-			var indoor_mix := 1.0 if (rv.is_point_inside(player_pos) or WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)) else 0.0
-			var wind_slant := (0.28 if _gust else 0.16) + sin(_elapsed * 0.65) * 0.05
-			_rain_mat.set_shader_parameter("u_rain_intensity", _rain_intensity)
-			_rain_mat.set_shader_parameter("u_wind", wind_slant)
-			_rain_mat.set_shader_parameter("u_cam_pos", _camera.position)
-			_rain_mat.set_shader_parameter("u_indoor_mix", indoor_mix)
-			_rain_mat.set_shader_parameter("u_night_mix", _night_mix)
-			_rain_mat.set_shader_parameter("u_lightning", _rain_lightning)
-		if rv.tick_rain_and_water(world_dt, _rain_intensity):
-			var xp_spg := get_viewport().get_canvas_transform() * (rv.water_tank_pos() + Vector2.UP.rotated(_cam_angle) * 28.0)
-			hud.spawn_float_toast(xp_spg, "蓄水过滤海绵已耗尽！请更换新海绵", Color("f26854"))
-		if hud.water_tank.is_open:
-			hud.water_tank.sync_live(rv.rain_water, rv.sponge_durability, hud.backpack.count_item_total("sponge") > 0, _rain_active, rv.water_slosh)
-		if rv.driving:
-			# Hold F for 0.55s to smoothly exit driver's seat (E stays free for camera rotation; RMB toggles headlights)
-			if Input.is_physical_key_pressed(KEY_F) and not hud.radio_menu.is_open:
-				_exit_drive_hold_t += delta
-				if _exit_drive_hold_t >= 0.55:
-					_exit_drive_hold_t = 0.0
-					rv.start_sit_out_transit()
-					combat.play_sfx(SFX_DOOR, -5.0, 0.06)
-			else:
-				_exit_drive_hold_t = maxf(0.0, _exit_drive_hold_t - delta * 3.0)
-			var dres := rv.tick_driving(world_dt, world, crowd, combat, _renderer)
-			player_pos = rv.driver_seated_world_pos()
-			_lower_angle = rv.angle
-			_player_angle = rv.angle + rv.steer * 0.28
+			_exit_drive_hold_t = maxf(0.0, _exit_drive_hold_t - delta * 3.0)
+		var dres := rv.tick_driving(world_dt, world, crowd, combat, _renderer)
+		player_pos = rv.driver_seated_world_pos()
+		_lower_angle = rv.angle
+		_player_angle = rv.angle + rv.steer * 0.28
+		_player_row = 0
+		_upper_row = 14
+		_player_spacing = rv.seat_spacing_mul
+		_player_lean = rv.suspension_lean * 0.55 + Vector2.RIGHT.rotated(rv.angle) * 0.65
+		if float(dres.hitstop) > 0.0:
+			_hitstop = maxf(_hitstop, float(dres.hitstop))
+		if float(dres.shake) > 0.0:
+			_shake = maxf(_shake, float(dres.shake))
+			_shake_dir = Vector2(dres.shake_dir)
+	elif rv.is_in_transit():
+		var tres := rv.tick_transit(world_dt)
+		player_pos = Vector2(tres.pos)
+		var tdir: Vector2 = tres.dir
+		var sitting_pose := bool(tres.get("is_sitting", false))
+		if sitting_pose:
+			_lower_angle = lerp_angle(_lower_angle, rv.angle, minf(1.0, world_dt * 16.0))
+			_player_angle = lerp_angle(_player_angle, rv.angle, minf(1.0, world_dt * 18.0))
 			_player_row = 0
 			_upper_row = 14
 			_player_spacing = rv.seat_spacing_mul
-			_player_lean = rv.suspension_lean * 0.55 + Vector2.RIGHT.rotated(rv.angle) * 0.65
-			if float(dres.hitstop) > 0.0:
-				_hitstop = maxf(_hitstop, float(dres.hitstop))
-			if float(dres.shake) > 0.0:
-				_shake = maxf(_shake, float(dres.shake))
-				_shake_dir = Vector2(dres.shake_dir)
-		elif rv.is_in_transit():
-			var tres := rv.tick_transit(world_dt)
-			player_pos = Vector2(tres.pos)
-			var tdir: Vector2 = tres.dir
-			var sitting_pose := bool(tres.get("is_sitting", false))
-			if sitting_pose:
-				_lower_angle = lerp_angle(_lower_angle, rv.angle, minf(1.0, world_dt * 16.0))
-				_player_angle = lerp_angle(_player_angle, rv.angle, minf(1.0, world_dt * 18.0))
-				_player_row = 0
-				_upper_row = 14
-				_player_spacing = rv.seat_spacing_mul
-				_player_lean = Vector2.RIGHT.rotated(rv.angle) * 0.65
-			else:
-				if tdir.length_squared() > 0.01:
-					_lower_angle = lerp_angle(_lower_angle, tdir.angle(), minf(1.0, world_dt * 18.0))
-					_player_angle = lerp_angle(_player_angle, tdir.angle(), minf(1.0, world_dt * 18.0))
-				_player_anim_t += world_dt * 11.0
-				_player_row = 1 + (int(floor(_player_anim_t)) % 8)
-				_upper_row = _player_row
-				_player_spacing = rv.seat_spacing_mul
-				_player_lean = _player_lean.lerp(Vector2.ZERO, minf(1.0, world_dt * 10.0))
-			var fin := String(tres.get("finished_mode", ""))
-			if fin == "enter":
-				combat.play_sfx(SFX_DOOR, -6.0, 0.08)
-			elif fin == "sit_in" or fin == "cab_enter":
-				_player_squash = Vector2(1.12, 0.88)
-				combat.play_sfx(SFX_DOOR, -5.0, 0.06)
-				var xp := get_viewport().get_canvas_transform() * (rv.pos + Vector2.UP.rotated(_cam_angle) * 26.0)
-				hud.spawn_float_toast(xp, "驾驶房车 · WASD行驶 / 空格手刹 / 右键大灯 / 长按F离开", Color("f4d474"))
-			elif fin == "sit_out":
-				_player_squash = Vector2(0.92, 1.10)
-		elif not hud.backpack.is_open:
-			_tick_player(world_dt)
+			_player_lean = Vector2.RIGHT.rotated(rv.angle) * 0.65
 		else:
-			# Synchronize in-world character pose with BackpackUI: crouched, leaning forward & rummaging in low-poly bag!
-			_interact_t = maxf(0.0, _interact_t - world_dt)
-			_player_row = 0
-			_upper_row = 14
-			_player_spacing = lerpf(_player_spacing, 0.86, minf(1.0, delta * 10.0))
-			var fwd := Vector2.RIGHT.rotated(_lower_angle)
-			var rummage_sway := sin(_elapsed * 8.5) * 0.16 + hud.backpack._char_hand_cur.x * 0.35
-			_player_angle = lerp_angle(_player_angle, _lower_angle + rummage_sway, minf(1.0, delta * 14.0))
-			_player_lean = _player_lean.lerp(fwd * 1.35, minf(1.0, delta * 10.0))
-		var sun_active := (_hour >= 6.0 and _hour < 18.0)
-		rv.road_layer = world.terrain.update_road_layer(rv.pos, rv.road_layer)
-		rv.terrain_z = world.terrain.get_elevation(rv.pos, rv.road_layer)
-		rv.slope_vec = rv.slope_vec.lerp(world.terrain.get_slope_vec(rv.pos, rv.road_layer), minf(1.0, world_dt * 10.0))
-		player_road_layer = rv.road_layer if rv.driving else world.terrain.update_road_layer(player_pos, player_road_layer)
-		player_terrain_z = rv.terrain_z if rv.driving else world.terrain.get_elevation(player_pos, player_road_layer)
-		world.terrain.tick_cutaways(world_dt, player_pos, player_road_layer)
-		_startle_sfx_cd = maxf(0.0, _startle_sfx_cd - world_dt)
-		if not world.shop_door.is_empty() and float(world.shop_door.hit_t) > 0.0:
-			world.shop_door.hit_t = maxf(0.0, float(world.shop_door.hit_t) - world_dt)
-		var actor_z := _current_actor_z()
-		var player_lit := _flashlight_active() or light_probe.can_interact_at(player_pos, actor_z + 8.0)
-		crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed, player_lit, _on_zombie_startle, _on_zombie_dark_sound, _on_zombie_wall_slam, actor_z)
-		_tick_fx(world_dt)
-		_tick_interaction()
+			if tdir.length_squared() > 0.01:
+				_lower_angle = lerp_angle(_lower_angle, tdir.angle(), minf(1.0, world_dt * 18.0))
+				_player_angle = lerp_angle(_player_angle, tdir.angle(), minf(1.0, world_dt * 18.0))
+			_player_anim_t += world_dt * 11.0
+			_player_row = 1 + (int(floor(_player_anim_t)) % 8)
+			_upper_row = _player_row
+			_player_spacing = rv.seat_spacing_mul
+			_player_lean = _player_lean.lerp(Vector2.ZERO, minf(1.0, world_dt * 10.0))
+		var fin := String(tres.get("finished_mode", ""))
+		if fin == "enter":
+			combat.play_sfx(SFX_DOOR, -6.0, 0.08)
+		elif fin == "sit_in" or fin == "cab_enter":
+			_player_squash = Vector2(1.12, 0.88)
+			combat.play_sfx(SFX_DOOR, -5.0, 0.06)
+			var xp := get_viewport().get_canvas_transform() * (rv.pos + Vector2.UP.rotated(_cam_angle) * 26.0)
+			hud.spawn_float_toast(xp, "驾驶房车 · WASD行驶 / 空格手刹 / 右键大灯 / 长按F离开", Color("f4d474"))
+		elif fin == "sit_out":
+			_player_squash = Vector2(0.92, 1.10)
+	elif not hud.backpack.is_open:
+		_tick_player(world_dt)
+	else:
+		# Synchronize in-world character pose with BackpackUI: crouched, leaning forward & rummaging in low-poly bag!
+		_interact_t = maxf(0.0, _interact_t - world_dt)
+		_player_row = 0
+		_upper_row = 14
+		_player_spacing = lerpf(_player_spacing, 0.86, minf(1.0, delta * 10.0))
+		var fwd := Vector2.RIGHT.rotated(_lower_angle)
+		var rummage_sway := sin(_elapsed * 8.5) * 0.16 + hud.backpack._char_hand_cur.x * 0.35
+		_player_angle = lerp_angle(_player_angle, _lower_angle + rummage_sway, minf(1.0, delta * 14.0))
+		_player_lean = _player_lean.lerp(fwd * 1.35, minf(1.0, delta * 10.0))
+	var sun_active := (_hour >= 6.0 and _hour < 18.0)
+	rv.road_layer = world.terrain.update_road_layer(rv.pos, rv.road_layer)
+	rv.terrain_z = world.terrain.get_elevation(rv.pos, rv.road_layer)
+	rv.slope_vec = rv.slope_vec.lerp(world.terrain.get_slope_vec(rv.pos, rv.road_layer), minf(1.0, world_dt * 10.0))
+	player_road_layer = rv.road_layer if rv.driving else world.terrain.update_road_layer(player_pos, player_road_layer)
+	player_terrain_z = rv.terrain_z if rv.driving else world.terrain.get_elevation(player_pos, player_road_layer)
+	world.terrain.tick_cutaways(world_dt, player_pos, player_road_layer)
+	_startle_sfx_cd = maxf(0.0, _startle_sfx_cd - world_dt)
+	if not world.shop_door.is_empty() and float(world.shop_door.hit_t) > 0.0:
+		world.shop_door.hit_t = maxf(0.0, float(world.shop_door.hit_t) - world_dt)
+	var actor_z := _current_actor_z()
+	var player_lit := _flashlight_active() or light_probe.can_interact_at(player_pos, actor_z + 8.0)
+	crowd.tick(world_dt, player_pos, _dead, _immunity > 0.0, _on_player_hit, _on_zombie_blood_drip, sun_active, _renderer.sun_dir, _on_zombie_sun_burn_fx, _on_destructible_bashed, player_lit, _on_zombie_startle, _on_zombie_dark_sound, _on_zombie_wall_slam, actor_z)
+	_tick_merchant_trade(world_dt)
+	npc_manager.tick(world_dt, crowd, combat, world)
+	_tick_fx(world_dt)
+	_tick_interaction()
 
-	_tick_camera(delta)
-	_render_frame()
 
+func _update_hud_and_holds(world_dt: float) -> void:
 	# Update Directional Aim-Cone Dark Mask shader (120 deg -> 45 deg smooth convergence around player's facing!)
 	var vp_sz := get_viewport_rect().size
 	var xform := get_viewport().get_canvas_transform()
@@ -1582,31 +1722,29 @@ func _process(delta: float) -> void:
 	elif not rv.show_turntable_ghost or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_tt_place_hold_t = 0.0
 
-	# World-space circular search progress ring (identical for Convenience Store & RV containers!)
+	# World-space circular HOLD progress ring (0.5s hold-to-trade with MerchantNpc only; search/lockpick open on click!)
 	if not _active_search.is_empty():
-		var sc: Dictionary = _active_search.container
-		var ring_base: Vector2 = sc.pos
-		var dist_p := player_pos.distance_to(ring_base)
-		if _dead or hud.backpack.is_open or hud.radio_menu.is_open or dist_p > 52.0:
+		var mr: MerchantNpc = _active_search.get("ref") as MerchantNpc
+		var holding_lmb := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		if mr == null or not mr.alive or mr.has_traded or _dead or hud.backpack.is_open or hud.radio_menu.is_open or player_pos.distance_to(mr.pos) > 52.0 or not holding_lmb:
+			if mr != null:
+				mr.is_waving_player = false
 			_active_search = {}
 			hud.search_ring.set_search_state(false, Vector2.ZERO, 0.0)
 		else:
+			mr.is_waving_player = true
+			mr.vel = Vector2.ZERO
+			mr.angle = lerp_angle(mr.angle, (player_pos - mr.pos).angle(), minf(1.0, world_dt * 14.0))
 			_active_search.t = float(_active_search.t) + world_dt
 			var dur: float = maxf(0.05, float(_active_search.dur))
-			var prog := clampf(float(_active_search.t) / dur, 0.0, 1.0)
-			var is_rv_cont := sc.has("local_pos")
-			var base_elev := rv.terrain_z if is_rv_cont else (apt.player_z if sc.has("unit_id") else 0.0)
-			var ring_h := (float(sc.get("world_slices", 14)) * 0.55 * _renderer.layer_spacing) * (RvSystem.RV_SCALE * RvSystem.RV_SP_MUL if is_rv_cont else 1.0) + base_elev
-			var ring_world: Vector2 = ring_base + up_dir * ring_h
-			hud.search_ring.set_search_state(true, xform * ring_world, prog, "搜索中")
+			var ring_world: Vector2 = mr.pos + up_dir * (mr.climb_z + 20.0)
+			hud.search_ring.set_search_state(true, xform * ring_world, clampf(float(_active_search.t) / dur, 0.0, 1.0), "交易")
 			if float(_active_search.t) >= dur:
-				sc.searched_world = true
 				_active_search = {}
 				hud.search_ring.set_search_state(false, Vector2.ZERO, 0.0)
-				_spawn_grab_ripple(ring_base, 10.0)
-				combat.play_sfx(SFX_DOOR, -4.5, 0.08)
-				hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
-				hud.backpack.open_with_container(sc)
+				_spawn_grab_ripple(mr.pos, 10.0)
+				mr.is_waving_player = false
+				_open_merchant_trade_now(mr)
 	elif rv.driving and _exit_drive_hold_t > 0.02:
 		var exit_world: Vector2 = rv.driver_seated_world_pos() + up_dir * (26.0 + rv.terrain_z)
 		hud.search_ring.set_search_state(true, xform * exit_world, clampf(_exit_drive_hold_t / 0.55, 0.0, 1.0), "长按F离座")
@@ -2030,6 +2168,20 @@ func _spawn_dust(pos: Vector2, count: int) -> void:
 		})
 
 
+var _stack_alpha_cache: Dictionary = {}  # tex_instance_id -> Image (lazy, zero per-frame alloc)
+
+
+func _get_cached_tex_image(tex: Texture2D) -> Image:
+	if tex == null:
+		return null
+	var tid := tex.get_instance_id()
+	if _stack_alpha_cache.has(tid):
+		return _stack_alpha_cache[tid] as Image
+	var img := tex.get_image()
+	_stack_alpha_cache[tid] = img
+	return img
+
+
 func _mouse_in_stack(
 	mouse_world: Vector2,
 	pos: Vector2,
@@ -2040,23 +2192,59 @@ func _mouse_in_stack(
 	spacing_mul: float = 1.0,
 	z_offset: float = 0.0,
 	pad: float = 2.0,
-	lean_vec: Vector2 = Vector2.ZERO
+	lean_vec: Vector2 = Vector2.ZERO,
+	rows: int = 1
 ) -> bool:
-	# Exact 2.5D stacked-volume hit test: sweeps the item's rotated footprint from bottom slice to top slice
-	# along camera up_dir + optional slope/suspension lean_vec so hovering ANYWHERE inside the visual outline
-	# triggers cleanly at any 360-deg angle and elevation!
+	# EXACT pixel-accurate 2.5D stacked-volume hit test matching StackRenderer2D:727!
+	# - Properly divides texture height by `rows` (fixes 15x multi-row character sheets!)
+	# - Uses exact `lean_vec * 5.0` multiplier (fixes RV/slope offset!)
+	# - Rejects empty transparent corners (fixes bottom-left ghost hover permanently!)
+	if tex == null:
+		return false
+	var n_slices := maxi(1, slices)
+	var n_rows := maxi(1, rows)
+	var tw := tex.get_width()
+	var th := tex.get_height()
+	var f_sw := float(tw) / float(n_slices)
+	var f_sh := float(th) / float(n_rows)
+	var sw := f_sw * sc.x
+	var sh := f_sh * sc.y
 	var up_dir := Vector2.UP.rotated(_cam_angle)
-	var sw := (float(tex.get_width()) / float(maxi(1, slices))) * sc.x
-	var sh := float(tex.get_height()) * sc.y
-	var total_h := float(maxi(0, slices - 1)) * _renderer.layer_spacing * spacing_mul * sc.y
+	var step_h := _renderer.layer_spacing * spacing_mul * sc.y
 	var p_bot := pos + up_dir * z_offset
-	var p_top := p_bot + up_dir * total_h + lean_vec
+	var p_top := p_bot + up_dir * (step_h * float(n_slices - 1)) + lean_vec * 5.0
+
+	# Fast broad-phase swept AABB rejection (tight padding)
+	var tight_pad := minf(pad, 1.0)
 	var seg := p_top - p_bot
 	var seg_l2 := seg.length_squared()
-	var t := clampf((mouse_world - p_bot).dot(seg) / seg_l2, 0.0, 1.0) if seg_l2 > 0.001 else 0.0
-	var closest := p_bot + seg * t
-	var local_d := (mouse_world - closest).rotated(-rot)
-	return absf(local_d.x) <= (sw * 0.5 + pad) and absf(local_d.y) <= (sh * 0.5 + pad)
+	var t_broad := clampf((mouse_world - p_bot).dot(seg) / seg_l2, 0.0, 1.0) if seg_l2 > 0.001 else 0.0
+	var closest := p_bot + seg * t_broad
+	var local_broad := (mouse_world - closest).rotated(-rot)
+	if absf(local_broad.x) > (sw * 0.5 + tight_pad) or absf(local_broad.y) > (sh * 0.5 + tight_pad):
+		return false
+
+	# Exact per-slice pixel alpha check (top-to-bottom): ONLY true if cursor is over real opaque pixels!
+	var img := _get_cached_tex_image(tex)
+	if img == null or img.is_empty():
+		return true
+	var inv_max := 1.0 / float(maxi(1, n_slices - 1))
+	var inv_sx := 1.0 / maxf(0.001, sc.x)
+	var inv_sy := 1.0 / maxf(0.001, sc.y)
+	var i := n_slices - 1
+	while i >= 0:
+		var frac := float(i) * inv_max
+		var lp := p_bot + up_dir * (step_h * float(i)) + lean_vec * (frac * 5.0)
+		var l_d := (mouse_world - lp).rotated(-rot)
+		var lx := l_d.x * inv_sx + f_sw * 0.5
+		var ly := l_d.y * inv_sy + f_sh * 0.5
+		if lx >= 0.0 and lx < f_sw and ly >= 0.0 and ly < f_sh:
+			var px := clampi(int(floor(float(i) * f_sw + lx)), 0, tw - 1)
+			var py := clampi(int(floor(ly)), 0, int(f_sh) - 1)
+			if img.get_pixel(px, py).a > 0.15:
+				return true
+		i -= 1
+	return false
 
 
 func _hover_item_id_for(hov: Dictionary) -> String:
@@ -2125,23 +2313,6 @@ func _tick_interaction() -> void:
 			var hz := _current_actor_z() + 6.0
 			if not _is_target_lit_enough(hpos, hz):
 				_hovered_interact = {}
-
-
-func _is_misc_pickup_visible(mp: Dictionary) -> bool:
-	var af := int(mp.get("apt_floor", 0))
-	if af <= 0:
-		return true
-	if af == 6:
-		return apt.roof_alpha > 0.08
-	if af > apt.floor_alpha.size() or apt.floor_alpha[af - 1] <= 0.08:
-		return false
-	var au := int(mp.get("apt_unit", 0))
-	if au == 0:
-		return true
-	if apt.active_unit_id != au:
-		return false
-	var ar := String(mp.get("apt_room", ""))
-	return ar == "" or float(apt.room_cap_alpha.get(ar, 1.0)) < 0.85
 
 
 func _is_misc_pickup_hoverable(mp: Dictionary) -> bool:
@@ -2305,6 +2476,22 @@ func _find_hover_candidate() -> void:
 				return
 		return
 
+	# Merchant NPC interaction (supports BOTH BUY & SELL merchants in npc_manager!)
+	if _trade_phase.is_empty():
+		for npc in npc_manager.npcs:
+			if npc is MerchantNpc and npc.alive and not (npc as MerchantNpc).has_traded:
+				var mpos := npc.pos
+				if _mouse_in_stack(mouse_world, mpos, npc.angle, npc.tex, 24, Vector2.ONE, npc.height_scale, npc.climb_z, 1.5, Vector2.ZERO, 15) and _has_line_of_sight(player_pos, mpos, true):
+					var md := player_pos.distance_to(mpos)
+					if md <= 72.0:
+						_hovered_interact = {
+							"kind": "npc_merchant", "ref": npc,
+							"name": npc.display_name, "action": "交易",
+							"in_range": md <= 44.0,
+							"pos": mpos, "top_z": npc.climb_z + 22.0,
+						}
+						return
+
 	var barber := world.barber
 	if _mouse_in_stack(mouse_world, barber.door_leaf_center(), barber.door_angle, BarberShop.DOOR, BarberShop.DOOR_SLICES) and _has_line_of_sight(player_pos, BarberShop.DOOR_CENTER, true):
 		_hovered_interact = {
@@ -2325,10 +2512,10 @@ func _find_hover_candidate() -> void:
 		}
 		return
 
-	# 4. Small World Pickups (exact stacked silhouette hit test with 3px comfort pad!)
+	# 4. Small World Pickups (exact stacked silhouette hit test matching live 1.3x enlarged scale!)
 	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
 		var rpos: Vector2 = world.revolver_pickup.pos
-		if _mouse_in_stack(mouse_world, rpos, 0.35, ItemCatalog.world_tex("revolver"), ItemCatalog.world_slices("revolver"), Vector2.ONE, 1.0, float(world.revolver_pickup.z_offset), 3.0) and player_pos.distance_to(rpos) <= _item_detect_range(rpos):
+		if _mouse_in_stack(mouse_world, rpos, 0.35, ItemCatalog.world_tex("revolver"), ItemCatalog.world_slices("revolver"), _world_view.pickup_scale("revolver"), 1.0, float(world.revolver_pickup.z_offset), 3.0) and player_pos.distance_to(rpos) <= _item_detect_range(rpos):
 			_hovered_interact = {
 				"kind": "revolver", "name": ".38 左轮手枪", "action": "拾取",
 				"in_range": player_pos.distance_to(rpos) <= 38.0,
@@ -2338,7 +2525,7 @@ func _find_hover_candidate() -> void:
 
 	if not world.flashlight_pickup.is_empty() and not world.flashlight_pickup.collected:
 		var fpos: Vector2 = world.flashlight_pickup.pos
-		if _mouse_in_stack(mouse_world, fpos, 0.25, ItemCatalog.world_tex("flashlight"), ItemCatalog.world_slices("flashlight"), Vector2.ONE, 1.0, float(world.flashlight_pickup.z_offset), 3.0) and player_pos.distance_to(fpos) <= _item_detect_range(fpos):
+		if _mouse_in_stack(mouse_world, fpos, 0.25, ItemCatalog.world_tex("flashlight"), ItemCatalog.world_slices("flashlight"), _world_view.pickup_scale("flashlight"), 1.0, float(world.flashlight_pickup.z_offset), 3.0) and player_pos.distance_to(fpos) <= _item_detect_range(fpos):
 			_hovered_interact = {
 				"kind": "flashlight", "name": "手电筒", "action": "拾取",
 				"in_range": player_pos.distance_to(fpos) <= 38.0,
@@ -2349,7 +2536,7 @@ func _find_hover_candidate() -> void:
 	for b in world.bottles:
 		if b.collected:
 			continue
-		if _mouse_in_stack(mouse_world, b.pos, 0.0, WorldData.TEX_BOTTLE, 5, Vector2.ONE, 1.0, float(b.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(b.pos) <= _item_detect_range(b.pos):
+		if _mouse_in_stack(mouse_world, b.pos, 0.0, WorldData.TEX_BOTTLE, 5, _world_view.pickup_scale("bottle", b), 1.0, float(b.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(b.pos) <= _item_detect_range(b.pos):
 			_hovered_interact = {
 				"kind": "bottle", "ref": b, "name": "矿泉水", "action": "拾取",
 				"in_range": player_pos.distance_to(b.pos) <= 38.0,
@@ -2360,7 +2547,7 @@ func _find_hover_candidate() -> void:
 	for ab in world.ammo_pickups:
 		if ab.collected:
 			continue
-		if _mouse_in_stack(mouse_world, ab.pos, 0.15, ItemCatalog.world_tex("ammo_box"), ItemCatalog.world_slices("ammo_box"), Vector2.ONE, 1.0, float(ab.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(ab.pos) <= _item_detect_range(ab.pos):
+		if _mouse_in_stack(mouse_world, ab.pos, 0.15, ItemCatalog.world_tex("ammo_box"), ItemCatalog.world_slices("ammo_box"), _world_view.pickup_scale("ammo_box", ab), 1.0, float(ab.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(ab.pos) <= _item_detect_range(ab.pos):
 			_hovered_interact = {
 				"kind": "ammo_box", "ref": ab, "name": ".38 弹药盒", "action": "拾取",
 				"in_range": player_pos.distance_to(ab.pos) <= 38.0,
@@ -2371,7 +2558,7 @@ func _find_hover_candidate() -> void:
 	for bt in world.battery_pickups:
 		if bt.collected:
 			continue
-		if _mouse_in_stack(mouse_world, bt.pos, 0.4, ItemCatalog.world_tex("battery"), ItemCatalog.world_slices("battery"), Vector2.ONE, 1.0, float(bt.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(bt.pos) <= _item_detect_range(bt.pos):
+		if _mouse_in_stack(mouse_world, bt.pos, 0.4, ItemCatalog.world_tex("battery"), ItemCatalog.world_slices("battery"), _world_view.pickup_scale("battery", bt), 1.0, float(bt.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(bt.pos) <= _item_detect_range(bt.pos):
 			_hovered_interact = {
 				"kind": "battery", "ref": bt, "name": "干电池", "action": "拾取",
 				"in_range": player_pos.distance_to(bt.pos) <= 38.0,
@@ -2383,7 +2570,7 @@ func _find_hover_candidate() -> void:
 		if mp.collected or not _is_misc_pickup_hoverable(mp):
 			continue
 		var vis := RvSystem.pickup_visual(String(mp.kind))
-		if _mouse_in_stack(mouse_world, Vector2(mp.pos), 0.2, vis.tex, int(vis.slices), Vector2.ONE, 1.0, float(mp.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(Vector2(mp.pos)) <= _item_detect_range(Vector2(mp.pos)):
+		if _mouse_in_stack(mouse_world, Vector2(mp.pos), 0.2, vis.tex, int(vis.slices), _world_view.pickup_scale("misc_pickup", mp), 1.0, float(mp.get("z_offset", 0.0)), 3.0) and player_pos.distance_to(Vector2(mp.pos)) <= _item_detect_range(Vector2(mp.pos)):
 			_hovered_interact = {
 				"kind": "misc_pickup", "ref": mp, "name": String(vis.name), "action": "拾取",
 				"in_range": player_pos.distance_to(Vector2(mp.pos)) <= 38.0,
@@ -2392,12 +2579,12 @@ func _find_hover_candidate() -> void:
 			return
 
 	# 5. Convenience Store Searchable Containers (exact stacked silhouette hit test!)
-	for cont in world.searchable_containers:
+	for cont in world.chunks.containers_near(world.searchable_containers, player_pos, MAX_DETECT_RANGE):
 		var cpos: Vector2 = cont.pos
 		var ctex: Texture2D = cont.tex_opened if bool(cont.searched_world) else cont.tex_closed
 		if _mouse_in_stack(mouse_world, cpos, 0.0, ctex, int(cont.world_slices), Vector2.ONE, 1.0, 0.0, 2.0) and _has_line_of_sight(player_pos, cpos):
 			var dist_p := player_pos.distance_to(cpos)
-			if dist_p <= maxf(58.0, _item_detect_range(cpos)):
+			if dist_p <= maxf(58.0, _item_detect_range(cpos, true)):
 				_hovered_interact = {
 					"kind": "container", "ref": cont,
 					"name": String(cont.name),
@@ -2481,139 +2668,9 @@ func _render_frame() -> void:
 	_draw_items.clear()
 	var facing_dir := Vector2.RIGHT.rotated(_player_angle)
 
-	for p in world.static_props:
-		_draw_items.append(p)
+	_draw_items.append_array(world.chunks.props_in_view(_camera.position, _renderer.view_radius()))
 
-	world.barber.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact.get("kind", "") == "barber_door")
-
-	# Searchable containers (outer silhouette outline ONLY when hovered or actively being searched!)
-	# Containers tagged `baked_in_shell` (like RV fridge/storage & BarberShop display cabinet) are already
-	# baked pixel-perfectly into their building shell -> ONLY emit an outline_only hover overlay when inside!
-	for cont in world.searchable_containers:
-		var cpos: Vector2 = cont.pos
-		var is_hov: bool = (not _hovered_interact.is_empty() and String(_hovered_interact.kind) == "container" and _hovered_interact.ref == cont)
-		var is_searching_this: bool = (not _active_search.is_empty() and _active_search.container == cont)
-		var is_baked := bool(cont.get("baked_in_shell", false))
-		if is_baked:
-			if not (is_hov or is_searching_this):
-				continue
-			if BarberShop.INTERIOR.has_point(cpos) and world.barber.roof_alpha >= 0.99:
-				continue
-			_draw_items.append({
-				"tex": cont.tex_closed,
-				"slices": int(cont.world_slices), "rows": 1, "row": 0,
-				"pos": cpos, "rot": 0.0, "scale": Vector2.ONE,
-				"spacing_mul": 1.0, "flash": 0.12 if is_searching_this else 0.0, "outline": 1.0,
-				"outline_only": true, "no_shadow": true,
-				"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
-			})
-			continue
-		var cout := 1.0 if (is_hov or is_searching_this) else 0.0
-		_draw_items.append({
-			"tex": cont.tex_opened if bool(cont.searched_world) else cont.tex_closed,
-			"slices": int(cont.world_slices), "rows": 1, "row": 0,
-			"pos": cpos, "rot": 0.0, "scale": Vector2.ONE,
-			"spacing_mul": 1.0, "flash": 0.12 if is_searching_this else 0.0, "outline": cout,
-			"lean_vec": Vector2.ZERO, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
-		})
-
-	var door_out := 1.0 if (String(_hovered_interact.get("kind", "")) == "door") else 0.0
-	var s_fx := WorldData.destructible_spring_fx(world.shop_door) if not world.shop_door.is_empty() else {"scale": Vector2.ONE, "lean": Vector2.ZERO, "rot_jolt": 0.0, "flash": 0.0}
-	_draw_items.append({
-		"tex": WorldData.TEX_DOOR_BROKEN if world.door_broken else WorldData.TEX_DOOR,
-		"slices": 26, "rows": 1, "row": 0,
-		"pos": WorldData.DOOR_POS, "rot": _door_angle + float(s_fx.rot_jolt), "scale": Vector2(s_fx.scale),
-		"spacing_mul": 1.0, "flash": float(s_fx.flash), "outline": door_out,
-		"lean_vec": Vector2(s_fx.lean), "crack_stage": int(world.shop_door.get("crack_stage", 0)),
-		"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
-	})
-
-	# Revolver, Flashlight, Batteries & .38 ammo box pickups (outer contour outline ONLY when mouse hovers inside their silhouette!)
-	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
-		var rpos: Vector2 = world.revolver_pickup.pos
-		var rout := 1.0 if (String(_hovered_interact.get("kind", "")) == "revolver") else 0.0
-		_draw_items.append({
-			"tex": ItemCatalog.world_tex("revolver"), "slices": ItemCatalog.world_slices("revolver"), "rows": 1, "row": 0,
-			"pos": rpos, "rot": 0.35, "scale": Vector2.ONE,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": rout,
-			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
-			"z_offset": float(world.revolver_pickup.z_offset), "_depth": 0.0,
-		})
-
-	if not world.flashlight_pickup.is_empty() and not world.flashlight_pickup.collected:
-		var fpos: Vector2 = world.flashlight_pickup.pos
-		var fout := 1.0 if (String(_hovered_interact.get("kind", "")) == "flashlight") else 0.0
-		_draw_items.append({
-			"tex": ItemCatalog.world_tex("flashlight"), "slices": ItemCatalog.world_slices("flashlight"), "rows": 1, "row": 0,
-			"pos": fpos, "rot": 0.25, "scale": Vector2.ONE,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": fout,
-			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
-			"z_offset": float(world.flashlight_pickup.z_offset), "_depth": 0.0,
-		})
-
-	for ab in world.ammo_pickups:
-		if ab.collected:
-			continue
-		var apos: Vector2 = ab.pos
-		var aout := 1.0 if (String(_hovered_interact.get("kind", "")) == "ammo_box" and _hovered_interact.get("ref") == ab) else 0.0
-		_draw_items.append({
-			"tex": ItemCatalog.world_tex("ammo_box"), "slices": ItemCatalog.world_slices("ammo_box"), "rows": 1, "row": 0,
-			"pos": apos, "rot": 0.15, "scale": Vector2.ONE,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": aout,
-			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
-			"z_offset": float(ab.get("z_offset", 0.0)), "_depth": 0.0,
-		})
-
-	for bt in world.battery_pickups:
-		if bt.collected:
-			continue
-		var btpos: Vector2 = bt.pos
-		var btout := 1.0 if (String(_hovered_interact.get("kind", "")) == "battery" and _hovered_interact.get("ref") == bt) else 0.0
-		_draw_items.append({
-			"tex": ItemCatalog.world_tex("battery"), "slices": ItemCatalog.world_slices("battery"), "rows": 1, "row": 0,
-			"pos": btpos, "rot": 0.4, "scale": Vector2.ONE,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": btout,
-			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
-			"z_offset": float(bt.get("z_offset", 0.0)), "_depth": 0.0,
-		})
-
-	for mp in world.misc_pickups:
-		if mp.collected or not _is_misc_pickup_visible(mp):
-			continue
-		var vis := RvSystem.pickup_visual(String(mp.kind))
-		var mpout := 1.0 if (String(_hovered_interact.get("kind", "")) == "misc_pickup" and _hovered_interact.get("ref") == mp) else 0.0
-		_draw_items.append({
-			"tex": vis.tex, "slices": int(vis.slices), "rows": 1, "row": 0,
-			"pos": Vector2(mp.pos), "rot": 0.2, "scale": Vector2.ONE,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": mpout,
-			"lean_vec": Vector2.ZERO, "no_shadow": int(mp.get("apt_floor", 0)) > 0,
-			"shadow_slice": 0, "lod_step": 1,
-			"z_offset": float(mp.get("z_offset", 0.0)), "_depth": 0.0,
-		})
-
-	# Convenience store roof + Chinese 2020s signboard (smoothly fades out when player enters!)
-	if _shop_roof_alpha > 0.004:
-		_draw_items.append({
-			"tex": WorldData.TEX_SHOP_ROOF, "slices": 12, "rows": 1, "row": 0,
-			"pos": WorldData.SHOP_POS, "rot": 0.0, "scale": Vector2.ONE,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
-			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
-			"z_offset": 32.0 * _renderer.layer_spacing, "opacity": _shop_roof_alpha,
-			"depth_bias": 48.0, "_depth": 0.0,
-		})
-
-	for b in world.bottles:
-		if b.collected:
-			continue
-		var bout := 1.0 if (String(_hovered_interact.get("kind", "")) == "bottle" and _hovered_interact.get("ref") == b) else 0.0
-		_draw_items.append({
-			"tex": WorldData.TEX_BOTTLE, "slices": 5, "rows": 1, "row": 0,
-			"pos": b.pos, "rot": 0.0, "scale": Vector2.ONE,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": bout,
-			"lean_vec": Vector2.ZERO, "shadow_slice": 0, "lod_step": 1,
-			"z_offset": float(b.get("z_offset", 0.0)), "_depth": 0.0,
-		})
-
+	_world_view.append_district(_draw_items, world, apt, _renderer, _hovered_interact, _active_search, _door_angle, _shop_roof_alpha)
 	for car in crowd.cars:
 		VehicleVisuals.append_traffic_car(_draw_items, car, _renderer.layer_spacing)
 
@@ -2635,73 +2692,8 @@ func _render_frame() -> void:
 			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})
 
-	# Severed zombie limbs (arms/legs with exposed white bone!)
-	for g in crowd.gibs:
-		_draw_items.append({
-			"tex": g.tex, "slices": 4, "rows": 1, "row": 0,
-			"pos": g.pos, "rot": g.rot, "scale": Vector2.ONE,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
-			"lean_vec": Vector2.ZERO, "z_offset": g.z, "no_shadow": true,
-			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
-		})
-
-	# Always render full continuous slices (lod_step = 1) so hordes NEVER develop horizontal gaps!
-	var dark_z_list: Array[Dictionary] = []
-	for actor in crowd.residents:
-		var z_apt_st := int(actor.get("apt_stage", -1))
-		var z_apt_u := int(actor.get("apt_unit", 0))
-		if z_apt_u > 0:
-			var in_door_seam := absf(float(actor.pos.x) - ApartmentBuildingSystem.APT_POS.x) <= 30.0
-			if apt.active_unit_id != z_apt_u and not (in_door_seam and apt.in_building and apt.stair_half_alpha[clampi(z_apt_st, 0, 10)] > 0.08):
-				continue
-		elif z_apt_st >= 0:
-			if (not apt.in_building and z_apt_st >= 1) or apt.stair_half_alpha[clampi(z_apt_st, 0, 10)] <= 0.08:
-				continue
-		var flat_corpse: bool = actor.fallen and float(actor.fall_t) >= 0.16
-		var hit_k := clampf(float(actor.hit_t) / 0.24, 0.0, 1.0)
-		var is_stagger: bool = actor.infected and hit_k > 0.0 and not actor.crawling and not actor.fallen
-		var u_ang: float = float(actor.get("upper_angle", actor.angle)) + (float(actor.hit_twist) * hit_k if is_stagger else 0.0)
-		var use_split: bool = is_stagger or (actor.infected and not actor.crawling and not actor.fallen and absf(angle_difference(float(actor.angle), u_ang)) > 0.05)
-		_draw_items.append({
-			"tex": actor.tex, "slices": 24, "rows": 23 if actor.infected else 15, "row": actor.row,
-			"pos": actor.pos, "rot": actor.angle, "scale": actor.squash,
-			"split_layer": 11 if use_split else -1,
-			"upper_rot": u_ang,
-			"upper_row": actor.row,
-			"spacing_mul": actor.spacing, "flash": float(actor.flash), "outline": 0.0,
-			"lean_vec": actor.lean, "z_offset": actor.climb_z,
-			"depth_bias": -12.0 if flat_corpse else 0.0,
-			"no_shadow": flat_corpse or z_apt_st >= 0,
-			"indoor_shadow": (not flat_corpse) and (z_apt_st >= 0),
-			"shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
-		})
-		# Dark-environment directional eerie green glow + subtle outer rim (exact same zero-cost shader pattern as player!)
-		if actor.infected and not actor.fallen and not bool(actor.get("skeleton", false)):
-			var d_sq: float = Vector2(actor.pos).distance_squared_to(player_pos)
-			if d_sq < 48400.0: # within 220u of player
-				var room_visible := true
-				if z_apt_u > 0 and apt.active_unit_id == z_apt_u and apt.units.has(z_apt_u):
-					var z_room: String = apt._room_at_world(bool(apt.units[z_apt_u].is_east), actor.pos)
-					if z_room != "" and float(apt.room_cap_alpha.get(z_room, 1.0)) >= 0.72:
-						room_visible = false
-				if room_visible:
-					var lum := light_probe.sample_luminance(actor.pos, float(actor.climb_z) + 12.0)
-					if lum < LightingProbe.MIN_INTERACT_LUMINANCE:
-						var dark_k := clampf((LightingProbe.MIN_INTERACT_LUMINANCE - lum) / 0.12, 0.0, 1.0)
-						var ai_st := String(actor.get("ai_state", "lurk"))
-						var alert_k := 1.0 if (ai_st == "frenzy" or ai_st == "startle") else 0.78
-						dark_z_list.append({
-							"pos": Vector2(actor.pos),
-							"z": float(actor.climb_z),
-							"dir": Vector2.RIGHT.rotated(u_ang),
-							"alpha": dark_k * alert_k,
-							"d_sq": d_sq,
-						})
-	if dark_z_list.size() > StackRenderer2D.MAX_DARK_Z:
-		dark_z_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.d_sq) < float(b.d_sq))
-
+	var dark_z_list := _world_view.append_crowd(_draw_items, crowd, apt, player_pos, light_probe)
 	# Hollow Cutaway 3x HD Class-C Motorhome: render floor INSIDE Z-bucketed sprite stack so it ALWAYS sits cleanly above overpass/hills!
-	_rv_floor.visible = false
 	_draw_items.append({
 		"tex": WorldData.TEX_RV_FLOOR, "slices": 1, "rows": 1, "row": 0,
 		"pos": rv.pos, "rot": rv.angle + rv.get_visual_pitch(_cam_angle),
@@ -2712,34 +2704,19 @@ func _render_frame() -> void:
 	})
 	rv.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search, player_pos, _cam_angle)
 	apt.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search)
-	# Slice 6 is the asphalt surface on the deck and ramps.
-	var asphalt_height := 6.0 * _renderer.layer_spacing
-	for strip in world.overpass_ramp_visuals:
-		_draw_items.append({
-			"tex": WorldData.TEX_OVERPASS_DECK, "slices": 13, "rows": 1, "row": 0,
-			"pos": strip.pos, "rot": 0.0, "scale": Vector2(strip.scale_x, 1.0),
-			"sub_rect": strip.source,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0, "opacity": 1.0,
-			"lean_vec": Vector2.ZERO, "z_offset": float(strip.surface_z) - asphalt_height,
-			"surface_grade": float(strip.grade),
-			"no_shadow": false, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
-		})
-	# Step A3: Elevated Overpass Viaduct Deck Segments (smooth local cutaway when driving/walking underneath!)
-	for ov in world.overpass_deck_visuals:
-		var op := 1.0
-		for od in world.terrain.overpass_decks:
-			if String(od.id) == String(ov.id):
-				op = float(od.deck_alpha)
-				break
-		if op == 0.0:
-			continue
-		_draw_items.append({
-			"tex": WorldData.TEX_OVERPASS_DECK, "slices": 13, "rows": 1, "row": 0,
-			"pos": ov.pos, "rot": 0.0, "scale": Vector2(ov.scale_x, 1.0),
-			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0, "opacity": op,
-			"lean_vec": Vector2.ZERO, "z_offset": float(ov.surface_z) - asphalt_height, "surface_grade": 0.0,
-			"no_shadow": false, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
-		})
+	npc_manager.append_draw_items(_draw_items)
+	# Outer silhouette outline when hovering or actively holding to trade with ANY MerchantNpc!
+	for npc in npc_manager.npcs:
+		if npc is MerchantNpc and npc.alive:
+			var m_hov_now: bool = (not _hovered_interact.is_empty() and String(_hovered_interact.kind) == "npc_merchant" and _hovered_interact.ref == npc)
+			var m_hold_now: bool = (not _active_search.is_empty() and String(_active_search.get("kind", "")) == "npc_merchant" and _active_search.get("ref") == npc)
+			if m_hov_now or m_hold_now:
+				var md := npc.to_draw_item()
+				md["outline"] = 1.0 if m_hold_now else 0.85
+				md["outline_only"] = true
+				md["depth_bias"] = 0.6
+				_draw_items.append(md)
+	_world_view.append_overpass(_draw_items, world, _renderer.layer_spacing)
 
 	# Always render the player in world space (including seated at the steering wheel while driving for multiplayer readability!)
 	var p_sc := rv.player_scale

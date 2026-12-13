@@ -31,7 +31,9 @@ static func draw_button(
 	accent: Color = Color(0.98, 0.88, 0.54),
 	alpha: float = 1.0,
 	tilt_x: float = 0.0,
-	font_size: int = 12
+	font_size: int = 12,
+	suffix_tex: Texture2D = null,
+	suffix_slices: int = 8
 ) -> void:
 	var tex: Texture2D = WorldData.TEX_UI_MECH_BTN
 	var sw := float(tex.get_width()) / 8.0
@@ -67,15 +69,18 @@ static func draw_button(
 		cv.draw_texture_rect_region(tex, dst, Rect2(float(s_i) * sw, 0.0, sw, sh), cap_mod)
 	cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# Crisp engraved label riding directly on top face of slice 7!
+	# Crisp engraved label (and optional trailing icon) riding directly on top face of slice 7!
 	var top_c := cap_origin + cap_step * 7.0
 	var sz := font.get_string_size(label, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
-	var tx := top_c.x - sz.x * 0.5
+	var icon_w := 17.0 if suffix_tex != null else 0.0
+	var tx := top_c.x - (sz.x + icon_w) * 0.5
 	var ty := top_c.y + float(font_size) * 0.36
 	var txt_col := (accent.lerp(Color.WHITE, 0.35 + hov * 0.35) if enabled else Color(0.54, 0.58, 0.62, 0.75))
 	txt_col.a = alpha if enabled else 0.72 * alpha
 	cv.draw_string(font, Vector2(tx + 1.0, ty + 1.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.04, 0.05, 0.08, 0.9 * txt_col.a))
 	cv.draw_string(font, Vector2(tx, ty), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, txt_col)
+	if suffix_tex != null:
+		UiStackDraw.draw_icon_fitted(cv, suffix_tex, suffix_slices, Vector2(tx + sz.x + 10.0, top_c.y), 12.5, 0.0, Color(1.0, 1.0, 1.0, txt_col.a))
 
 
 # Visual durability/charge tint for consumables (Sponge turns yellow->brown->black; Battery darkens & dims!)

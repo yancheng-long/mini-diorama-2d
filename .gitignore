@@ -10,3 +10,7 @@
 # OS generated files
 .DS_Store
 Thumbs.db
+
+# Local regression captures, snapshots and timings
+/audit/
+__pycache__/

@@ -153,8 +153,51 @@ func run() -> void:
 	assert(game.hud.backpack.has_backpack_equipped(), "Picking up backpack with no bag should auto-equip")
 	assert(game.hud.backpack.pouch_items.size() == water_before, "Restored backpack contents count mismatch")
 
+	# Verify NPC base + LittleGirlNpc in BarberShop (all 8 capability flags, player-immune, zombie-killable)
+	var girl: NpcBase = game.npc_manager.get_target("barber_little_girl")
+	assert(girl != null, "Expected LittleGirlNpc spawned in BarberShop")
+	assert(BarberShop.INTERIOR.has_point(girl.pos), "LittleGirlNpc must spawn inside BarberShop.INTERIOR")
+	assert(girl.height_scale < 1.0, "LittleGirlNpc should be shorter than player")
+	assert(girl.can_move and girl.can_run and girl.can_startle and girl.can_hide and girl.can_interact and girl.can_search and girl.can_shoot and girl.can_die, "LittleGirlNpc must enable all 8 capability flags")
+	assert(not girl.take_player_damage(999) and girl.alive and girl.hp == girl.max_hp, "NPC must be immune to player damage")
+	girl.notify_noise(girl.pos + Vector2(20, 0), 100.0, girl.climb_z)
+	assert(girl.state == NpcBase.State.STARTLE, "Nearby threat noise must trigger Korean-cinema STARTLE state")
+	assert(not game.npc_manager.apply_zombie_hit("barber_little_girl", 1, Vector2.RIGHT), "1 zombie hit should not kill 5-HP girl")
+	assert(game.npc_manager.apply_zombie_hit("barber_little_girl", 99, Vector2.RIGHT) and not girl.alive and girl.state == NpcBase.State.DEAD, "Fatal zombie hit must kill NPC and latch DEAD state")
+
+	# Verify MerchantNpc inside Convenience Store, 1/20 rebased prices, single rule (+20% for 5 items), and hard max_budget cap!
+	var merch: MerchantNpc = game.npc_manager.get_target("shop_merchant") as MerchantNpc
+	assert(merch != null, "Expected MerchantNpc spawned in Convenience Store")
+	assert(WorldData.SHOP_INTERIOR_RECT.has_point(merch.pos), "MerchantNpc must spawn inside SHOP_INTERIOR_RECT")
+	assert(int(ItemCatalog.spec("water").base_value) == 2, "Expected rebased water price=2 nuggets")
+	assert(int(ItemCatalog.spec("gold_bar").base_value) == 225, "Expected rebased gold_bar price=225 nuggets")
+	var offer4 := merch.evaluate_offer([{"id": "water"}, {"id": "water"}, {"id": "water"}, {"id": "water"}])
+	assert(not bool(offer4.rule_met) and int(offer4.missed_bonus) > 0, "4 items should miss 5-item +20% bonus")
+	assert(merch.want_tag == "材料" and merch.max_budget == 7, "MerchantNpc must want 材料 with max_budget=7")
+	var offer5 := merch.evaluate_offer([{"id": "water"}, {"id": "water"}, {"id": "water"}, {"id": "water"}, {"id": "water"}])
+	assert(bool(offer5.rule_met) and int(offer5.uncapped_total) == 12 and int(offer5.payout) == 7 and bool(offer5.capped), "5 waters (10 raw + 20% = 12) must cap at merchant max_budget=7")
+	var offer_cap := merch.evaluate_offer([{"id": "gold_bar"}, {"id": "gold_bar"}])
+	assert(bool(offer_cap.capped) and int(offer_cap.payout) == merch.max_budget, "Offer exceeding max_budget must cap at max_budget")
+
+	# Verify SELL MerchantNpc (same-tag 材料 stock, buy-all -20% discount!)
+	var seller: MerchantNpc = game.npc_manager.get_target("shop_seller") as MerchantNpc
+	assert(seller != null and seller.mode == MerchantNpc.TradeMode.SELL, "Expected SELL MerchantNpc spawned")
+	assert(WorldData.SHOP_INTERIOR_RECT.has_point(seller.pos), "Seller must spawn inside SHOP_INTERIOR_RECT")
+	assert(seller.want_tag == "材料" and seller.stock_items.size() == 3, "Seller must stock 3 材料 items")
+	for sid in seller.stock_items:
+		assert(ItemCatalog.spec(sid).get("tags", []).has(seller.want_tag), "Every seller stock item must share want_tag")
+	var cart_part := seller.evaluate_cart([{"id": "scrap"}, {"id": "sponge"}], 1)
+	assert(not bool(cart_part.rule_met) and int(cart_part.cost) == 8, "Partial cart should pay full 1+7=8")
+	var cart_all := seller.evaluate_cart([{"id": "scrap"}, {"id": "sponge"}, {"id": "pcb"}], 0)
+	assert(bool(cart_all.rule_met) and int(cart_all.cost) == 32 and int(cart_all.discount) == 8, "Buy-all cart (1+7+32=40) must discount 20% -> 32")
+
 	key(KEY_N)
 	await scene_changed
 	assert(current_scene.bag == 0 and current_scene.crowd.residents.size() == 0, "Peaceful reset failed")
 	print("PASS modular_mini_diorama_2d all systems verified")
+	# Drain deferred audio frees in real time even when --fixed-fps is used.
+	unload_current_scene()
+	for frame in 20:
+		await process_frame
+		OS.delay_msec(10)
 	quit()

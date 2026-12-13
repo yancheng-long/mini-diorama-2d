@@ -12,8 +12,21 @@ var stress_wave: bool = false
 var _world: WorldData
 var _rv: RvSystem = null
 var _apt: ApartmentBuildingSystem = null
+var _npc_mgr: NpcManager = null
 var _next_uid: int = 0
 var _grid: Dictionary = {}  # Vector2i -> Array[int] (indices into residents)
+
+
+func set_npc_manager(mgr: NpcManager) -> void:
+	_npc_mgr = mgr
+
+
+func is_blocked_for_actor(p: Vector2, rad: float, apt_stage: int = -1, apt_unit: int = 0) -> bool:
+	return _blocked_for_npc(p, rad, apt_stage, apt_unit)
+
+
+func has_actor_los(from_pos: Vector2, to_pos: Vector2, apt_stage: int = -1, apt_unit: int = 0) -> bool:
+	return _can_melee_hit_player(from_pos, to_pos, apt_stage, apt_unit)
 
 
 func setup(world_data: WorldData, rv_ref: RvSystem = null, apt_ref: ApartmentBuildingSystem = null) -> void:
@@ -86,18 +99,43 @@ func _find_nearest_building_shelter(p: Vector2) -> Dictionary:
 	return best
 
 
-func _steer_around_obstacles(p: Vector2, desired_dir: Vector2, rad: float = 5.5, apt_stage: int = -1, apt_unit: int = 0) -> Vector2:
+func _steer_around_obstacles(p: Vector2, desired_dir: Vector2, rad: float = 5.5, apt_stage: int = -1, apt_unit: int = 0, actor: Dictionary = {}) -> Vector2:
 	if desired_dir.length_squared() < 0.0001:
 		return desired_dir
 	var base := desired_dir.normalized()
-	if not _blocked_for_npc(p + base * 8.5, rad, apt_stage, apt_unit) and not _blocked_for_npc(p + base * 15.0, rad, apt_stage, apt_unit):
+	# Respect active unstick escape direction so zombie slides cleanly around walls/corners!
+	if not actor.is_empty() and float(actor.get("unstick_t", 0.0)) > 0.0:
+		var esc: Vector2 = actor.get("unstick_dir", base)
+		if esc.length_squared() > 0.01 and not _blocked_for_npc(p + esc * 8.5, rad, apt_stage, apt_unit):
+			return esc.normalized()
+	# Clear straight ahead? Go straight!
+	if not _blocked_for_npc(p + base * 8.5, rad, apt_stage, apt_unit) and not _blocked_for_npc(p + base * 15.5, rad, apt_stage, apt_unit) and not _blocked_for_npc(p + base * 22.0, rad, apt_stage, apt_unit):
 		return base
-	var angles := [0.45, -0.45, 0.90, -0.90, 1.35, -1.35, 1.85, -1.85]
-	for a in angles:
-		var cand := base.rotated(float(a))
-		if not _blocked_for_npc(p + cand * 9.0, rad, apt_stage, apt_unit) and not _blocked_for_npc(p + cand * 15.5, rad, apt_stage, apt_unit):
-			return cand
-	return base
+	# Committed detour side eliminates left/right wall-hugging ping-pong!
+	var pref_side := 1.0
+	if not actor.is_empty():
+		pref_side = float(actor.get("steer_side", 1.0 if (int(actor.get("uid", 0)) % 2 == 0) else -1.0))
+	var mags := [0.42, 0.85, 1.28, 1.65, 2.05, 2.45]
+	var best_dir := Vector2.ZERO
+	var best_clear := -1.0
+	for s_mul in [pref_side, -pref_side]:
+		for m in mags:
+			var cand := base.rotated(float(m) * float(s_mul))
+			var c1 := not _blocked_for_npc(p + cand * 8.5, rad, apt_stage, apt_unit)
+			var c2 := c1 and not _blocked_for_npc(p + cand * 15.5, rad, apt_stage, apt_unit)
+			var c3 := c2 and not _blocked_for_npc(p + cand * 22.0, rad, apt_stage, apt_unit)
+			var score := (3.0 if c3 else (2.0 if c2 else (1.0 if c1 else 0.0)))
+			if c2:
+				if not actor.is_empty():
+					actor["steer_side"] = float(s_mul)
+				return cand
+			if score > best_clear:
+				best_clear = score
+				best_dir = cand
+	# Never blindly return `base` straight into a wall — pick the most open direction!
+	if best_clear > 0.0 and best_dir.length_squared() > 0.01:
+		return best_dir.normalized()
+	return base.rotated(pref_side * 1.57)
 
 
 func _apply_zombie_gait(
@@ -212,6 +250,8 @@ func count_alive_zombies() -> int:
 
 
 func emit_noise(center: Vector2, radius: float, source_z: float = 0.0, loud: bool = false) -> void:
+	if _npc_mgr != null:
+		_npc_mgr.notify_noise(center, radius, source_z)
 	# Unified Cinematic Sensory Noise Event:
 	# Alerts nearby zombies to investigate the exact last-heard position (NEVER omnisciently locks onto hidden player!).
 	var r2 := radius * radius
@@ -568,6 +608,7 @@ func _tick_residents(
 	# 1. Build O(N) spatial hash grid (cell = 16 px) for fast zombie-to-zombie separation & WWZ pile density!
 	_grid.clear()
 	const CELL := 16.0
+	var player_shaded := sun_active and (_is_in_building_shelter(player_pos) or _world.is_in_shadow(player_pos, sun_dir, _rv))
 	for idx in residents.size():
 		var a := residents[idx]
 		if a.fallen:
@@ -674,6 +715,34 @@ func _tick_residents(
 					_trigger_startle(actor, Vector2(actor.chain_target), false, on_zombie_startle)
 					ai_st = "startle"
 			var sees_player := (not player_dead and not player_safe_in_rv and same_floor and _can_zombie_see_player(actor, player_pos, player_lit, apt_st, apt_u))
+			# Also allow zombies to target & kill alive NPCs on the same floor (with 0.75s lock hysteresis!)
+			if _npc_mgr != null and not sees_player:
+				var locked_id := String(actor.get("npc_target_id", ""))
+				var lock_t := maxf(0.0, float(actor.get("npc_lock_t", 0.0)) - delta)
+				actor["npc_lock_t"] = lock_t
+				var cur_npc: NpcBase = _npc_mgr.get_target(locked_id) if not locked_id.is_empty() else null
+				if cur_npc == null or not cur_npc.alive or absf(cur_npc.climb_z - float(actor.climb_z)) >= 16.0:
+					cur_npc = null
+					actor["npc_target_id"] = ""
+					actor["npc_lock_t"] = 0.0
+				var chal := _npc_mgr.find_nearest_alive_for_zombie(p_pos, float(actor.climb_z), 120.0)
+				if not chal.is_empty():
+					var chal_d := float(chal.dist)
+					var cur_d := p_pos.distance_to(cur_npc.pos) if cur_npc != null else 9999.0
+					if cur_npc == null or (lock_t <= 0.0 and chal_d < cur_d * 0.75):
+						cur_npc = chal.npc
+						actor["npc_target_id"] = String(chal.id)
+						actor["npc_lock_t"] = 0.75
+				if cur_npc != null and _can_melee_hit_player(p_pos, cur_npc.pos, apt_st, apt_u):
+					actor.last_known_pos = cur_npc.pos
+					actor.chase_mem_t = 3.2
+					var nd := p_pos.distance_to(cur_npc.pos)
+					if ai_st == "lurk" or ai_st == "investigate":
+						_trigger_startle(actor, cur_npc.pos, false, on_zombie_startle)
+						ai_st = "startle"
+					if nd <= 13.5 and float(actor.get("atk_cd", 0.0)) <= 0.0:
+						actor.atk_cd = 0.92
+						_npc_mgr.apply_zombie_hit(cur_npc.id, 1, (cur_npc.pos - p_pos).normalized())
 			if sees_player:
 				actor.last_known_pos = player_pos
 				actor.chase_mem_t = 5.8
@@ -750,7 +819,7 @@ func _tick_residents(
 						var to_nav := nav_tgt - p_pos
 						var nav_d := to_nav.length()
 						if nav_d > 7.0:
-							var pdir := _steer_around_obstacles(p_pos, to_nav, 5.5, apt_st, apt_u)
+							var pdir := _steer_around_obstacles(p_pos, to_nav, 5.5, apt_st, apt_u, actor)
 							if _try_bash_blocking_destructible(actor, pdir, apt_st, on_destructible_hit):
 								desired_vel = Vector2.ZERO
 							else:
@@ -777,7 +846,7 @@ func _tick_residents(
 					var to_nav2 := nav_tgt2 - p_pos
 					var nav_d2 := to_nav2.length()
 					if nav_d2 > 7.0:
-						var pdir2 := _steer_around_obstacles(p_pos, to_nav2, 5.5, apt_st, apt_u)
+						var pdir2 := _steer_around_obstacles(p_pos, to_nav2, 5.5, apt_st, apt_u, actor)
 						if _try_bash_blocking_destructible(actor, pdir2, apt_st, on_destructible_hit):
 							desired_vel = Vector2.ZERO
 						else:
@@ -835,11 +904,11 @@ func _tick_residents(
 					keep_in_shade = true
 					actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 2.2)
 					actor.shade_target = Vector2.ZERO
-					var p_in_shade := _is_in_building_shelter(player_pos) or _world.is_in_shadow(player_pos, sun_dir, _rv)
+					var p_in_shade := player_shaded
 					if bp > 0 and ai_st == "investigate":
 						desired_vel = _tick_breach_sweep(actor, delta, p_pos, invest_spd, apt_st, apt_u)
 					elif not player_dead and not player_safe_in_rv and same_floor and dist_p < 110.0 and p_in_shade and _path_has_no_sun(p_pos, player_pos, sun_active, sun_dir) and (sees_player or float(actor.chase_mem_t) > 0.0):
-						var sdir := _steer_around_obstacles(p_pos, to_player, 5.5, apt_st, apt_u)
+						var sdir := _steer_around_obstacles(p_pos, to_player, 5.5, apt_st, apt_u, actor)
 						if _try_bash_blocking_destructible(actor, sdir, apt_st, on_destructible_hit):
 							desired_vel = Vector2.ZERO
 						else:
@@ -944,7 +1013,7 @@ func _tick_residents(
 					var to_n := n_tgt - p_pos
 					var nd_len := to_n.length()
 					if nd_len > 8.0:
-						var ndir := _steer_around_obstacles(p_pos, to_n, 5.5, apt_st, apt_u)
+						var ndir := _steer_around_obstacles(p_pos, to_n, 5.5, apt_st, apt_u, actor)
 						if _try_bash_blocking_destructible(actor, ndir, apt_st, on_destructible_hit):
 							desired_vel = Vector2.ZERO
 						else:
@@ -1062,6 +1131,12 @@ func _tick_residents(
 						desired_vel *= 0.45
 			else:
 				vel_rate = 4.6
+		var unstick_t := maxf(0.0, float(actor.get("unstick_t", 0.0)) - delta)
+		actor["unstick_t"] = unstick_t
+		if unstick_t > 0.0 and actor.infected and cur_ai != "startle" and cur_ai != "stumble":
+			var ed: Vector2 = actor.get("unstick_dir", Vector2.ZERO)
+			if ed.length_squared() > 0.01:
+				desired_vel = ed.normalized() * maxf(desired_vel.length(), 38.0)
 		actor.vel = actor.vel.lerp(desired_vel + sep, minf(1.0, delta * vel_rate))
 		var step: Vector2 = actor.vel * delta
 		var blocked_x := false
@@ -1079,6 +1154,36 @@ func _tick_residents(
 		if blocked_x or blocked_y:
 			actor.wander_dir = -actor.wander_dir
 			actor.shade_pace_dir = -Vector2(actor.shade_pace_dir)
+			# Progress-based stuck recovery: if zombie presses against a wall/corner for 0.45s,
+			# flip detour side and commit to the clearest open escape direction for 0.85s!
+			if actor.infected and desired_vel.length() > 10.0 and cur_ai != "stumble":
+				var moved := Vector2(actor.pos).distance_to(p_pos)
+				if moved < 14.0 * delta:
+					actor["stuck_t"] = float(actor.get("stuck_t", 0.0)) + delta
+					if float(actor["stuck_t"]) >= 0.45:
+						actor["stuck_t"] = 0.0
+						var cur_side := float(actor.get("steer_side", 1.0))
+						actor["steer_side"] = -cur_side
+						var base_d := desired_vel.normalized()
+						var esc_best := base_d.rotated(-cur_side * 1.57)
+						var esc_score := -1.0
+						for k in 8:
+							var cand := Vector2.RIGHT.rotated(float(k) * (TAU / 8.0))
+							if _blocked_for_npc(Vector2(actor.pos) + cand * 9.0, 5.5, apt_st, apt_u):
+								continue
+							var open_len := 1.0
+							if not _blocked_for_npc(Vector2(actor.pos) + cand * 18.0, 5.5, apt_st, apt_u):
+								open_len = 2.0
+							if not _blocked_for_npc(Vector2(actor.pos) + cand * 28.0, 5.5, apt_st, apt_u):
+								open_len = 3.0
+							var sc_v := open_len + maxf(0.0, cand.dot(base_d)) * 0.45
+							if sc_v > esc_score:
+								esc_score = sc_v
+								esc_best = cand
+						actor["unstick_dir"] = esc_best
+						actor["unstick_t"] = 0.85
+				else:
+					actor["stuck_t"] = maxf(0.0, float(actor.get("stuck_t", 0.0)) - delta * 2.0)
 			var impact_spd := 0.0
 			if blocked_x:
 				impact_spd = maxf(impact_spd, absf(float(actor.vel.x)))

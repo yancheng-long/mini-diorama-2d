@@ -8,6 +8,9 @@ extends Control
 # - Pose 2 (Tight Grip): clenched grip visibly holding dragged items, tearing ammo box, loading bullets/batteries
 # - Zero-lag position tracking + silky magnetic snap, spring wrist tilt & Q-elastic grab/release bounce!
 
+const TEX_MONEY_POUCH := preload("res://assets/sprites/ui_cursor_money_pouch.png")
+const TEX_MAGNIFIER := preload("res://assets/sprites/ui_cursor_magnifier.png")
+
 var active: bool = false
 var pose_state: int = 0          # 0 = open, 1 = hover light-grip, 2 = tight clenched grip
 var _last_pose: int = 0
@@ -28,6 +31,10 @@ var _scoop_prog: float = 0.0     # Smooth 0.0 -> 1.0 morph into vertical scoopin
 var _scoop_ready_flash: float = 0.0
 var _was_scoop_ready: bool = false
 var _cursor_hidden: bool = false
+var _draw_outline: bool = true
+var _shrink_on_hover: bool = false
+var _hover_shrink_t: float = 0.0
+var _cursor_mode: String = "default"  # "default" | "trade" (extensible!)
 
 
 func _ready() -> void:
@@ -42,8 +49,11 @@ func _exit_tree() -> void:
 		_cursor_hidden = false
 
 
-func set_hand_state(is_active: bool, target_pose: int, mouse_pos: Vector2, snap_pos: Vector2 = Vector2.ZERO, has_snap: bool = false, scoop_prog: float = 0.0) -> void:
+func set_hand_state(is_active: bool, target_pose: int, mouse_pos: Vector2, snap_pos: Vector2 = Vector2.ZERO, has_snap: bool = false, scoop_prog: float = 0.0, draw_outline: bool = true, shrink_on_hover: bool = false, cursor_mode: String = "default") -> void:
 	active = is_active
+	_draw_outline = draw_outline
+	_shrink_on_hover = shrink_on_hover
+	_cursor_mode = cursor_mode
 	if active and not visible:
 		visible = true
 	var sp := clampf(scoop_prog, 0.0, 1.0)
@@ -118,6 +128,7 @@ func _process(delta: float) -> void:
 	var target_tilt := lerpf(base_tilt + snap_tilt + vel_tilt, vel_tilt * 0.65, scoop_s)
 	_tilt = lerpf(_tilt, target_tilt, minf(1.0, dt * 18.0))
 	_scoop_ready_flash = maxf(0.0, _scoop_ready_flash - dt * 3.8)
+	_hover_shrink_t = lerpf(_hover_shrink_t, 1.0 if _shrink_on_hover else 0.0, minf(1.0, dt * 18.0))
 
 	var lift_goal := 9.0 if pose_state == 0 else (2.5 if pose_state == 1 else 10.5)
 	_lift_z = lerpf(_lift_z, lift_goal, minf(1.0, dt * 18.0))
@@ -143,7 +154,9 @@ func _draw() -> void:
 	var sh := float(tex.get_height()) / float(rows)
 	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 
-	var sc_base := 1.08 * (0.85 + 0.15 * _vis_t)
+	# Half the previous size (0.54 base), shrinking further on world hover — NO transparency fade!
+	var sc_base := 0.54 * (0.85 + 0.15 * _vis_t) * lerpf(1.0, 0.78, _hover_shrink_t)
+	var hand_alpha := _vis_t
 	var scoop_s := _scoop_prog * _scoop_prog * (3.0 - 2.0 * _scoop_prog)
 	var scoop_a := clampf((scoop_s - 0.25) / 0.65, 0.0, 1.0)
 	var normal_a := 1.0 - scoop_a
@@ -169,11 +182,34 @@ func _draw() -> void:
 		var src_s := Rect2(3.0 * sw, float(pose_state) * sh, sw, sh)
 		draw_set_transform(sh_pos, rot_n, sc * 0.95)
 		draw_texture_rect_region(tex, dst, src_s, Color(0.02, 0.03, 0.05, 0.14 * _vis_t * normal_a))
+		if _draw_outline:
+			var o_col := Color(0.06, 0.05, 0.04, 0.90 * hand_alpha * normal_a)
+			var o_offsets := [Vector2(-1.1, 0.0), Vector2(1.1, 0.0), Vector2(0.0, -1.1), Vector2(0.0, 1.1)]
+			for s_i in slices:
+				var src_o := Rect2(float(s_i) * sw, float(pose_state) * sh, sw, sh)
+				var lp_o := draw_base + lift_vec + step_vec * float(s_i)
+				for off in o_offsets:
+					draw_set_transform(lp_o + off, rot_n, sc)
+					draw_texture_rect_region(tex, dst, src_o, o_col)
 		for s_i in slices:
 			var src := Rect2(float(s_i) * sw, float(pose_state) * sh, sw, sh)
 			var lp := draw_base + lift_vec + step_vec * float(s_i)
 			draw_set_transform(lp, rot_n, sc)
-			draw_texture_rect_region(tex, dst, src, Color(1.0, 1.0, 1.0, _vis_t * normal_a))
+			draw_texture_rect_region(tex, dst, src, Color(1.0, 1.0, 1.0, hand_alpha * normal_a))
+		# Contextual TRUE 2.5D sprite-stacked cursor icons matching TEX_UI_HAND_FP voxel style!
+		if _cursor_mode == "trade":
+			var bag_base := draw_base + lift_vec + step_vec * 6.0 + Vector2(-1.0, -5.0)
+			var bag_sc := Vector2(1.05, 1.05) * (0.85 + 0.15 * _vis_t)
+			var bag_step := Vector2(-clampf(_vel.x * 0.0006, -0.7, 0.7), -1.05)
+			UiStackDraw.draw_slices(self, TEX_MONEY_POUCH, 8, 1, 0, 0, 7, bag_base, bag_sc, rot_n * 0.45, bag_step, Color(1.0, 1.0, 1.0, hand_alpha * normal_a))
+		elif _cursor_mode == "search":
+			var mag_base := _pos + lift_vec + Vector2(2.0, 4.0)
+			var mag_sc := Vector2(1.38, 1.38) * (0.85 + 0.15 * _vis_t)
+			var mag_step := Vector2(-clampf(_vel.x * 0.0006, -0.7, 0.7), -0.95)
+			# Soft drop shadow + 8-layer voxel brass magnifying glass!
+			draw_set_transform(mag_base + Vector2(3.0, 5.0), rot_n * 0.4, mag_sc * 0.92)
+			draw_texture_rect_region(TEX_MAGNIFIER, Rect2(-8.0, -8.0, 16.0, 16.0), Rect2(0.0, 0.0, 16.0, 16.0), Color(0.02, 0.03, 0.05, 0.24 * hand_alpha))
+			UiStackDraw.draw_slices(self, TEX_MAGNIFIER, 8, 1, 0, 0, 7, mag_base, mag_sc, rot_n * 0.4, mag_step, Color(1.0, 1.0, 1.0, hand_alpha * normal_a))
 
 	# B. Dedicated 8-layer Vertical Cupped-Palm Sprite Stack (TEX_UI_HAND_SCOOP, hollow cradle facing LEFT!)
 	if scoop_a > 0.01:

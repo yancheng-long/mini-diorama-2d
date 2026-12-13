@@ -212,7 +212,7 @@ func _draw_hanging_price_tag(canvas: CanvasItem, hole_anchor: Vector2, val_num: 
 	canvas.draw_polyline(cord_pts, Color(0.12, 0.09, 0.07, 0.90 * a), 2.4)
 	canvas.draw_polyline(cord_pts, Color(0.36, 0.28, 0.22, 0.55 * a), 0.9)
 
-	var tw := maxf(46.0, font.get_string_size(val_num, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 24.0)
+	var tw := maxf(54.0, font.get_string_size(val_num, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 34.0)
 	var th := 24.0
 	var hw := tw * 0.5
 	var hh := th * 0.5
@@ -251,8 +251,27 @@ func _draw_hanging_price_tag(canvas: CanvasItem, hole_anchor: Vector2, val_num: 
 	if high_tier:
 		var sx := lerpf(-hw + 14.0, hw - 14.0, _shimmer_t)
 		canvas.draw_rect(Rect2(sx, -hh + 3.0, 7.0, th - 6.0), Color(1.0, 0.94, 0.68, 0.14 * a))
-	canvas.draw_string(font, Vector2(-hw + 13.0, 5.2), val_num, HORIZONTAL_ALIGNMENT_CENTER, tw - 18.0, 14, Color(0.99, 0.97, 0.93, a))
+	# Tiny hammered gold nugget icon right before the price value (except for "—")
+	if val_num != "—":
+		var n_tex := ItemCatalog.hd_tex("gold_nugget_3")
+		var n_sl := ItemCatalog.hd_slices("gold_nugget_3", 8)
+		var nug_p := xform * Vector2(-hw + 16.0, 0.5)
+		UiStackDraw.draw_icon_fitted(canvas, n_tex, n_sl, nug_p, 11.0, ang, Color(1.0, 1.0, 1.0, a))
+		canvas.draw_set_transform(xform.origin, ang, Vector2.ONE)
+		canvas.draw_string(font, Vector2(-hw + 24.0, 5.2), val_num, HORIZONTAL_ALIGNMENT_LEFT, tw - 28.0, 14, Color(0.99, 0.97, 0.93, a))
+	else:
+		canvas.draw_string(font, Vector2(-hw + 13.0, 5.2), val_num, HORIZONTAL_ALIGNMENT_CENTER, tw - 18.0, 14, Color(0.99, 0.97, 0.93, a))
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func draw_tag_pill(canvas: CanvasItem, font: Font, pos: Vector2, t_str: String, a: float) -> float:
+	var tw := font.get_string_size(t_str, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TAG).x + 14.0
+	var pr := Rect2(pos.x, pos.y, tw, TAB_H)
+	canvas.draw_rect(Rect2(pr.position + Vector2(1.5, 2.0), pr.size), Color(0.02, 0.02, 0.04, 0.34 * a))
+	canvas.draw_rect(pr, Color(0.16, 0.18, 0.26, 0.94 * a))
+	canvas.draw_rect(pr, Color(0.38, 0.42, 0.56, 0.85 * a), false, 1.0)
+	canvas.draw_string(font, Vector2(pos.x + 7.0, pos.y + 12.5), t_str, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TAG, Color(0.92, 0.94, 0.98, a))
+	return tw
 
 
 func draw_tag(canvas: CanvasItem, global_alpha: float) -> void:
@@ -262,9 +281,11 @@ func draw_tag(canvas: CanvasItem, global_alpha: float) -> void:
 	if a <= 0.01:
 		return
 
-	var font := ThemeDB.fallback_font
+	var font := GameFonts.ui()
+	var title_font := GameFonts.title()
+	var desc_font := GameFonts.narrative()
 	var inner_w := CARD_W - PAD_X * 2.0
-	var desc_lines := _wrap_text(font, String(_cached_item.desc), FONT_DESC, inner_w)
+	var desc_lines := _wrap_text(desc_font, String(_cached_item.desc), FONT_DESC, inner_w)
 	var tags: Array = _cached_item.tags
 	var desc_h := maxf(LINE_H_DESC, float(desc_lines.size()) * LINE_H_DESC)
 	var body_h := 28.0 + desc_h + 12.0
@@ -298,12 +319,7 @@ func draw_tag(canvas: CanvasItem, global_alpha: float) -> void:
 		var tw := font.get_string_size(t_str, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TAG).x + 14.0
 		if tab_x + tw > right - 26.0:
 			break
-		var pr := Rect2(tab_x, tab_y, tw, TAB_H)
-		canvas.draw_rect(Rect2(pr.position + Vector2(1.5, 2.0), pr.size), Color(0.02, 0.02, 0.04, 0.34 * a))
-		canvas.draw_rect(pr, Color(0.16, 0.18, 0.26, 0.94 * a))
-		canvas.draw_rect(pr, Color(0.38, 0.42, 0.56, 0.85 * a), false, 1.0)
-		canvas.draw_string(font, Vector2(tab_x + 7.0, tab_y + 12.5), t_str, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TAG, Color(0.92, 0.94, 0.98, a))
-		tab_x += tw + 5.0
+		tab_x += draw_tag_pill(canvas, font, Vector2(tab_x, tab_y), t_str, a) + 5.0
 
 	# ── 2. LOWER SHEET: LIGHT AGED KRAFT PAPER ──
 	var lower_rect := Rect2(left, HEADER_H - 4.0, CARD_W, body_h + 4.0)
@@ -318,11 +334,31 @@ func draw_tag(canvas: CanvasItem, global_alpha: float) -> void:
 	canvas.draw_line(br + Vector2(-10, 0), br + Vector2(0, -10), border_dark * Color(1, 1, 1, 0.55), 1.0)
 	canvas.draw_rect(lower_rect, border_dark, false, 1.6)
 
-	var meta_txt := "重量 %s   ·   体积 %s" % [String(_cached_item.weight_txt), String(_cached_item.vol_txt)]
-	canvas.draw_string(font, Vector2(left + PAD_X, HEADER_H + 17.0), meta_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_META, ink_soft)
+	# Crisp inline icons replacing "重量 / 体积" text: mini iron weight (砝码) + mini backpack (背包)
+	var mx := left + PAD_X
+	var my := HEADER_H + 13.0
+	# 1) Mini iron calibration weight / kettlebell icon (砝码)
+	canvas.draw_arc(Vector2(mx + 5.5, my - 3.5), 2.5, PI, TAU, 10, ink_soft, 1.3)
+	var w_body := PackedVector2Array([
+		Vector2(mx + 2.0, my - 2.2), Vector2(mx + 9.0, my - 2.2),
+		Vector2(mx + 10.5, my + 4.5), Vector2(mx + 0.5, my + 4.5),
+	])
+	canvas.draw_colored_polygon(w_body, ink_soft)
+	canvas.draw_line(Vector2(mx + 2.5, my - 0.5), Vector2(mx + 8.5, my - 0.5), Color(0.92, 0.88, 0.78, 0.45 * a), 1.0)
+	mx += 14.0
+	var w_str := String(_cached_item.weight_txt)
+	canvas.draw_string(font, Vector2(mx, HEADER_H + 17.0), w_str, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_META, ink_soft)
+	mx += font.get_string_size(w_str, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_META).x + 18.0
+	# 2) Mini rucksack / backpack icon (背包)
+	canvas.draw_arc(Vector2(mx + 5.5, my - 4.0), 2.4, PI, TAU, 10, ink_soft, 1.3)
+	canvas.draw_rect(Rect2(mx + 0.8, my - 3.2, 9.4, 8.0), ink_soft)
+	canvas.draw_rect(Rect2(mx + 0.8, my - 3.2, 9.4, 3.2), Color(0.28, 0.22, 0.16, 0.90 * a))
+	canvas.draw_rect(Rect2(mx + 2.8, my + 1.2, 5.4, 2.8), Color(0.92, 0.88, 0.78, 0.40 * a))
+	mx += 14.0
+	canvas.draw_string(font, Vector2(mx, HEADER_H + 17.0), String(_cached_item.vol_txt), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_META, ink_soft)
 	for li in desc_lines.size():
 		canvas.draw_string(
-			font,
+			desc_font,
 			Vector2(left + PAD_X, HEADER_H + 38.0 + float(li) * LINE_H_DESC),
 			desc_lines[li],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_DESC, ink
@@ -338,9 +374,10 @@ func draw_tag(canvas: CanvasItem, global_alpha: float) -> void:
 	canvas.draw_line(Vector2(right - 24.0, 2.0), Vector2(right - 6.0, 18.0), Color(0.88, 0.79, 0.63, 0.35 * a), 1.0)
 	canvas.draw_rect(upper_rect, border_dark, false, 1.8)
 
-	# Item Name: unified pure crisp BLACK ink, nicely padded inside the dark kraft header
-	var title_pos := Vector2(left + PAD_X, 26.0)
-	canvas.draw_string(font, title_pos, String(_cached_item.name), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_TITLE, Color(0.08, 0.07, 0.06, a))
+	# Item Name: stylized ZCOOL KuaiLe with crisp subtle cream highlight shadow for punchy hierarchy!
+	var title_pos := Vector2(left + PAD_X, 27.0)
+	canvas.draw_string(title_font, title_pos + Vector2(1.0, 1.0), String(_cached_item.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.95, 0.90, 0.78, 0.55 * a))
+	canvas.draw_string(title_font, title_pos, String(_cached_item.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.08, 0.07, 0.06, a))
 
 	# ── 4. RARITY-CODED REALISTIC PAPER FASTENER ON TOP-RIGHT CORNER ──
 	_draw_rarity_fastener(canvas, Vector2(right - 22.0, 2.0), rarity, r_col, a)

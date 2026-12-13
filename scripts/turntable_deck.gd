@@ -454,7 +454,7 @@ func draw_showcase(canvas: CanvasItem, alpha: float) -> void:
 		_draw_external_button(canvas, EJECT_BTN, _eject_press, false, false, a)
 
 	if accepts_vinyl(_pointer):
-		canvas.draw_string(ThemeDB.fallback_font, _origin() + Vector2(-48, 134), "松手放入黑胶唱片", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.94, 0.84, 0.56, a))
+		canvas.draw_string(GameFonts.ui(), _origin() + Vector2(-48, 134), "松手放入黑胶唱片", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.94, 0.84, 0.56, a))
 
 
 func _draw_slot_indicator() -> void:

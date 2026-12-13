@@ -1,9 +1,6 @@
-# Mini Diorama 2D — AI 浓缩项目上下文（Project Context）
+# Mini Diorama 2D · 玩法和内容规范
 
-> **用途**：供任何 AI 代理（Antigravity / GPT / Codex）在接手或迭代本项目前一次性通读，确保**架构统一、美术不跑偏、资源不漏配、交互符合用户偏好**。
-> **项目路径**：`C:\Users\admin\.gemini\antigravity\scratch\mini-diorama-2d`
-> **引擎版本**：Godot 4.7.2 (`GL Compatibility`, `1280×720`, `default_texture_filter=0` 最近邻像素过滤)
-> **验证入口**：`Godot_v4.7.2-stable_win64_console.exe --headless --path . --script verify.gd`
+以含 project.godot 的目录为根。基准环境为 Godot 4.7.2、GL Compatibility、1280×720、最近邻采样。协作与调试流程见 [工程入口](AGENTS.md)，实现和边界见 [架构](ARCHITECTURE.md)。下列规则按任务查阅，历史方案中的数量、资源名和实现细节应与当前代码核对。
 
 ---
 
@@ -28,45 +25,30 @@
    - **无格子自由物理堆叠**：背包（及搜索容器内部）不是死板网格，而是 3x 高精度精灵堆叠物品 + 弹性碰撞/自由摆放/可叠加。
    - **统一视角变换**：背包与右侧搜索容器均具备**跟随鼠标的 2.5D 倾斜视差（`_bag_tilt` / `_container_tilt`）**，通过切片偏移呈现“探头往里看”的立体感。
    - **搜打撤容器体验**：首次搜索触发世界位置环形进度条（与换弹圆环一致）→ 自动弹背包并在右侧展开 3x 容器 → 多分区门板初始遮挡 → 按从上到下、从左到右逐格搜索（随机 2–4s，带反馈）→ 揭盲后支持与背包/快捷栏双向拖拽存取与同类叠加 → 世界物体切换为已交互精灵堆叠状态，二次点击跳过读条。
-3. **代码与协作红线**：
-   - 优先用最简单、**不破坏现有架构**的方式扩展；若与既有逻辑冲突，先停下来说明冲突点让用户裁决。
-   - 保持数据驱动（如 `ITEM_SPECS`、`CONTAINER_SPECS`），同类功能走配置化注册而非硬编码散落各处。
-   - 涉及物理、交互、光影与视觉表现必须符合真实客观直觉（如手电筒照亮才远距离显轮廓、隔墙不可透视交互、子弹口径匹配手动压弹、弹药盒三击撕纸拆封）。
-   - **自动上传前序改动规则（Git Sync）**：在后续对话中，只要上一轮改动已完成且用户继续推进新需求，**先将上一轮已确认的改动自动 `git add / commit / push` 上传到远程仓库**；若用户明确要求撤销、回退或不要/删掉上一轮改动，则**不上传**该次改动。
+3. **协作约定**
+   - 维护既有玩法和视觉手感。工程决策以可复现的问题、现有调用者和同条件测试为依据。
+   - 同类内容优先注册配置。变更视觉或交互时核验光照、遮挡、高度、输入互斥和取消恢复。
+   - 本地修改与外部发布分开处理，按本次用户授权范围执行。
 
 ---
 
-## 2.5 已验证的高评价做法与新 AI 接手标准工作流（Proven Workflow & Handoff Playbook）
+## 2.5 排障与交接
 
-> 本节沉淀自多轮真实迭代中**获得用户明确称赞（“非常好”、“这个逻辑很好”）的核心做法**，以及曾被撤回的反面教训，供后续接手的 AI 直接复用、零弯路交付。
+在 AGENTS.md 的步骤基础上，根据风险选用以下检查。
 
-### A. 为什么做得好（3 类经验证的成功模式）
-1. **用「单一数学真源」替代零散补丁（获赞：全场景占据图光影、全局统一高度源）**
-   - **案例**：放弃容易闪烁/穿帮的多层黑遮罩与分房间特判，改用统一 2D 占据图 Shader 光线步进（`u_occ_map`）+ CPU 同源 `LightingProbe`；用 `_current_actor_z()` 统一驱动掉落、悬停、相机、瞄准、手电与丧尸跨层隔离。
-   - **本质**：一套极简数学逻辑覆盖街道、便利店、房车、楼道、多层住户、高架与未来一切地形，**零性能损耗、零割裂回归**。
-2. **把单个需求抽象为「可复用全局系统」并前置规避副作用（获赞：可拖动桌子 → 可推动/可摧毁/可顶门通用架构）**
-   - **案例**：做“厨房门口可拖动桌子”时，没有写一次性脚本，而是先梳理它对碰撞、门洞阻挡、人物推动动作、重量减速、地图持久化、丧尸撞门与顶门减伤的连锁影响，一次性抽象成通用规则（规则 12）。
-   - **本质**：动手前先想清“会波及哪些现有系统”，再抽成配置化通用机制，后续同类物件直接复用。
-3. **大工程拆分为「小步精雕 + 实景参考 + 资产入库」（获赞：永嘉路 1:1 路面 & 640 Z 桶地基、永嘉路实景街景四件套、延安高架样板）**
-   - **反面教训**：一次性铺 170 栋建筑的大城方案因失控、缺参考、比例失真被直接整包撤回。
-   - **成功路径**：严格拆成 **4 层小步推进（A 地形/路面/高架地基 → B 实景街景小品 → C 逐栋实景精雕建筑 → D 分区拼装）**；每步先看真实街景/实拍参考，锚定 `1m ≈ 12u` 客观比例与现有房车/人物/居民楼对齐，做完立刻录入 `WorldPropCatalog` 并写死安全生成防线，**每次只交付一个小而精的节点，验收后再推进下一步**。
+| 现象 | 先检查 | 反例 |
+|---|---|---|
+| 卡顿 | 区分固定频率长帧、首帧上传和持续负载，查分位数及热函数 | 静止、旋转、远景、密集人群分开跑 |
+| 状态丢失 | 找出谁在何时扣减、谁确认接收 | 满仓、手持中关闭、取消交易、重入区域 |
+| 画面穿插或残影 | 对照地形层、角色高度、深度排序及缓存键 | 同深度、负坐标、转一圈、穿越格边界、换同尺寸贴图 |
+| 交互错位 | 同一帧比对鼠标逆变换、投影高度、光照与遮挡 | 楼上楼下、房车过桥、切换模态 |
+| 模块膨胀 | 判断是配置、纯函数、状态拥有者还是跨系统协调 | 能否在不启动整个主场景的情况下验证规则 |
 
-### B. 新 AI 接手标准 5 步工作流（Handoff SOP）
-任何新 AI 接手本项目时，按以下固定顺序执行：
-1. **先读上下文与同步前序改动**：通读本文件（尤其是第 2、2.5、3 节 20 条铁律）；检查 `git status`，若上一轮已确认未提交，按 Git Sync 规则先 `commit & push`。
-2. **复杂需求先对齐再开工**：涉及新架构、新 AI 行为、大地图区块或跨系统改动时，**先给出精简方案与拆分步骤，等用户明确说“开工”再写代码**（简单明确的 Bug 修复可直接做）。
-3. **开工前过「三道前置检查」**：
-   - **参考与比例**：美术/建筑/街景是否有真实参考？是否严格遵守 `1m ≈ 12u` 与既有房车/人物同尺度？
-   - **副作用扫描**：改动是否会影响高度（`_current_actor_z()`）、碰撞层（`layer0/layer1`）、光影占据图、描边交互、掉落物、丧尸跨层/穿墙或 60fps 性能？
-   - **资产归类**：新增物件是否同步注册到 `WorldPropCatalog`（小物件/植被/基建 + 禁区/最小间距）？新增道具是否配齐 1:1 小模 + 3× 背包模 + 体积容量？
-4. **纯数学小步实现 + 同步沉淀规则**：用最简单稳定的数学/数据驱动方式实现本步目标；若形成新的跨场景通用约定，顺手补入本文件第 3 节。
-5. **自动化验证后简洁汇报**：新贴图/新 `class_name` 先跑 `--import --quit`，必跑 `--script verify.gd` 确认 `PASS`（涉及 UI/画面表现需实机截屏自查）；回复保持简洁，附可点击文件链接，等待用户验收后再于下一轮同步推送。
-
----
+调试记录用“复现条件 → 假设 → 最小实验 → 实测 → 保留或撤回 → 仍未覆盖”六项即可。计划与用户已授权的方向一致时连续推进，不重复索要确认。
 
 ## 3. 全局核心铁律与通用管线（Global Rules Harness — 后续新增内容强制复用）
 
-> **强制要求**：今后制作任何新建筑、新载具、新房间、新物品、新交互设施或新 UI，**必须严格复用以下 20 条全局规则**，禁止各写一套割裂逻辑（一切优先采用简单稳定、纯程序数学计算的方式实现，严禁影响游戏性能）。
+> 按变更选择对应约束。新增玩法沿用公共数据入口，测试以现有验收和新增反例为准。
 
 ### 规则 1：世界客观写实比例尺（`1 米 ≈ 12 世界单位`）
 - **人物基准**：高 `24` 层切片 = `20.4 Z`（对应现实 `1.75 m`），肩宽 `~8 u`（`0.68 m`）。
@@ -211,6 +193,8 @@
      - **非消耗型装填物**（如磁带）：只绘制当前装填物图标/状态挂件，**无需显示数量**。
 
 ### 规则 19：复用优先、配置驱动增量与核心系统 AI 可管理规范
+
+新增或扩展功能前必读 [新功能扩展流程](FEATURE_DEVELOPMENT.md)。规则 19、20 用于确定配置入口和模块边界，扩展流程负责状态归属、跨区行为、失败恢复与验收。
 今后制作**任何新逻辑前，必须先检索现有项目中是否已有已复现/已跑通的同类逻辑**：
 1. **先查复用、优先改配置而非硬加新逻辑**：
    - 若同类能力已存在，**禁止另起炉灶复制一套分支代码**；必须优先通过**修改或新增配置项（数据驱动注册表）**实现增量扩展。
@@ -223,17 +207,12 @@
    - **上下楼 / 高度改变系统**：`game_main.gd` 的唯一高度真源 `_current_actor_z()`、`scripts/apartment_system.gd`（楼道/住户/单源连通校验 `_has_valid_flight`）、`scripts/terrain_system.gd`（地形/高架/坡度）
    - **可摧毁 / 可推动障碍物**：`WorldData.apply_destructible_hit()` / `destructible_spring_fx()`
    - **环境物件生成**：`scripts/world_prop_catalog.gd`（`get_catalog()` / `can_place_safely()`）
-   - **开放世界确定性区块与差量存档**：`scripts/world_chunk_store.gd`（`WorldChunkStore`：固定 `world_seed` + 独立局部 RNG 保证销毁重建外观/家具 100% 一致；`record_delta()` 仅记录玩家改动、未动建筑 0 字节存档；`update_active_chunks()` 维护活跃窗口）
-3. **沉淀原则**：只要同一段逻辑被调用 ≥ 2 次，必须抽离/归口到对应系统的单一管理器或配置表中，并在本文件更新入口索引，杜绝逻辑散落。
+   - **空间与表现**：WorldChunkManager 登记静态对象、碰撞与遮挡，world_view.gd 组装绘制项。WorldChunkStore 管种子和显式写入的变化，完整存档和自动流送尚未接入。
+   - **携带与背包**：player_inventory.gd 管背包条目、体积与重量，pouch_motion.gd 管袋内运动，BackpackUI 协调输入和反馈。
 
-### 规则 20：逻辑系统化阈值、主动对话补全与无缝嵌合规范
-1. **复用判定与系统化升级阈值（> 3 处视为系统）**：
-   - 针对每个新功能，先判定是否存在可复用逻辑或现有系统：
-     - **有可复用**：优先接入并嵌合现有系统（改配置为主，禁止另写割裂逻辑）。
-     - **无可复用**：先以**单独逻辑**简洁实现，避免过度设计。
-     - **升级为正式系统**：当某段相同逻辑（包括原先的单独逻辑）**超过 3 个可复用场景/调用点（> 3）**或被高频复用时，即视为**必要正式系统**——必须分析其边界与必要职责，抽离为独立/统一的规范化系统，并登记到本文件规则 19 的核心系统清单中。
-2. **需求未说完时的主动对话优化补充**：
-   - 当用户提出新需求时，若涉及既有系统或相同逻辑但**表述未覆盖完整（例如漏掉边界状态、交互联动、显示反馈、配置归属或跨系统耦合点）**，AI **必须主动在对话中指出并优化补充缺失项**，与用户对齐后再落地，确保新功能与既有系统**完全嵌合、严丝合缝耦合**。
+### 规则 20：抽取边界和默认决策
+
+相同语义优先共享。纯计算用函数，同类内容用配置，需要独立持有状态或生命周期再抽模块。不以调用次数硬性生成管理器。未说明的常规细节按现有体验实现并验证，影响玩法方向的互斥选项再询问。
 
 ### 规则 21：互动界面以画面中心为基准的放射状微倾规范（全局硬规则）
 今后所有拟物/伪 3D 交互界面道具（如唱片机、随身听、电台、面板、容器特写等）在屏幕上的默认静息朝向**严禁写死固定反向偏航角**，必须统一遵循**中心放射状微倾**：
@@ -278,23 +257,9 @@
 
 ---
 
-## 4. 代码架构与模块职责
+## 4. 运行时入口
 
-主场景 `main.tscn` 仅挂载 `scripts/game_main.gd`，其余所有系统与 UI 均由代码模块化组装：
-
-| 模块 | 文件 | 核心职责 |
-|---|---|---|
-| **总编排器** | `scripts/game_main.gd` | 玩家移动/上下半身分离朝向（含高层 Z 补偿）、镜头旋转缩放、全高度 3D 交互悬停与明度门槛校验、全局掉落/拾取规则、昼夜与雨天系统、各子系统与 HUD 同步。 |
-| **世界与资产中心** | `scripts/world_data.gd` | 全项目贴图 `preload` 注册表（含全部占用图与品质表 `RARITY_DEFS`）、街区/便利店布局、碰撞查询、玻璃破碎、C1 平滑 24h 光照关键帧。 |
-| **2.5D 堆叠渲染器** | `scripts/stack_renderer.gd` | 全局 460 桶 Z-Slice 批量绘制、统一旋转坐标系 `occ_map` 参数下发、独立太阳/动态光 `CanvasGroup` 渐隐阴影、单一轮廓 `CanvasGroup`（支持品质变色）、粒子与血泊。 |
-| **数学明度探针** | `scripts/lighting_probe.gd` | 1:1 复刻 GPU 占用图光线步进与动态光遮挡，提供全局 `MIN_INTERACT_LUMINANCE = 0.24` 交互明度门槛判定。 |
-| **老小区五层单元楼** | `scripts/apartment_system.gd` | 原生 1:1 错落五层板楼、半层分段双跑楼道显隐、10 套 3D 烘焙差异化住户、逐房间顶盖显隐、内墙视线防隔墙与 30 处可搜寻家具。 |
-| **房车系统** | `scripts/rv_system.gd` | 3D 烘焙可驾驶/可进入房车、驾驶/上下车动画、撞击丧尸、蓝图改造（废土雨水收集与海绵消耗）、车内容器与随车局部掉落物。 |
-| **加色光晕层** | `scripts/light_layer.gd` | 极低开销的 2D 加色柔和光晕（手电筒光束空气雾、枪口焰、路灯/车灯辉光）。 |
-| **战斗系统** | `scripts/combat_system.gd` | 枪械射击（右键按住瞄准收束 120°→45° 扇形扩散）、逐发换弹、射线命中与碎玻璃、近战推击、音频池、顿帧与震屏。 |
-| **人群与车流** | `scripts/crowd_system.gd` | 巡街车辆、丧尸 AI（白天阳光下躲避阴影、10s 灼烧腐蚀成白骨、阴影注视待机）、断肢与流血、房车与楼体禁入阻挡。 |
-| **可搜索容器注册表** | `scripts/searchable_container.gd` | 通用容器配置 `CONTAINER_SPECS`、顺序逐格揭盲状态机与掉落表。 |
-| **HUD 与拟物 UI** | `hud_controller.gd` / `backpack_ui.gd` / `stacked_hotbar.gd` / `item_inspect_ui.gd` / `manual_paper_ui.gd` / `blueprint_build_ui.gd` / `water_tank_ui.gd` / `hand_cursor_ui.gd` / `stacked_button_helper.gd` 等 | 背包与搜索容器统一物理推搡/长按竖掌扫拿/右键菜单/五档品质揭盲与闪亮、16× 伪 3D 收藏品鉴定、310° 翻页生存笔记本、蓝图建造、蓄水槽、腕表与 Tab 轮盘。 |
+参阅 [架构与模块职责](ARCHITECTURE.md) 和 [源码索引](CODE_MAP.md)。入口为 main.tscn 绑定的 scripts/game_main.gd。
 
 ### 着色器管线 (`shaders/`)
 - `stack_lighting.gdshader`：3D 法线重建 + 统一旋转坐标系占用图（奈奎斯特步进直射阳光 + 4 向间接漫反射 + 手电筒墙体遮挡阴影）+ 玻璃高光 + 蓝图全息。
@@ -326,6 +291,8 @@
 
 ## 6. 常见扩展清单（Checklist：新增内容必须改哪些地方）
 
+先按 [新功能扩展流程](FEATURE_DEVELOPMENT.md) 选择实现路径。下列清单用于核对涉及的入口，已有通用行为无需逐文件修改。新增设备、交易规则和跨区玩法也按该流程执行。
+
 ### A. 新增一个可拾取/可存背包的【物品】
 > **前置必查规则 18 & 19**：默认同时制作「俯瞰 1:1 世界小模（对齐玩家 `12×12×24` 相对比例）+ 搜索/背包 3× 精细模（对齐水瓶相对比例）」；若具装填性质，额外制作带**打开 / 合住 / 拖放吸附**动画的精细模，并在快捷栏选中时于槽位上方绘制装填物（消耗物参照 `AmmoCylinderUI` 显示数量，非消耗物不显示数量）。实现前先查现有 `ITEM_SPECS` / `CONTAINER_SPECS` / 对应核心系统，优先通过改配置扩展，禁止重复写新逻辑。
 
@@ -333,13 +300,8 @@
    - **世界微缩精灵堆叠**：`prop_<id>.png`（约 `6×6` ~ `8×8`，`3~5` 层，供地面掉落、飞行弧线、角色手持渲染）。
    - **3x 高精度 UI 精灵堆叠**：`ui_item_<id>_hd.png`（约 `20×20` ~ `36×36`，`10~15` 层，供背包、快捷栏、容器格、拖拽预览共用）。
    - *(可选)* 专属交互音效 `.wav` 放入 `assets/audio/`。
-2. **注册贴图**：在 `scripts/world_data.gd` 添加 `const TEX_<ID>` 和 `const TEX_UI_<ID>_HD`。
-3. **注册物品属性**：
-   - 在 `scripts/backpack_ui.gd` 的 `ITEM_SPECS` 中配置 `vol`（占容）、`radius`（物理碰撞半径）、`hd_slices`、`hd_scale`、`usable`、`caliber`、`name`。
-   - 同步更新 `backpack_ui.gd` 的 `_hd_tex_for()`、`_world_tex_for()`、`_world_slices_for()`、`_is_stackable_item()`，以及 `stacked_hotbar.gd` 的 `_hd_tex_for()`、`_hd_slices_for()`。
-4. **接入世界交互与使用逻辑**：
-   - 若地图刷新：在 `world_data.gd` 放置点位，并在 `game_main.gd` 的 `_tick_interaction()`、`do_interact()`、`_render_frame()`、`_on_backpack_item_dropped()`、`_on_container_item_taken/stored()` 中接入。
-   - 若支持容器随机刷新：加入 `searchable_container.gd` 对应容器的 `loot_table`。
+2. **配置归属**。在 scripts/item_catalog.gd 的 SPECS 注册双比例纹理、切片数、占容、重量、堆叠、标签与交互能力。BackpackUI.ITEM_SPECS 是兼容别名。复用 ItemCatalog 查询方法。
+3. **放置与转移**。按需求登记地图点位或容器 loot_table，检查 RvSystem.pickup_visual 与 world_view.gd。拾取接收成功后才能修改来源。验证容量、快捷栏、拖放、取消、掉落和再次拾取。
 
 ### B. 新增一种可搜索的【容器】（如储物柜、货架、保险箱）
 1. **准备 3 套像素堆叠贴图**（放入 `assets/sprites/`）：
@@ -353,17 +315,11 @@
 
 ---
 
-## 7. 资产导入与自动化验证命令
+## 7. 验证
 
-新增 PNG 或带 `class_name` 的 GDScript 后，**必须**先刷新导入与类缓存，再跑验证脚本：
-```powershell
-$godot = "C:\Users\admin\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe"
-$proj  = "C:\Users\admin\.gemini\antigravity\scratch\mini-diorama-2d"
+执行 [TESTING.md](TESTING.md) 的回归与实机检查。性能基线和已知边界见 [PERFORMANCE.md](PERFORMANCE.md)。
 
-# 1. 导入新贴图并刷新全局 class_name 缓存
-& $godot --headless --path $proj --import --quit
-
-# 2. 全量逻辑回归测试
-& $godot --headless --path $proj --script verify.gd
-```
-*(若需验证 UI/美术表现，使用不带 `--headless` 的 `--resolution 1280x720` 运行测试脚本并 `root.get_texture().get_image().save_png(...)` 截屏实查。)*
+## Rule 28: Global Typography Specification (100% SIL OFL 1.1)
+All in-game text MUST use `GameFonts` (`scripts/game_fonts.gd`) — NEVER call `ThemeDB.fallback_font` directly.
+- **`GameFonts.ui()` / `GameFonts.narrative()`** (`res://assets/fonts/lxgw_wenkai_screen.ttf`, gray AA): Default project font (`assets/fonts/game_theme.tres`), buttons, HUD counters, gold numbers, tag pills, capacity/weight readouts, ring labels, keycap hints, item descriptions, merchant dialogue bubbles, and pocket notebook/manual body text. Floating world/HUD text uses 1px dark outline or `(1, 1)` hard shadow (`GameFonts.draw_outlined`).
+- **`GameFonts.title()`** (`res://assets/fonts/zcool_kuaile.ttf`, gray AA): Stylized item names (detail card header) and display titles/signs, accented with subtle offset highlight/outline for clear visual hierarchy.

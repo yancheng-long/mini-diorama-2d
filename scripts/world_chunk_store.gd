@@ -16,6 +16,8 @@ const WORLD_SEED_DEFAULT := 20261212
 const DEFAULT_SAVE_PATH := "user://world_delta.json"
 
 var world_seed: int = WORLD_SEED_DEFAULT
+var _center := Vector2i.ZERO
+var _radius := -1
 var _active_chunks: Dictionary = {}   # Vector2i -> true
 var _deltas: Dictionary = {}          # String (building_key) -> Dictionary of changed fields
 var _chunk_summaries: Dictionary = {} # Vector2i -> Dictionary (lightweight metadata)
@@ -31,6 +33,7 @@ func set_world_seed(new_seed: int, clear_existing_deltas: bool = false) -> void:
 		_deltas.clear()
 		_chunk_summaries.clear()
 		_active_chunks.clear()
+		_radius = -1
 
 
 ## Human-shareable deterministic seed code (same code -> identical world on every PC).
@@ -65,13 +68,17 @@ func save_to_file(path: String = DEFAULT_SAVE_PATH) -> bool:
 	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(to_dict()))
+	# JSON numbers lose precision for 63-bit seeds. Accept legacy numeric seeds on read.
+	var payload := to_dict()
+	payload.world_seed = str(world_seed)
+	f.store_string(JSON.stringify(payload))
 	f.flush()
+	var status := f.get_error()
 	f.close()
 	var abs_tmp := ProjectSettings.globalize_path(tmp_path)
 	var abs_dst := ProjectSettings.globalize_path(path)
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(abs_dst)
+	if status != OK:
+		return false
 	return DirAccess.rename_absolute(abs_tmp, abs_dst) == OK
 
 
@@ -86,6 +93,14 @@ func load_from_file(path: String = DEFAULT_SAVE_PATH) -> bool:
 	var parsed = JSON.parse_string(txt)
 	if not (parsed is Dictionary):
 		return false
+	if not parsed.has("world_seed") or not (parsed.get("deltas") is Dictionary) or not (parsed.get("summaries", {}) is Dictionary):
+		return false
+	var raw_seed: Variant = parsed.world_seed
+	if not ((raw_seed is String and raw_seed.is_valid_int()) or raw_seed is float or raw_seed is int):
+		return false
+	for change in parsed.deltas.values():
+		if not change is Dictionary:
+			return false
 	from_dict(parsed)
 	return true
 
@@ -172,6 +187,11 @@ func is_chunk_active(coord: Vector2i) -> bool:
 ## Returns {entered: Array[Vector2i], exited: Array[Vector2i], active_count: int}.
 func update_active_chunks(focus_pos: Vector2, radius_chunks: int = 1) -> Dictionary:
 	var center := chunk_coord_for(focus_pos)
+	if center == _center and radius_chunks == _radius:
+		var empty: Array[Vector2i] = []
+		return {"entered": empty, "exited": empty.duplicate(), "active_count": _active_chunks.size()}
+	_center = center
+	_radius = radius_chunks
 	var desired: Dictionary = {}
 	for dy in range(-radius_chunks, radius_chunks + 1):
 		for dx in range(-radius_chunks, radius_chunks + 1):
@@ -225,6 +245,8 @@ func to_dict() -> Dictionary:
 
 
 func from_dict(data: Dictionary) -> void:
+	_active_chunks.clear()
+	_radius = -1
 	world_seed = int(data.get("world_seed", world_seed))
 	var d = data.get("deltas", {})
 	_deltas = d.duplicate(true) if d is Dictionary else {}

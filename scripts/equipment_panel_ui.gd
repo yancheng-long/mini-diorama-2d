@@ -56,11 +56,17 @@ func get_open_progress() -> float:
 func tick(delta: float, bag_open: bool, pointer: Vector2 = Vector2.ZERO, drag_wearable_slot: String = "") -> void:
 	var dt := minf(delta, 0.04)
 	var goal := 1.0 if (bag_open and is_open) else 0.0
+	if goal == 0.0 and _open_t == 0.0 and _open_vel == 0.0:
+		return
 	_open_vel = UiSpring.step_velocity(_open_t, _open_vel, goal, 225.0, 16.0, dt)
 	_open_t = clampf(_open_t + _open_vel * dt, 0.0, 1.15)
 	if goal < 0.5 and _open_t < 0.015 and absf(_open_vel) < 0.04:
 		_open_t = 0.0
 		_open_vel = 0.0
+		for slot: String in EquipmentSystem.SLOTS:
+			_slot_sc[slot] = 1.0
+			_slot_vsc[slot] = 0.0
+		return
 
 	# Rule 23: Smooth hover enlargement + bigger swell when dragging a matching item over slot!
 	for s: String in EquipmentSystem.SLOTS:
@@ -214,7 +220,7 @@ func draw_panel(canvas: CanvasItem, alpha: float, char_feet: Vector2, char_zoom:
 		var it := equipment.get_item(s)
 		if it.is_empty():
 			var lbl: String = String(EquipmentSystem.SLOT_LABELS.get(s, s))
-			canvas.draw_string(ThemeDB.fallback_font, Vector2(top_r.position.x, top_r.get_center().y + 4.0 * s_sc), lbl, HORIZONTAL_ALIGNMENT_CENTER, top_r.size.x, int(round(11.0 * s_sc)), Color(0.68, 0.73, 0.82, 0.85 * a))
+			canvas.draw_string(GameFonts.ui(), Vector2(top_r.position.x, top_r.get_center().y + 4.0 * s_sc), lbl, HORIZONTAL_ALIGNMENT_CENTER, top_r.size.x, int(round(11.0 * s_sc)), Color(0.68, 0.73, 0.82, 0.85 * a))
 		elif _drag_slot != s:
 			var tex: Texture2D = it.get("hd_tex", null)
 			var sl: int = int(it.get("hd_slices", 9))

@@ -21,6 +21,7 @@ var search_ring := SearchRingUI.new()
 var water_tank := WaterTankUI.new()
 var blueprint_build := BlueprintBuildUI.new()
 var lockpick_ui := LockpickUI.new()
+var merchant_trade := MerchantTradeUI.new()
 var manual_paper := ManualPaperUI.new()
 var item_inspect := ItemInspectUI.new()
 var hand_cursor := HandCursorUI.new()
@@ -63,6 +64,12 @@ func _ready() -> void:
 	blueprint_build.z_index = 1
 	add_child(lockpick_ui)
 	lockpick_ui.z_index = 1
+	add_child(merchant_trade)
+	merchant_trade.z_index = 2
+	merchant_trade.bind_backpack(backpack)
+	merchant_trade.bind_gold_hud(gold_hud)
+	backpack.highlight_tag_cb = func(): return merchant_trade.get_highlight_tag()
+	backpack.is_sell_trade_cb = func(): return merchant_trade.is_sell_mode()
 	add_child(manual_paper)
 	add_child(item_inspect)
 	item_inspect.z_index = 6
@@ -115,7 +122,8 @@ func _ready() -> void:
 	add_child(_hover_box)
 
 	_hover_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hover_name.add_theme_font_size_override("font_size", 15)
+	_hover_name.add_theme_font_override("font", GameFonts.pixel())
+	_hover_name.add_theme_font_size_override("font_size", 14)
 	_hover_name.add_theme_color_override("font_color", Color("f4f6fa"))
 	_hover_name.add_theme_color_override("font_outline_color", Color("10131c"))
 	_hover_name.add_theme_constant_override("outline_size", 5)
@@ -123,7 +131,10 @@ func _ready() -> void:
 	_hover_box.add_child(_hover_name)
 
 	_hover_action.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hover_action.add_theme_font_size_override("font_size", 13)
+	_hover_action.add_theme_font_override("font", GameFonts.pixel())
+	_hover_action.add_theme_font_size_override("font_size", 12)
+	_prompt_label.add_theme_font_override("font", GameFonts.pixel())
+	_marker_label.add_theme_font_override("font", GameFonts.pixel())
 	_hover_action.add_theme_color_override("font_outline_color", Color("10131c"))
 	_hover_action.add_theme_constant_override("outline_size", 5)
 	_hover_action.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -146,6 +157,7 @@ func spawn_float_toast(screen_pos: Vector2, text: String, col: Color) -> void:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_override("font", GameFonts.pixel())
 	lbl.add_theme_font_size_override("font_size", 16)
 	lbl.add_theme_color_override("font_color", col)
 	lbl.add_theme_color_override("font_outline_color", Color("0e1118"))

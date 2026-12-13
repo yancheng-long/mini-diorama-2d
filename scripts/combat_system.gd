@@ -367,6 +367,46 @@ func _damage_actor(actor: Dictionary, dmg: int, impulse: Vector2) -> bool:
 	return false
 
 
+func try_fire_npc(origin: Vector2, aim_dir: Vector2, base_z: float, spread_rad: float, crowd: CrowdSystem) -> void:
+	# Ammo-free NPC gunshot: reuses real raycast, tracer, muzzle SFX, and emits full 290u gunshot noise!
+	var dir := aim_dir.normalized().rotated(randf_range(-spread_rad, spread_rad))
+	play_sfx(SFX_SHOTS[0], -5.5, 0.08)
+	if crowd != null:
+		crowd.emit_noise(origin, 290.0, base_z, true)
+	var max_dist := 165.0
+	var hit_dist := max_dist
+	var hit_actor: Dictionary = {}
+	if _world != null:
+		var steps := 18
+		for s in range(1, steps + 1):
+			var tp := origin + dir * (max_dist * float(s) / float(steps))
+			if _world.collides(tp, 0.8):
+				hit_dist = origin.distance_to(tp)
+				break
+	if crowd != null:
+		for actor in crowd.residents:
+			if not bool(actor.get("infected", false)) or bool(actor.get("fallen", false)):
+				continue
+			if absf(float(actor.get("climb_z", 0.0)) - base_z) >= 16.0:
+				continue
+			var to_a := Vector2(actor.pos) - origin
+			var proj := to_a.dot(dir)
+			if proj <= 2.0 or proj >= hit_dist:
+				continue
+			var perp := absf(to_a.cross(dir))
+			if perp <= 7.0:
+				hit_dist = proj
+				hit_actor = actor
+	_renderer.tracers.append({
+		"origin": origin, "dir": dir,
+		"travel": 4.0, "dist": hit_dist, "speed": 680.0,
+		"tail": 10.0, "z": base_z + 13.5, "width": 0.82,
+		"smoke_life": 0.12, "smoke_max": 0.12,
+	})
+	if not hit_actor.is_empty():
+		_damage_actor(hit_actor, 1, dir * 48.0)
+
+
 func _spawn_blood_pool(pos: Vector2, target_radius: float) -> void:
 	if _renderer.blood_pools.size() >= 64:
 		_renderer.blood_pools.pop_front()

@@ -14,7 +14,7 @@ var _font: Font
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = GameFonts.pixel()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 

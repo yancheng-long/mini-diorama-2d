@@ -23,6 +23,8 @@ var try_load_revolver_cb: Callable = Callable()
 var try_load_battery_cb: Callable = Callable()
 var try_drop_blueprint_cb: Callable = Callable()
 var try_drop_lockpick_cb: Callable = Callable()
+var highlight_tag_cb: Callable = Callable()
+var is_sell_trade_cb: Callable = Callable()
 
 const MAX_CAPACITY := 10
 const TEX_UI_BACKPACK_CANVAS_HD := preload("res://assets/sprites/ui_backpack_canvas_hd.png")
@@ -72,8 +74,9 @@ const OUTFIT_COLORS := [
 
 var is_open: bool = false
 var input_blocked: bool = false  # True when a higher modal (e.g. ItemInspectUI) is open on top!
-var pouch_items: Array[Dictionary] = []  # {uid, id, name, tex, slices, hd_tex, hd_slices, pos, vel, rot, vrot, radius, sx, sy, vsx, vsy, lift_z}
-var _next_uid: int = 1
+var inventory := preload("res://scripts/player_inventory.gd").new()
+var pouch_items: Array[Dictionary] = inventory.items  # {uid, id, name, tex, slices, hd_tex, hd_slices, pos, vel, rot, vrot, radius, sx, sy, vsx, vsy, lift_z}
+var _motion := preload("res://scripts/pouch_motion.gd").new()
 var _hotbar: StackedHotbar
 var _ctx_menu: Dictionary = {}  # Right-click item interaction popup menu!
 var _loot_reveals: Array[Dictionary] = []  # Escalating 5-tier extraction-shooter collectible reveal bursts!
@@ -194,7 +197,7 @@ var _glow_radial_tex: ImageTexture = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = GameFonts.ui()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	add_child(cassette_deck)
@@ -289,6 +292,15 @@ func open_with_container(container: Dictionary) -> void:
 		open_bag()
 
 
+func restore_trade_items(snapshot: Array[Dictionary]) -> void:
+	# Cancel ongoing ownership transfers before restoring either side. Closing
+	# the bag afterwards must not put a held item into the pouch twice.
+	_cancel_drag()
+	_cancel_scoop()
+	inventory.items.assign(snapshot.duplicate(true))
+	_focused_pouch_index = -1
+
+
 func close_bag() -> void:
 	if not is_open:
 		return
@@ -338,6 +350,18 @@ func get_watch_dock_pos() -> Vector2:
 	return Vector2.ZERO
 
 
+func get_container_rect() -> Rect2:
+	return _container_rect
+
+
+func get_bag_rect() -> Rect2:
+	return _bag_rect
+
+
+func is_dragging() -> bool:
+	return not _dragging.is_empty()
+
+
 func has_backpack_equipped() -> bool:
 	return equip_panel != null and equip_panel.equipment.has_item("backpack")
 
@@ -356,9 +380,7 @@ func current_bag_cap() -> int:
 
 
 static func item_effective_vol(item_id: String) -> int:
-	# Backpack effective volume = self vol + its internal capacity, so a bag can NEVER hold an equal/larger bag!
-	var spec: Dictionary = ITEM_SPECS.get(item_id, {"vol": 1})
-	return int(spec.get("vol", 1)) + int(spec.get("bag_cap", 0))
+	return ItemCatalog.effective_volume(item_id)
 
 
 func extract_bag_contents_for_drop() -> Array:
@@ -375,20 +397,11 @@ func take_last_dropped_bag_contents() -> Array:
 
 
 func restore_bag_contents(contents: Array) -> void:
-	pouch_items.clear()
-	for raw in contents:
-		if raw is Dictionary:
-			var it: Dictionary = raw.duplicate(true)
-			_next_uid += 1
-			it["uid"] = _next_uid
-			pouch_items.append(it)
+	inventory.restore_bag_contents(contents)
 
 
 func used_capacity() -> int:
-	var total := 0
-	for it in pouch_items:
-		total += item_effective_vol(String(it.id))
-	return total
+	return inventory.used_capacity()
 
 
 func held_pouch_vol() -> int:
@@ -398,25 +411,7 @@ func held_pouch_vol() -> int:
 
 
 func total_weight_g() -> int:
-	var total := 0
-	for it in pouch_items:
-		total += int(ItemCatalog.spec(String(it.id)).get("weight_g", 0))
-	if not _dragging.is_empty() and String(_dragging.source) == "pouch":
-		total += int(ItemCatalog.spec(String(_dragging.item.id)).get("weight_g", 0))
-	if _hotbar != null:
-		for sl in _hotbar.slots:
-			var sid := String(sl.get("id", ""))
-			if not sid.is_empty():
-				total += int(ItemCatalog.spec(sid).get("weight_g", 0)) * maxi(1, int(sl.get("count", 1)))
-	if not _dragging.is_empty() and String(_dragging.source) == "belt":
-		var bid := String(_dragging.item.id)
-		total += int(ItemCatalog.spec(bid).get("weight_g", 0)) * maxi(1, int(_dragging.get("orig_count", 1)))
-	if equip_panel != null and equip_panel.equipment != null:
-		for slot_id: String in EquipmentSystem.SLOTS:
-			var wit: Dictionary = equip_panel.equipment.get_item(slot_id)
-			if not wit.is_empty():
-				total += int(ItemCatalog.spec(String(wit.id)).get("weight_g", 0))
-	return total
+	return inventory.total_weight_g(_hotbar, _dragging, equip_panel.equipment if equip_panel != null else null)
 
 
 func get_weight_speed_mul() -> float:
@@ -450,12 +445,12 @@ func add_pouch_item(item_id: String, item_name: String, tex: Texture2D, slices: 
 	if not can_add_item(item_id):
 		return false
 	var spec: Dictionary = ITEM_SPECS.get(item_id, {"vol": 1, "radius": 24.0, "hd_slices": slices, "hd_scale": 2.4})
-	_next_uid += 1
+	inventory.next_uid += 1
 	var spawn_p := drop_local
 	if spawn_p == Vector2.INF:
 		spawn_p = Vector2(randf_range(-52.0, 52.0), randf_range(-40.0, 44.0))
 	pouch_items.append({
-		"uid": _next_uid, "id": item_id, "name": item_name,
+		"uid": inventory.next_uid, "id": item_id, "name": item_name,
 		"tex": tex, "slices": slices,
 		"hd_tex": _hd_tex_for(item_id, tex), "hd_slices": int(spec.hd_slices),
 		"pos": spawn_p, "vel": Vector2(randf_range(-25, 25), randf_range(-25, 25)),
@@ -516,15 +511,7 @@ func consume_item_anywhere(item_id: String) -> bool:
 
 
 func count_item_total(item_id: String) -> int:
-	var total := 0
-	if _hotbar != null:
-		for sl in _hotbar.slots:
-			if String(sl.id) == item_id:
-				total += int(sl.count)
-	for it in pouch_items:
-		if String(it.id) == item_id:
-			total += 1
-	return total
+	return inventory.count_item_total(item_id, _hotbar)
 
 
 func _cancel_drag() -> void:
@@ -730,7 +717,9 @@ func _process(delta: float) -> void:
 
 	if is_open:
 		_tick_drag_and_scoop(dt)
-		_tick_pouch_physics(dt)
+		_motion.tick(dt, pouch_items, _pouch_rect, _dragging, _mouse_pos, _anim_clock)
+		_char_hand_norm = _motion.hand
+		_char_vbounce += _motion.bounce
 
 	_tick_item_focus(dt)
 	if visible:
@@ -812,8 +801,17 @@ func _tick_item_focus(dt: float) -> void:
 
 
 func _tick_focus_items(items: Array, focused: int, blend: float) -> void:
+	var hl_tag := String(highlight_tag_cb.call()) if highlight_tag_cb.is_valid() else ""
 	for index in items.size():
-		_tick_focus_scale(items[index], FOCUS_ITEM_SCALE if index == focused else 1.0, blend)
+		var target := FOCUS_ITEM_SCALE if index == focused else 1.0
+		if target <= 1.0 and not hl_tag.is_empty():
+			var iid := String(items[index].get("id", ""))
+			var tgs: Array = ItemCatalog.spec(iid).get("tags", [])
+			for tg in tgs:
+				if String(tg) == hl_tag:
+					target = 1.34 + sin(_anim_clock * 7.0) * 0.06
+					break
+		_tick_focus_scale(items[index], target, blend)
 
 
 func _tick_focus_scale(item: Dictionary, target: float, blend: float) -> void:
@@ -922,125 +920,6 @@ func _tick_drag_and_scoop(dt: float) -> void:
 		_drag_sy = 1.0
 		_drag_vsx = 0.0
 		_drag_vsy = 0.0
-
-
-func _tick_pouch_physics(dt: float) -> void:
-	var half_w := maxf(40.0, _pouch_rect.size.x * 0.5 - 12.0)
-	var half_h := maxf(40.0, _pouch_rect.size.y * 0.5 - 12.0)
-	var pouch_c := _pouch_rect.get_center()
-
-	# 1. If dragging an item inside the pouch, rummage & shove neighbors with chain-reaction impulses!
-	if not _dragging.is_empty():
-		var dit: Dictionary = _dragging.item
-		var drag_local := _mouse_pos - pouch_c
-		var drag_vel := (_mouse_pos - Vector2(_dragging.prev_mouse)) / maxf(0.008, dt)
-		_dragging.prev_mouse = _mouse_pos
-		dit.pos = drag_local
-		dit.lift_z = lerpf(float(dit.lift_z), 14.0, minf(1.0, dt * 18.0))
-		dit.sx = lerpf(float(dit.sx), 1.08, minf(1.0, dt * 16.0))
-		dit.sy = lerpf(float(dit.sy), 1.08, minf(1.0, dt * 16.0))
-
-		# Sync Bongo-Cat hand target to dragged item!
-		_char_hand_norm = Vector2(
-			clampf(drag_local.x / maxf(1.0, half_w), -1.15, 1.15),
-			clampf(drag_local.y / maxf(1.0, half_h), -1.0, 1.0)
-		)
-
-		# Shove nearby items in the pile (rummaging collision!)
-		if _pouch_rect.grow(24.0).has_point(_mouse_pos):
-			var dr: float = float(dit.radius) * 0.88
-			for other in pouch_items:
-				var diff: Vector2 = Vector2(other.pos) - drag_local
-				var min_d: float = dr + float(other.radius) * 0.85
-				var d2 := diff.length_squared()
-				if d2 < min_d * min_d:
-					var dist := sqrt(maxf(0.01, d2))
-					var n := diff / dist if dist > 0.1 else Vector2.RIGHT.rotated(randf_range(-PI, PI))
-					var pen := min_d - dist
-					other.pos = Vector2(other.pos) + n * (pen * 0.55)
-					var kick := n * (pen * 7.5) + drag_vel * 0.28
-					other.vel = Vector2(other.vel) + kick.limit_length(340.0) * dt * 14.0
-					other.vrot = clampf(float(other.vrot) + (n.x * drag_vel.y - n.y * drag_vel.x) * 0.008, -10.0, 10.0)
-					if pen > 4.0:
-						other.vsx = float(other.vsx) + 3.2
-						other.vsy = float(other.vsy) - 3.2
-						_char_vbounce += 1.6
-	else:
-		_char_hand_norm = Vector2(sin(_anim_clock * 1.4) * 0.16, cos(_anim_clock * 1.9) * 0.10)
-
-	# 2. Integrate item motion + Q-elastic squash-stretch springs
-	for it in pouch_items:
-		it.pos = Vector2(it.pos) + Vector2(it.vel) * dt
-		it.vel = Vector2(it.vel) * exp(-dt * 5.8)
-		it.rot = wrapf(float(it.rot) + float(it.vrot) * dt, -PI, PI)
-		it.vrot = float(it.vrot) * exp(-dt * 5.2)
-		it.lift_z = lerpf(float(it.lift_z), 0.0, minf(1.0, dt * 14.0))
-
-		# 2nd-order Q-elastic squash & stretch spring!
-		var fx: float = (1.0 - float(it.sx)) * 280.0 - float(it.vsx) * 12.5
-		var fy: float = (1.0 - float(it.sy)) * 280.0 - float(it.vsy) * 12.5
-		it.vsx = float(it.vsx) + fx * dt
-		it.vsy = float(it.vsy) + fy * dt
-		it.sx = clampf(float(it.sx) + float(it.vsx) * dt, 0.70, 1.38)
-		it.sy = clampf(float(it.sy) + float(it.vsy) * dt, 0.70, 1.38)
-
-	# 3. Pair-wise elastic chain-reaction collisions (3 sub-passes for crisp domino cascades!)
-	var n_items := pouch_items.size()
-	for _pass in 3:
-		for i in n_items:
-			var a := pouch_items[i]
-			for j in range(i + 1, n_items):
-				var b := pouch_items[j]
-				var diff: Vector2 = Vector2(b.pos) - Vector2(a.pos)
-				# Slight stacking overlap allowed (0.78x) so pile feels naturally stuffed!
-				var min_d: float = (float(a.radius) + float(b.radius)) * 0.78
-				var d2 := diff.length_squared()
-				if d2 < min_d * min_d:
-					var dist := sqrt(maxf(0.01, d2))
-					var n := diff / dist if dist > 0.1 else Vector2(cos(float(i * 3 + j)), sin(float(i * 3 + j)))
-					var overlap := min_d - dist
-					a.pos = Vector2(a.pos) - n * (overlap * 0.5)
-					b.pos = Vector2(b.pos) + n * (overlap * 0.5)
-
-					var rel_v: Vector2 = Vector2(b.vel) - Vector2(a.vel)
-					var vn := rel_v.dot(n)
-					if vn < 0.0:
-						var restitution := 0.68
-						var imp := -(1.0 + restitution) * vn * 0.52
-						a.vel = Vector2(a.vel) - n * imp
-						b.vel = Vector2(b.vel) + n * imp
-						if absf(vn) > 32.0:
-							var sq := clampf(absf(vn) * 0.025, 1.2, 4.8)
-							a.vsx = float(a.vsx) + sq
-							a.vsy = float(a.vsy) - sq
-							b.vsx = float(b.vsx) + sq
-							b.vsy = float(b.vsy) - sq
-							a.vrot = float(a.vrot) + randf_range(-2.2, 2.2)
-							b.vrot = float(b.vrot) + randf_range(-2.2, 2.2)
-
-		# 4. Strict curved oval inner cloth wall collision (ZERO clipping into zipper rim or walls!)
-		for it in pouch_items:
-			var p: Vector2 = it.pos
-			var v: Vector2 = it.vel
-			var r: float = float(it.radius) * 0.94
-			var rx := maxf(18.0, 94.0 - r)
-			var ry := maxf(18.0, 78.0 - r)
-			var nx := p.x / rx
-			var ny := p.y / ry
-			var el := nx * nx + ny * ny
-			if el > 1.0:
-				var inv := 1.0 / sqrt(el)
-				p.x = nx * inv * rx
-				p.y = ny * inv * ry
-				var wall_n := Vector2(nx, ny).normalized()
-				var vn := v.dot(wall_n)
-				if vn > 0.0:
-					v -= wall_n * (vn * 1.55)
-					if vn > 32.0:
-						it.vsx = float(it.vsx) - 2.6
-						it.vsy = float(it.vsy) + 2.6
-			it.pos = p
-			it.vel = v
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -1251,7 +1130,7 @@ func _try_grab() -> void:
 		var sl: Dictionary = _hotbar.slots[bi]
 		var iid := String(sl.id)
 		var spec: Dictionary = ITEM_SPECS.get(iid, {"vol": 1, "radius": 24.0, "hd_slices": int(sl.slices)})
-		_next_uid += 1
+		inventory.next_uid += 1
 		var orig_cnt: int = int(sl.count)
 		# Pull 1 physical unit out of the belt slot
 		sl.count = orig_cnt - 1
@@ -1260,7 +1139,7 @@ func _try_grab() -> void:
 		_hotbar.queue_redraw()
 		hotbar_modified.emit()
 		var it := {
-			"uid": _next_uid, "id": iid, "name": String(sl.name),
+			"uid": inventory.next_uid, "id": iid, "name": String(sl.name),
 			"tex": sl.tex, "slices": int(sl.slices),
 			"hd_tex": _hd_tex_for(iid, sl.tex), "hd_slices": int(spec.hd_slices),
 			"pos": _mouse_pos - _pouch_rect.get_center(), "vel": Vector2.ZERO,
@@ -1293,9 +1172,9 @@ func _try_grab() -> void:
 			var spec: Dictionary = ITEM_SPECS.get(iid, {"vol": 1, "radius": 24.0, "hd_slices": 10, "name": iid})
 			var wtex := _world_tex_for(iid)
 			var wslices := _world_slices_for(iid)
-			_next_uid += 1
+			inventory.next_uid += 1
 			var it := {
-				"uid": _next_uid, "id": iid, "name": String(spec.get("name", iid)),
+				"uid": inventory.next_uid, "id": iid, "name": String(spec.get("name", iid)),
 				"tex": wtex, "slices": wslices,
 				"hd_tex": _hd_tex_for(iid, wtex), "hd_slices": int(spec.hd_slices),
 				"pos": _mouse_pos - _pouch_rect.get_center(), "vel": Vector2.ZERO,
@@ -1358,9 +1237,9 @@ func _try_scoop_under_mouse() -> void:
 				var spec: Dictionary = ITEM_SPECS.get(iid, {"vol": 1, "radius": 24.0, "hd_slices": 10, "name": iid})
 				var wtex := _world_tex_for(iid)
 				var wslices := _world_slices_for(iid)
-				_next_uid += 1
+				inventory.next_uid += 1
 				var it := {
-					"uid": _next_uid, "id": iid, "name": String(spec.get("name", iid)),
+					"uid": inventory.next_uid, "id": iid, "name": String(spec.get("name", iid)),
 					"tex": wtex, "slices": wslices,
 					"hd_tex": _hd_tex_for(iid, wtex), "hd_slices": int(spec.hd_slices),
 					"pos": _mouse_pos - _pouch_rect.get_center(), "vel": Vector2.ZERO,
@@ -1462,7 +1341,7 @@ func _try_release_scoop() -> void:
 				var spread := Vector2(cos(float(idx) * 2.1), sin(float(idx) * 2.1)) * (6.0 * minf(3.0, float(idx)))
 				var lp := (_mouse_pos - zrect.get_center() + spread).clamp(Vector2(-lim_x, -lim_y), Vector2(lim_x, lim_y))
 				z.items.append({
-					"id": String(it.id), "count": 1, "pos": lp,
+					"id": String(it.id), "count": 1, "from_player": (String(entry.source) != "container"), "pos": lp,
 					"vel": release_vel + spread * 4.0, "rot": randf_range(-0.35, 0.35),
 					"vrot": randf_range(-4.0, 4.0), "lift": 0.0,
 					"sx": 1.24, "sy": 0.78, "vsx": 0.0, "vsy": 0.0,
@@ -1584,9 +1463,9 @@ func _tap_ammo_box(it: Dictionary) -> void:
 		for k in 6:
 			var ang := float(k) * (TAU / 6.0) + randf_range(-0.28, 0.28)
 			var dir := Vector2(cos(ang), sin(ang))
-			_next_uid += 1
+			inventory.next_uid += 1
 			pouch_items.append({
-				"uid": _next_uid, "id": "ammo", "name": ".38 子弹",
+				"uid": inventory.next_uid, "id": "ammo", "name": ".38 子弹",
 				"tex": WorldData.TEX_UI_AMMO_HD, "slices": 10,
 				"hd_tex": WorldData.TEX_UI_AMMO_HD, "hd_slices": 10,
 				"pos": base_p + dir * 10.0,
@@ -1816,6 +1695,7 @@ func _try_release() -> void:
 				z.items.append({
 					"id": String(it.id),
 					"count": 1,
+					"from_player": from_player,
 					"pos": local_p,
 					"focus_scale": float(it.get("focus_scale", 1.0)),
 					"vel": release_vel * 0.45,
@@ -2060,6 +1940,20 @@ func _on_overlay_canvas_draw() -> void:
 			cv.draw_rect(pr, Color(0.10, 0.22, 0.28, 0.94) if can_store else Color(0.32, 0.14, 0.12, 0.94))
 			cv.draw_rect(Rect2(pr.position.x, pr.position.y, pr.size.x, 2.0), Color(0.46, 0.80, 0.94, 0.96) if can_store else Color(0.88, 0.36, 0.28, 0.96))
 			cv.draw_string(_font, Vector2(pr.position.x + 10.0, pr.position.y + 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.90, 0.96, 1.0))
+		elif not active_container.is_empty() and String(active_container.get("type", "")) == "merchant_suitcase" and _container_rect.has_point(_mouse_pos):
+			var tip := "放回" if (is_sell_trade_cb.is_valid() and bool(is_sell_trade_cb.call())) else "售出"
+			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 28.0, sz.x + 20.0, 22.0)
+			cv.draw_rect(pr, Color(0.46, 0.34, 0.08, 0.94))
+			cv.draw_rect(pr, Color(0.95, 0.80, 0.38, 0.92), false, 1.5)
+			cv.draw_string(_font, pr.position + Vector2(10.0, 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.96, 0.82, 0.98))
+		elif is_sell_trade_cb.is_valid() and bool(is_sell_trade_cb.call()) and String(_dragging.get("source", "")) == "container" and _bag_rect.has_point(_mouse_pos):
+			var tip := "购买"
+			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
+			var pr := Rect2(_mouse_pos.x - sz.x * 0.5 - 10.0, _mouse_pos.y + 28.0, sz.x + 20.0, 22.0)
+			cv.draw_rect(pr, Color(0.10, 0.34, 0.16, 0.94))
+			cv.draw_rect(pr, Color(0.48, 0.90, 0.54, 0.92), false, 1.5)
+			cv.draw_string(_font, pr.position + Vector2(10.0, 15.0), tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.90, 1.0, 0.92, 0.98))
 		elif EquipmentSystem.slot_for_item(String(dit.id)) != "" and (_left_rect.grow(14.0).has_point(_mouse_pos) or equip_panel.panel_contains(_mouse_pos)):
 			var tip := "穿着"
 			var sz := _font.get_string_size(tip, HORIZONTAL_ALIGNMENT_CENTER, -1, 12)
@@ -3058,6 +2952,8 @@ func _draw_container_panel_on(cv: CanvasItem, prog: float, alpha: float) -> void
 	# PASS 4: Diegetic Door Covers matching the exact container material on "covered", "searching", and popping-open zones!
 	if content_a > 0.02:
 		var cover_style := String(active_container.get("cover_style", "frosted_glass"))
+		if cover_style == "none":
+			return
 		var front_off := slice_step * float(total_slices - 6)
 		for zi in zones.size():
 			var z: Dictionary = zones[zi]
@@ -3130,6 +3026,8 @@ func _draw_container_panel_on(cv: CanvasItem, prog: float, alpha: float) -> void
 
 func _draw_container_nav_and_title(cv: CanvasItem, _prog: float, alpha: float) -> void:
 	_cont_nav_rects.clear()
+	if String(active_container.get("type", "")) == "merchant_suitcase":
+		return
 	var vr := _container_rect
 	# Container name & progress readout positioned cleanly above/below the viewport
 	var zones: Array = active_container.get("zones", [])

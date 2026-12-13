@@ -41,7 +41,7 @@ var _font: Font
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	_font = ThemeDB.fallback_font
+	_font = GameFonts.ui()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
@@ -85,6 +85,8 @@ func _target_dock() -> Vector2:
 
 
 func _process(delta: float) -> void:
+	if not dock_visible and not expanded and _expand_t == 0.0 and _dock_alpha == 0.0:
+		return
 	var dt := minf(delta, 0.05)
 	var goal := 1.0 if expanded else 0.0
 	_expand_vel = UiSpring.step_velocity(_expand_t, _expand_vel, goal, 185.0, 18.5, dt)
@@ -109,8 +111,12 @@ func _process(delta: float) -> void:
 	var bpm := 68.0 + stress * 0.65 + (100.0 - health) * 0.22 + infection * 0.25
 	_ekg_phase = fposmod(_ekg_phase + dt * (bpm / 60.0), 1.0)
 
-	if _dock_alpha > 0.01 or _expand_t > 0.01:
-		queue_redraw()
+	if not expanded and not dock_visible and _dock_alpha <= 0.01 and _expand_t <= 0.01 and absf(_expand_vel) < 0.04:
+		_dock_alpha = 0.0
+		_expand_t = 0.0
+		_expand_vel = 0.0
+		_dock_ready = false
+	queue_redraw()
 
 
 func _has_point(point: Vector2) -> bool:

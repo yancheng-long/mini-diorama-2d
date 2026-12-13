@@ -300,7 +300,7 @@ func draw_showcase(canvas: CanvasItem, alpha: float) -> void:
 			canvas.draw_line(pos + Vector2(-5, 0), pos + Vector2(0, -5), c, 2.0)
 			canvas.draw_line(pos + Vector2(0, -5), pos + Vector2(5, 0), c, 2.0)
 	if accepts_tape(_pointer):
-		canvas.draw_string(ThemeDB.fallback_font, _origin() + Vector2(-52, 115), "松手装入磁带", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.91, 0.83, 0.58, a))
+		canvas.draw_string(GameFonts.ui(), _origin() + Vector2(-52, 115), "松手装入磁带", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.91, 0.83, 0.58, a))
 
 
 func _draw_reel(canvas: CanvasItem, center: Vector2, radius: float, alpha: float) -> void:
@@ -321,7 +321,7 @@ func _draw_badge() -> void:
 	for x in [13.0, 26.0]:
 		_draw_reel(_badge, Vector2(x, 13), 4.2, 1.0)
 	var text := title_for(loaded_id) + ("  ·  倒带" if rewind_left > 0.0 else "")
-	_badge.draw_string(ThemeDB.fallback_font, Vector2(45, 17), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e3dcca"))
+	_badge.draw_string(GameFonts.ui(), Vector2(45, 17), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e3dcca"))
 
 
 func _draw_slot_indicator() -> void:

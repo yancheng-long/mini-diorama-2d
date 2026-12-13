@@ -229,6 +229,7 @@ var overpass_deck_visuals: Array[Dictionary] = []
 var overpass_ramp_visuals: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
 var lamps: Array[Vector2] = []
+var power_wire_spans: Array[Array] = []  # Pairs of [Vector2(a), Vector2(b), z_height] connecting real utility poles!
 var bottles: Array[Dictionary] = []
 var ammo_pickups: Array[Dictionary] = []
 var battery_pickups: Array[Dictionary] = []
@@ -297,6 +298,7 @@ func build_district() -> void:
 	colliders.clear()
 	shadow_casters.clear()
 	lamps.clear()
+	power_wire_spans.clear()
 	bottles.clear()
 	misc_pickups.clear()
 	glass_panels.clear()
@@ -374,12 +376,15 @@ func build_district() -> void:
 	colliders.append(Rect2(142, -107, 38, 8))  # Front-right glass wall
 
 	# Realistic interior furniture (searchable refrigerators, shelves, checkout counter)
+	var fixture_start := colliders.size()
 	searchable_containers.clear()
 	_add_searchable_container("fridge_left", "fridge", Vector2(114, -158), Vector2(26, 8), TEX_FRIDGE, TEX_FRIDGE_OPENED, TEX_UI_FRIDGE_HD)
 	_add_searchable_container("fridge_right", "fridge", Vector2(150, -158), Vector2(26, 8), TEX_FRIDGE, TEX_FRIDGE_OPENED, TEX_UI_FRIDGE_HD)
 	_add_prop_box(TEX_SHELF, 22, Vector2(152, -134), Vector2(26, 6))
 	_add_prop_box(TEX_SHELF, 22, Vector2(152, -118), Vector2(26, 6))
 	_add_prop_box(TEX_COUNTER, 15, Vector2(106, -124), Vector2(22, 8))
+
+	var fixture_end := colliders.size()
 
 	# Revolver, Flashlight, Batteries & .38 ammo boxes inside the convenience store!
 	revolver_pickup = {"pos": Vector2(107, -124), "z_offset": 12.8, "collected": false}
@@ -478,13 +483,47 @@ func build_district() -> void:
 		shadow_casters.append({"rect": Rect2(bp - bsz * 0.5, bsz), "height": 23.0})
 
 	# 3. Concrete utility poles with yellow-black diagonal hazard base & pole-mounted CDM transformer!
+	# Realistic 1990s Shanghai municipal layout:
+	# - Main E-W overhead corridor runs straight along the NORTH sidewalk edge (y = -65), serving both the 5F apartment & corner shop.
+	# - One perpendicular N-S street crossing branch at x = -202 feeds the SOUTH sidewalk residential block.
+	# - Thin low-voltage service drops run from pole crossarms into building eaves/facades (zero diagonal intersection webs!).
+	var pole_nw_out := Vector2(-336, -65)
+	var pole_nw_mid := Vector2(-202, -65)
+	var pole_nw_cor := Vector2(-106, -65)
+	var pole_ne_cor := Vector2(98, -65)
+	var pole_ne_mid := Vector2(232, -65)
+	var pole_ne_out := Vector2(366, -65)
+	var pole_sw_mid := Vector2(-202, 65)
+	var pole_sw_out := Vector2(-336, 65)
 	var pole_pts: Array[Vector2] = [
-		Vector2(-65, 184), Vector2(65, -256), Vector2(-206, 65), Vector2(280, -65),
+		pole_nw_out, pole_nw_mid, pole_nw_cor,
+		pole_ne_cor, pole_ne_mid, pole_ne_out,
+		pole_sw_mid, pole_sw_out,
 	]
 	for pp in pole_pts:
 		static_props.append(_make_item(TEX_YJ_UTILITY_POLE, 46, 1, 0, pp, 0.0, 1))
 		colliders.append(Rect2(pp - Vector2(3.0, 3.0), Vector2(6.0, 6.0)))
 		shadow_casters.append({"rect": Rect2(pp - Vector2(3.5, 3.5), Vector2(7.0, 7.0)), "height": 38.0})
+	# Each span: [pos_a, z_a, pos_b, z_b, kind] where kind 0 = main 3-strand trunk, 1 = thin building service drop
+	var wire_z := 42.0 * 0.85
+	var drop_z := 31.5
+	var eave_z := 25.0
+	power_wire_spans = [
+		# Main straight East-West trunk along North sidewalk (90-degree straight crossing above north crosswalk)
+		[pole_nw_out, wire_z, pole_nw_mid, wire_z, 0],
+		[pole_nw_mid, wire_z, pole_nw_cor, wire_z, 0],
+		[pole_nw_cor, wire_z, pole_ne_cor, wire_z, 0],
+		[pole_ne_cor, wire_z, pole_ne_mid, wire_z, 0],
+		[pole_ne_mid, wire_z, pole_ne_out, wire_z, 0],
+		# Perpendicular road crossing branch to South sidewalk (west of intersection, clear of RV)
+		[pole_nw_mid, wire_z - 1.5, pole_sw_mid, wire_z - 1.5, 0],
+		[pole_sw_mid, wire_z - 1.5, pole_sw_out, wire_z - 1.5, 0],
+		# Realistic low-voltage service drops into nearby building facades/eaves
+		[pole_nw_mid, drop_z, Vector2(-190, -90), eave_z + 6.0, 1],
+		[pole_nw_cor, drop_z, Vector2(-118, -90), eave_z + 6.0, 1],
+		[pole_ne_cor, drop_z, Vector2(114, -101), eave_z, 1],
+		[pole_sw_mid, drop_z, Vector2(-218, 108), eave_z, 1],
+	]
 
 	# 4. Red cast-iron sidewalk fire hydrants right beside the granite curb!
 	var hyd_pts: Array[Vector2] = [
@@ -576,6 +615,20 @@ func build_district() -> void:
 	bottles.append({"id": 1, "pos": Vector2(128, -148), "z_offset": 0.0, "collected": false})
 	bottles.append({"id": 2, "pos": Vector2(134, -126), "z_offset": 0.0, "collected": false})
 
+	for rect in terrain.layer0_colliders:
+		chunks.register_collider(rect, 0)
+	for rect in terrain.layer1_colliders:
+		chunks.register_collider(rect, 1)
+	for prop in static_props:
+		chunks.register_prop(prop)
+	for i in colliders.size():
+		chunks.register_wall(colliders[i], i < fixture_start or i >= fixture_end)
+	for i in searchable_containers.size():
+		chunks.register_container(i, searchable_containers[i].pos)
+	for caster in shadow_casters:
+		chunks.register_shade(caster, float(caster.height) * 0.85 * MAX_SHADOW_PROJECTION)
+
+
 func _add_prop_box(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2) -> void:
 	static_props.append(_make_item(tex, slices, 1, 0, pos, 0.0, 1))
 	colliders.append(Rect2(pos - col_size * 0.5, col_size))
@@ -614,16 +667,13 @@ func hit_glass_at(pos: Vector2, radius: float = 4.0) -> Dictionary:
 func collides(pos: Vector2, radius: float, road_layer: int = 0) -> bool:
 	if absf(pos.x) > world_half_w or absf(pos.y) > world_half_h:
 		return true
-	if terrain.collides_layer(pos, radius, road_layer):
-		return true
 	if chunks.collides(pos, radius, road_layer):
 		return true
 	if road_layer == 0:
 		if not barber.door_open and BarberShop.DOOR_RECT.grow(radius).has_point(pos):
 			return true
-		for r in colliders:
-			if r.grow(radius).has_point(pos):
-				return true
+		if chunks.hits_wall(pos, radius):
+			return true
 		if not door_open and not door_broken:
 			if Rect2(DOOR_POS - Vector2(10, 3), Vector2(20, 6)).grow(radius).has_point(pos):
 				return true
@@ -683,10 +733,12 @@ func sample_lighting(hour: float) -> Dictionary:
 	}
 
 
+const MAX_SHADOW_PROJECTION := 1.65
+
 static func shadow_proj_vec(sun_dir: Vector3) -> Vector2:
 	var proj := Vector2(-sun_dir.x, -sun_dir.y) / maxf(sun_dir.z, 0.36)
-	if proj.length() > 1.65:
-		proj = proj.normalized() * 1.65
+	if proj.length() > MAX_SHADOW_PROJECTION:
+		proj = proj.normalized() * MAX_SHADOW_PROJECTION
 	return proj
 
 
@@ -695,12 +747,8 @@ func is_in_shadow(p: Vector2, sun_dir: Vector3, rv: RvSystem = null) -> bool:
 	if SHOP_INTERIOR_RECT.has_point(p):
 		return true
 	var proj := shadow_proj_vec(sun_dir)
-	for sc in shadow_casters:
-		var r: Rect2 = sc.rect
-		var sh_vec := proj * (float(sc.height) * 0.85)
-		for k in [0.22, 0.48, 0.74, 1.0]:
-			if r.has_point(p - sh_vec * float(k)):
-				return true
+	if chunks.in_static_shadow(p, proj):
+		return true
 	if rv != null:
 		var rv_sh := proj * 24.0
 		for k in [0.25, 0.6, 1.0]:

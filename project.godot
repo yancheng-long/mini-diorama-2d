@@ -16,6 +16,10 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/vsync/vsync_mode=0
 
+[gui]
+
+theme/custom="res://assets/fonts/game_theme.tres"
+
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0

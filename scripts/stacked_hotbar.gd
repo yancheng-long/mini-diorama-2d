@@ -97,7 +97,7 @@ func fly_pickup_to_bag(start_screen_pos: Vector2, item_id: String, tex: Texture2
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = GameFonts.ui()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_init_slots(max_slots)
 
@@ -193,7 +193,7 @@ func find_target_slot(item_id: String, stackable: bool) -> int:
 			if slots[i].id == item_id:
 				return i
 		for fl in _flying:
-			if fl.id == item_id:
+			if fl.id == item_id and int(fl.slot_idx) >= 0:
 				return fl.slot_idx
 	for i in max_slots:
 		if slots[i].id == "" and not _is_slot_reserved(i):

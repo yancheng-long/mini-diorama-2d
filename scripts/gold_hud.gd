@@ -19,7 +19,7 @@ var _font: Font
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = ThemeDB.fallback_font
+	_font = GameFonts.ui()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
@@ -27,10 +27,42 @@ func bind_hotbar(hb: StackedHotbar) -> void:
 	_hotbar = hb
 
 
+func can_spend(amount: int) -> bool:
+	return gold >= maxi(0, amount)
+
+
 func add_gold_instant(amount: int) -> void:
 	gold = maxi(0, gold + amount)
 	_display_gold = float(gold)
 	gold_changed.emit(gold)
+	queue_redraw()
+
+
+func spend_to(target_screen_pos: Vector2, amount: int, tex: Texture2D = null, slices: int = 8) -> void:
+	var amt := maxi(0, amount)
+	if amt <= 0:
+		return
+	gold = maxi(0, gold - amt)
+	gold_changed.emit(gold)
+	_scale_t = 0.84
+	_scale_vel = 1.6
+	var icon_tex := tex if tex != null else ItemCatalog.hd_tex("gold_nugget_3")
+	var icon_sl := slices if tex != null else ItemCatalog.hd_slices("gold_nugget_3", 8)
+	var start := _badge_center()
+	var ctrl := (start + target_screen_pos) * 0.5 + Vector2(randf_range(-34.0, 34.0), -randf_range(64.0, 108.0))
+	_flying.append({
+		"start": start,
+		"end": target_screen_pos,
+		"ctrl": ctrl,
+		"amount": amt,
+		"no_credit": true,
+		"tex": icon_tex,
+		"slices": icon_sl,
+		"t": 0.0,
+		"dur": randf_range(0.36, 0.48),
+		"rot": randf_range(-0.6, 0.6),
+		"spin": randf_range(-7.5, 7.5),
+	})
 	queue_redraw()
 
 
@@ -88,12 +120,15 @@ func _process(delta: float) -> void:
 		fl.t = float(fl.t) + dt
 		fl.rot = float(fl.rot) + float(fl.spin) * dt
 		if float(fl.t) >= float(fl.dur):
-			gold += int(fl.amount)
-			gold_changed.emit(gold)
-			_scale_t = 1.42
-			_scale_vel = -2.4
-			_flash = 1.0
-			_spawn_sparks(bc, 10)
+			if not bool(fl.get("no_credit", false)):
+				gold += int(fl.amount)
+				gold_changed.emit(gold)
+				_scale_t = 1.42
+				_scale_vel = -2.4
+				_flash = 1.0
+				_spawn_sparks(bc, 10)
+			else:
+				_spawn_sparks(Vector2(fl.get("end", bc)), 8)
 			_flying.remove_at(i)
 		changed = true
 
@@ -157,7 +192,7 @@ func _draw() -> void:
 		var ease_k := 1.0 - pow(1.0 - k, 2.4)
 		var p0: Vector2 = fl.start
 		var p1: Vector2 = fl.ctrl
-		var p2 := bc
+		var p2: Vector2 = Vector2(fl.get("end", bc))
 		var inv := 1.0 - ease_k
 		var pos := p0 * (inv * inv) + p1 * (2.0 * inv * ease_k) + p2 * (ease_k * ease_k)
 		var fly_dim := lerpf(24.0, 18.0, ease_k) + sin(k * PI) * 8.0

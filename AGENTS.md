@@ -1,22 +1,21 @@
-# Mini Diorama 2D — AI Harness Entry Point
+# Mini Diorama 2D · 工程入口
 
-Before implementing or modifying anything in this project, **always read**:
-1. `AI_CONTEXT.md` (especially Sections 2, 2.5, and Section 3 — all 23 global rules)
-2. `UI_CONSTITUTION.md` (FIELD GEAR diegetic pixel-stacking UI rules)
+**新增内容、扩展玩法或改动跨系统行为时，动手前必读 [新功能扩展流程](FEATURE_DEVELOPMENT.md)。** 先选最小实现路径，再按风险验证。单纯排障可直接用下方调试步骤。
 
-## Mandatory Auto-Check Rules (Summary)
+在项目根目录工作。先读 [项目约定](AI_CONTEXT.md) 的第 2、2.5 节，按任务查第 3 节相关条目。改视觉、交互和资源时读 [FIELD GEAR](UI_CONSTITUTION.md)。先检查实际工作区与未跟踪文件，保留用户的在途工作。未经明确要求不要提交、推送、覆盖快照或重置历史。
 
-- **新道具默认双比例 + 可装填精细模（详见 `AI_CONTEXT.md` 规则 18）**：
-  - 每次制作道具默认产出两套伪 3D 精灵堆叠：**俯瞰世界模**（相对玩家 `12×12×24` 同尺寸/同像素基准）与 **搜索/背包 3× 精细模**（相对水瓶真实比例，细节更精细）。
-  - 若道具有装填/插拔性质（参照 `scripts/cassette_deck.gd` 与 `scripts/ammo_cylinder_ui.gd`）：必须制作精细交互模，包含**打开动画、合住动画、装填物拖放吸附动画**；快捷栏选中该物品时在**槽位上方绘制当前装填物**（消耗物参照左轮手枪弹巢显示数量，非消耗物不显示数量）。
-- **复用优先、配置驱动增量与核心系统统一管理（详见 `AI_CONTEXT.md` 规则 19）**：
-  - 写任何新逻辑前，**先检索现有项目是否已有已复现逻辑**；能通过改配置实现的增量，严禁新增重复逻辑分支。
-  - 涉及高频共用系统（**道具系统** `item_catalog.gd`/`ItemCatalog.SPECS`/`LoadReadout`、**UI 弹簧与绘制底座** `ui_spring.gd`/`ui_stack_draw.gd`、**搜索系统** `searchable_container.gd`/`CONTAINER_SPECS`、**光照系统** `lighting_probe.gd`/`u_occ_map`、**上下楼与高度系统** `_current_actor_z()`/`apartment_system.gd`/`terrain_system.gd` 等），必须先查复用入口，同一逻辑被多次调用时归口统一管理。
-- **逻辑系统化阈值与主动对话补全（详见 `AI_CONTEXT.md` 规则 20）**：
-  - 新功能先判定是否可复用现有系统；无可复用则先写为单独逻辑；**同一单独逻辑超过 3 个可复用点（> 3）即升级为正式系统**，纳入规则 19 清单统一管理。
-  - 若需求涉及既有系统/相同逻辑但**用户未说完**，AI 必须**主动对话补充优化缺失项**，确保与原有系统完全嵌合耦合。
-- **互动界面中心放射状微倾（详见 `AI_CONTEXT.md` 规则 21）**：
-  - 所有伪 3D 互动界面道具必须以**画面正中心**为基准**朝外放射状轻微倾斜**（右侧物品露出左侧内壁 `yaw > 0`，左侧物品露出右侧内壁 `yaw < 0`），距中心越远角度越大但严控克制；统一调用 `UiStackDraw.radial_tilt_angles(...)`。
-- **物品详情描述极简（详见 `AI_CONTEXT.md` 规则 22）**：所有新增物品的 `ItemCatalog.SPECS[id].desc` 必须精简为 1 句短话（10–18 字），严禁啰嗦长句。
-- **物品栏交互与尘土反馈（详见 `AI_CONTEXT.md` 规则 23）**：所有物品栏/装扮槽位统一复用 `UiStackDraw.draw_hotbar_slot_frame()`、`ItemPriceTagUI` 悬停详情、悬停/拖入放大、松手 `0.78×` 锁入回弹及 `UiStackDraw.spawn_dust()` 程序化落点尘土。
-- **验证门禁**：新增 PNG 或 `class_name` 先运行 `--headless --path . --import --quit`，再运行 `--headless --path . --script verify.gd`（涉及高架地形同步跑 `verify_overpass.gd`；涉及 UI/视觉表现附实机截图自查）。
+## 找到修改位置
+
+- 从 [架构和数据归属](ARCHITECTURE.md) 找状态写入方，从 [源码索引](CODE_MAP.md) 找入口，并检索实际调用者。索引只是快照。
+- 道具优先查 ItemCatalog.SPECS，容器查 SearchableContainer.CONTAINER_SPECS。背包条目与重量查 player_inventory.gd，袋内运动查 pouch_motion.gd。检查手持中、取消、满仓、丢弃和重新取得。
+- 视野候选查 WorldChunkManager，建筑变化查 WorldChunkStore，堆叠收集查 world_view.gd。不要把固定索引直接用于运动中的车辆和人物。角色高度用 _current_actor_z()。
+- 入口脚本负责调度。优先改现有状态的拥有者和配置。同一规则有多处写入时合并，是否抽成独立模块看生命周期、所有权和测试边界。
+- 涉及新需求时从现有行为推导合理默认值，记录有影响的假设。互斥的玩法选择或不可逆操作才需要用户决定。
+
+## 调试步骤
+
+1. 把问题写成可运行的动作序列。给出期望、实际、场景、出现频率和首处异常。多阶段工作记录基线、当前假设、改动、证据和下一步。
+2. 先复现再定位。确认写入端、读取端及中断路径。性能问题先测原版帧时间分布和热点。区分脚本、渲染、资源首次上传、镜头步进。
+3. 改动围绕根因。热路径写清候选范围、刷新条件、缓存失效和释放时机。不要用降低画质、取消交互、跳过断言或吞掉日志来换取通过。
+4. 按 [验证矩阵](TESTING.md) 运行 `python tools/check.py`。首次打开、新增 PNG 或全局脚本类时加 `--import-assets`。性能改动加 `--bench 新英文编号`，长时运行加 `--soak`。无 Python 时依次用 Godot 无头运行 verify.gd、verify_overpass.gd、verify_runtime.gd，最后一项加 --fixed-fps 60。核查日志与退出码，不能只找 PASS。
+5. 实机视觉改动附相同机位的截图并核对。性能结论附同路线的 P50、P95、P99、长帧数和压力上限。结束时列出已验证、未达标与未验证内容，必要时更新架构文档。
