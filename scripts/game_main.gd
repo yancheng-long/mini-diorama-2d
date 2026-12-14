@@ -1259,7 +1259,7 @@ func _process(delta: float) -> void:
 			hud.backpack.open_bag()
 
 	hud.backpack.set_player_state(health, model_index, has_revolver, combat.ammo[0], CombatSystem.AMMO_LIMITS[0], has_flashlight, flashlight_has_battery, flashlight_battery)
-	hud.hotbar.set_bag_count(hud.backpack.pouch_items.size(), BackpackUI.MAX_CAPACITY)
+	hud.hotbar.set_bag_count(hud.backpack.used_capacity(), BackpackUI.MAX_CAPACITY)
 	hud.smartwatch.set_metrics(float(health), stress, infection, _hour, _clock_paused)
 	if hud.smartwatch.expanded and hud.quick_wheel.is_open:
 		hud.quick_wheel.is_open = false

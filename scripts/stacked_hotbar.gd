@@ -35,7 +35,7 @@ var backpack_mode: bool = false
 var input_blocked: bool = false
 var _bp_t: float = 0.0
 var _font: Font
-var bag_count: int = 0
+var bag_count: float = 0.0
 var bag_cap: int = 10
 var _bag_hover: bool = false
 var _bag_spring := {"sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "dy": 0.0, "vdy": 0.0, "flash": 0.0, "hov_t": 0.0}
@@ -49,7 +49,7 @@ func _cur_scale() -> float:
 	return lerpf(1.0, 1.24, _bp_t)
 
 
-func set_bag_count(cnt: int, cap: int = 10) -> void:
+func set_bag_count(cnt: float, cap: int = 10) -> void:
 	bag_count = cnt
 	bag_cap = cap
 
@@ -537,7 +537,7 @@ func _draw() -> void:
 	draw_rect(Rect2(btop_r.position.x + 4.0, btop_r.position.y + 4.0, 15.0 * ui_sc, 15.0 * ui_sc), Color(0.06, 0.08, 0.11, 0.68 * ga))
 	draw_string(_font, btop_r.position + Vector2(7.0 * ui_sc, 15.5 * ui_sc), "B", HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(11.0 * ui_sc)), Color(0.95, 0.84, 0.48, ga))
 	if bag_count > 0:
-		var bc_txt := "%d/%d" % [bag_count, bag_cap]
+		var bc_txt := "%s/%d" % [String.num(bag_count, 3), bag_cap]
 		var bcsz := _font.get_string_size(bc_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(10.0 * ui_sc)))
 		var bcr := Rect2(btop_r.end.x - bcsz.x - 8.0, btop_r.end.y - 16.0 * ui_sc, bcsz.x + 4.0, 12.0 * ui_sc)
 		draw_rect(bcr, Color(0.06, 0.08, 0.11, 0.72 * ga))

@@ -1,6 +1,9 @@
 class_name HandCursorUI
 extends Control
 
+const HAND_DRAW_SCALE := 0.5
+const HAND_OUTLINE_OFFSETS := [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]
+
 # First-Person Right-Hand 2.5D Voxel Sprite-Stacked Cursor (NO arm, ZERO per-slice outline!):
 # - Active whenever BackpackUI / Container Search / Loading Showcase is open
 # - Pose 0 (Open): relaxed right hand moving freely
@@ -143,7 +146,7 @@ func _draw() -> void:
 	var sh := float(tex.get_height()) / float(rows)
 	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 
-	var sc_base := 2.15 * (0.85 + 0.15 * _vis_t)
+	var sc_base := 2.15 * HAND_DRAW_SCALE * (0.85 + 0.15 * _vis_t)
 	var scoop_s := _scoop_prog * _scoop_prog * (3.0 - 2.0 * _scoop_prog)
 	var scoop_a := clampf((scoop_s - 0.25) / 0.65, 0.0, 1.0)
 	var normal_a := 1.0 - scoop_a
@@ -156,24 +159,20 @@ func _draw() -> void:
 	elif _scoop_ready_flash > 0.02:
 		draw_arc(_pos + Vector2(18.0, 0.0), 22.0 + (1.0 - _scoop_ready_flash) * 14.0, 0.0, TAU, 24, Color(0.98, 0.88, 0.44, 0.78 * _scoop_ready_flash), 2.4)
 
-	var lift_vec := Vector2(0.0, -_lift_z * 0.40)
+	var lift_vec := Vector2(0.0, -_lift_z * 0.40) * HAND_DRAW_SCALE
 
 	# A. Regular 8-layer First-Person Right Hand (fades out cleanly as vertical palm takes over!)
 	if normal_a > 0.01:
 		var sc := Vector2(sc_base * _sx, sc_base * _sy)
-		var step_vec := Vector2(-clampf(_vel.x * 0.0010, -1.2, 1.2), -0.82 * sc_base)
+		var step_vec := Vector2(-clampf(_vel.x * 0.0010, -1.2, 1.2) * HAND_DRAW_SCALE, -0.82 * sc_base)
 		var grip_off := Vector2(6.0, 11.0) if pose_state == 0 else (Vector2(3.0, 5.0) if pose_state == 1 else Vector2(2.0, 2.0))
-		var draw_base := _pos + _snap_off + grip_off
+		var draw_base := _pos + _snap_off + grip_off * HAND_DRAW_SCALE
 		var rot_n := _tilt + scoop_s * 0.45
 		var sh_pos := draw_base + Vector2(5.0 + _lift_z * 0.35, 7.0 + _lift_z * 0.45)
 		var src_s := Rect2(3.0 * sw, float(pose_state) * sh, sw, sh)
 		draw_set_transform(sh_pos, rot_n, sc * 0.95)
 		draw_texture_rect_region(tex, dst, src_s, Color(0.02, 0.03, 0.05, 0.14 * _vis_t * normal_a))
-		for s_i in slices:
-			var src := Rect2(float(s_i) * sw, float(pose_state) * sh, sw, sh)
-			var lp := draw_base + lift_vec + step_vec * float(s_i)
-			draw_set_transform(lp, rot_n, sc)
-			draw_texture_rect_region(tex, dst, src, Color(1.0, 1.0, 1.0, _vis_t * normal_a))
+		_draw_outlined_stack(tex, dst, slices, float(pose_state) * sh, draw_base + lift_vec, step_vec, rot_n, sc, Color(1.0, 1.0, 1.0, _vis_t * normal_a))
 
 	# B. Dedicated 8-layer Vertical Cupped-Palm Sprite Stack (TEX_UI_HAND_SCOOP, hollow cradle facing LEFT!)
 	if scoop_a > 0.01:
@@ -182,20 +181,30 @@ func _draw() -> void:
 		var ssw := float(stex.get_width()) / float(sslices)
 		var ssh := float(stex.get_height())
 		var sdst := Rect2(-ssw * 0.5, -ssh * 0.5, ssw, ssh)
-		var s_sc_base := 2.25 * (0.86 + 0.14 * scoop_a)
+		var s_sc_base := 2.25 * HAND_DRAW_SCALE * (0.86 + 0.14 * scoop_a)
 		var s_sc := Vector2(s_sc_base * _sx, s_sc_base * _sy)
-		var s_step := Vector2(-0.55 * s_sc_base - clampf(_vel.x * 0.0010, -1.2, 1.2), -0.45 * s_sc_base)
+		var s_step := Vector2(-0.55 * s_sc_base - clampf(_vel.x * 0.0010, -1.2, 1.2) * HAND_DRAW_SCALE, -0.45 * s_sc_base)
 		# Anchor vertical cupped palm cleanly to the RIGHT so scooped items rest snugly on its LEFT side!
-		var s_base := _pos + Vector2(22.0, 2.0)
+		var s_base := _pos + Vector2(22.0, 2.0) * HAND_DRAW_SCALE
 		var s_sh := s_base + Vector2(5.0 + _lift_z * 0.30, 8.0 + _lift_z * 0.40)
 		var hand_tint := Color(1.0, 1.0, 1.0, _vis_t * scoop_a).lerp(Color(1.0, 0.96, 0.82, _vis_t * scoop_a), _scoop_ready_flash * 0.45)
 		var s_src_s := Rect2(3.0 * ssw, 0.0, ssw, ssh)
 		draw_set_transform(s_sh, _tilt, s_sc * 0.95)
 		draw_texture_rect_region(stex, sdst, s_src_s, Color(0.02, 0.03, 0.05, 0.14 * _vis_t * scoop_a))
-		for s_i in sslices:
-			var src := Rect2(float(s_i) * ssw, 0.0, ssw, ssh)
-			var lp := s_base + lift_vec + s_step * float(s_i)
-			draw_set_transform(lp, _tilt, s_sc)
-			draw_texture_rect_region(stex, sdst, src, hand_tint)
+		_draw_outlined_stack(stex, sdst, sslices, 0.0, s_base + lift_vec, s_step, _tilt, s_sc, hand_tint)
 
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_outlined_stack(tex: Texture2D, dst: Rect2, slices: int, row_y: float, origin: Vector2, step: Vector2, angle: float, scale_vec: Vector2, tint: Color) -> void:
+	var border := Color(0.0, 0.0, 0.0, tint.a)
+	for i in slices:
+		var src := Rect2(Vector2(float(i) * dst.size.x, row_y), dst.size)
+		var layer := origin + step * float(i)
+		for offset: Vector2 in HAND_OUTLINE_OFFSETS:
+			draw_set_transform(layer + offset, angle, scale_vec)
+			draw_texture_rect_region(tex, dst, src, border)
+	for i in slices:
+		var src := Rect2(Vector2(float(i) * dst.size.x, row_y), dst.size)
+		draw_set_transform(origin + step * float(i), angle, scale_vec)
+		draw_texture_rect_region(tex, dst, src, tint)
