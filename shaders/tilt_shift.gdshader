@@ -1,67 +1,68 @@
 shader_type canvas_item;
 
-// Cinematic Miniature Tilt-Shift & Warm/Cool Split-Tone Post-Process:
-// - Pronounced peripheral macro-lens blur (keeps center player area razor-sharp!)
-// - Subtle cool-shadow / warm-highlight filmic split toning + vignette
-
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
+// The world is already composited here. The HUD is in a later canvas layer.
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 uniform bool blur_enabled = true;
 uniform float focus_y = 0.50;
-uniform float focus_band = 0.14;
-uniform float blur_strength = 5.8;
-uniform float vignette_strength = 0.36;
+uniform float focus_band = 0.17;
+uniform float blur_strength = 3.9;
+uniform float vignette_strength = 0.31;
 uniform float night_mix = 0.0;
-uniform vec3 atmo_tint = vec3(1.0, 1.0, 1.0);
+uniform float mist = 0.0;
+uniform float bloom_gain = 1.0;
+uniform vec3 atmo_tint = vec3(1.0);
+const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+
+// Soft knee on local radiance, not a white overlay. A small amber emitter
+// can bloom at night without turning blue ambient skylight into a veil.
+vec3 spill(vec3 c, float threshold) {
+	float peak = max(max(c.r, c.g), c.b);
+	float luminance = dot(c, LUMA);
+	float k = smoothstep(threshold, threshold + 0.33, mix(luminance, peak, 0.48));
+	return c * k;
+}
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	vec2 px = SCREEN_PIXEL_SIZE;
-
-	// Combine vertical tilt-shift + subtle radial corner falloff so all outer edges softly blur
 	vec2 centered = uv - vec2(0.5, focus_y);
-	float vert_d = abs(centered.y);
-	float rad_d = length(centered * vec2(0.82, 1.18));
-	float dist_focus = mix(vert_d, rad_d, 0.55);
-	float blur_amt = blur_enabled ? smoothstep(focus_band, 0.48, dist_focus) * blur_strength : 0.0;
-
-	vec4 col = texture(screen_texture, uv);
-	if (blur_amt > 0.08) {
-		// Smooth 2-ring 13-tap bokeh blur kernel (single-pass, ultra-fast!)
-		vec2 o1 = px * (blur_amt * 0.55);
-		vec2 o2 = px * blur_amt;
-		vec4 sum = col * 0.16;
-
-		// Inner ring (4 cardinal)
-		sum += texture(screen_texture, uv + vec2( o1.x,  0.0)) * 0.09;
-		sum += texture(screen_texture, uv + vec2(-o1.x,  0.0)) * 0.09;
-		sum += texture(screen_texture, uv + vec2( 0.0,  o1.y)) * 0.09;
-		sum += texture(screen_texture, uv + vec2( 0.0, -o1.y)) * 0.09;
-
-		// Outer ring (8 octants)
-		sum += texture(screen_texture, uv + vec2( o2.x,  0.0)) * 0.06;
-		sum += texture(screen_texture, uv + vec2(-o2.x,  0.0)) * 0.06;
-		sum += texture(screen_texture, uv + vec2( 0.0,  o2.y)) * 0.06;
-		sum += texture(screen_texture, uv + vec2( 0.0, -o2.y)) * 0.06;
-		sum += texture(screen_texture, uv + vec2( o2.x * 0.72,  o2.y * 0.72)) * 0.06;
-		sum += texture(screen_texture, uv + vec2(-o2.x * 0.72,  o2.y * 0.72)) * 0.06;
-		sum += texture(screen_texture, uv + vec2( o2.x * 0.72, -o2.y * 0.72)) * 0.06;
-		sum += texture(screen_texture, uv + vec2(-o2.x * 0.72, -o2.y * 0.72)) * 0.06;
-		col = sum;
+	float radial = length(centered * vec2(0.82, 1.18));
+	float focus = mix(abs(centered.y), radial, 0.55);
+	float radius = blur_enabled ? smoothstep(focus_band, 0.48, focus) * blur_strength : 0.0;
+	vec3 col = textureLod(screen_texture, uv, 0.0).rgb;
+	// Blend four broad, mip-filtered samples. Avoid repeated wire silhouettes
+	// at the edge of the lens while keeping the player at native resolution.
+	if (radius > 0.04) {
+		float lod = log2(1.0 + radius * 0.83);
+		vec2 o = SCREEN_PIXEL_SIZE * radius * 0.54;
+		vec2 s = vec2(o.x, -o.y);
+		vec3 soft = textureLod(screen_texture, uv + o, lod).rgb;
+		soft += textureLod(screen_texture, uv - o, lod).rgb;
+		soft += textureLod(screen_texture, uv + s, lod).rgb;
+		soft += textureLod(screen_texture, uv - s, lod).rgb;
+		col = mix(col, soft * 0.25, smoothstep(0.04, 1.6, radius));
 	}
 
-	// Filmic warm-highlight / cool-shadow split toning (冷暖光质感!)
-	float luma = dot(col.rgb, vec3(0.299, 0.587, 0.114));
-	vec3 shadow_tint = mix(vec3(0.86, 0.94, 1.12), vec3(0.76, 0.88, 1.18), night_mix);
-	vec3 hi_tint = mix(vec3(1.08, 1.01, 0.92), vec3(1.14, 0.98, 0.84), night_mix);
-	vec3 graded = col.rgb * mix(shadow_tint, hi_tint, smoothstep(0.12, 0.68, luma));
-	graded *= mix(vec3(1.0), atmo_tint, 0.34);
-	// Keep realistic post-apocalyptic restraint while preserving rich warm/cool contrast
-	col.rgb = mix(graded, vec3(luma), 0.05);
+	float scale = clamp(log2(0.00138889 / SCREEN_PIXEL_SIZE.y), -0.7, 1.4);
+	float knee = mix(0.57, 0.26, night_mix);
+	vec3 small = textureLod(screen_texture, uv, 2.25 + scale).rgb;
+	vec3 medium = textureLod(screen_texture, uv, 3.95 + scale).rgb;
+	vec3 wide = textureLod(screen_texture, uv, 5.45 + scale).rgb;
+	vec3 bloom = spill(small, knee) * 0.16 + spill(medium, knee - 0.055) * 0.26;
+	bloom += spill(wide, knee - 0.095) * 0.21;
+	bloom *= bloom_gain * (0.83 + 0.14 * night_mix + 0.16 * mist);
 
-	// Soft atmospheric vignette
+	// Preserve colored midtones, warm sun and cool shade. The toe is lifted
+	// a little under moonlight to retain the worn detail of dark pavements.
+	float luma = dot(col, LUMA);
+	vec3 shadows = mix(vec3(0.91, 0.97, 1.085), vec3(0.84, 0.94, 1.105), night_mix);
+	vec3 light = mix(vec3(1.075, 1.022, 0.93), vec3(1.125, 1.01, 0.865), night_mix);
+	vec3 graded = col * mix(shadows, light, smoothstep(0.11, 0.68, luma));
+	graded *= mix(vec3(1.0), atmo_tint, 0.30);
+	graded = mix(graded, vec3(luma), 0.035);
+	graded += vec3(0.007, 0.012, 0.019) * (0.46 + night_mix) * (1.0 - luma);
+	// Soft screen blend leaves highlight texture visible at full exposure.
+	graded += (1.0 - min(graded, vec3(1.0))) * bloom;
 	vec2 vd = (uv - vec2(0.5)) * vec2(1.12, 1.0);
-	float vig = 1.0 - smoothstep(0.36, 0.94, length(vd)) * (vignette_strength + night_mix * 0.12);
-	col.rgb *= vig;
-
-	COLOR = vec4(col.rgb, 1.0);
+	float vig = 1.0 - smoothstep(0.36, 0.94, length(vd)) * (vignette_strength + night_mix * 0.10);
+	COLOR = vec4(graded * vig, 1.0);
 }

@@ -15,13 +15,26 @@ var stamina := PlayerStamina.new()
 var _last_shift_ms := -1000
 var _sprint_held := false
 var _stamina_spent_frame := false
-const SFX_PICKUP := preload("res://assets/audio/pickup.wav")
-const SFX_DOOR := preload("res://assets/audio/door_open.wav")
-const SFX_DOOR_BANG := preload("res://assets/audio/door_bang.wav")
-const SFX_DOOR_BREAK := preload("res://assets/audio/door_break.wav")
-const SFX_ZOMBIE_SHRIEK := preload("res://assets/audio/zombie_shriek.wav")
-const SFX_LOCK_CLICK := preload("res://assets/audio/lock_click.wav")
-const SFX_LOCK_UNLOCK := preload("res://assets/audio/lock_unlock.wav")
+var _world_music := preload("res://scripts/world_music.gd").new()
+var _field_audio := preload("res://scripts/field_audio.gd").new()
+var _shelter := 0.0
+var _rain_wind := 0.16
+var _weather_time := 0.0
+const SFX_PICKUP := preload("res://assets/audio/field/take.wav")
+const SFX_PAPER := preload("res://assets/audio/field/paper.wav")
+const SFX_BOX := preload("res://assets/audio/field/box.wav")
+const SFX_COIN := preload("res://assets/audio/field/coin.wav")
+const SFX_CLOSE := preload("res://assets/audio/mix/door_close.wav")
+const SFX_EQUIP := preload("res://assets/audio/mix/pickup.wav")
+const SFX_SCRAPE := preload("res://assets/audio/mix/scrape.wav")
+const SFX_SWITCH := preload("res://assets/audio/mix/switch.wav")
+const SFX_WATER := preload("res://assets/audio/mix/water.wav")
+const SFX_DOOR := preload("res://assets/audio/mix/door_open.wav")
+const SFX_DOOR_BANG := preload("res://assets/audio/mix/door_bang.wav")
+const SFX_DOOR_BREAK := preload("res://assets/audio/mix/door_break.wav")
+const SFX_ZOMBIE_SHRIEK := preload("res://assets/audio/mix/zombie_shriek.wav")
+const SFX_LOCK_CLICK := preload("res://assets/audio/mix/lock_click.wav")
+const SFX_LOCK_UNLOCK := preload("res://assets/audio/mix/lock_unlock.wav")
 
 static var peaceful_reset := false
 static var saved_view := {}
@@ -70,7 +83,6 @@ var _clock_paused := false
 var _time_speed_mul := 1.0
 var _dbg_time_label: Label = null
 var _gust := false
-var _elapsed := 0.0
 var _blur_enabled := true
 var _leaves: Array[Dictionary] = []
 var _rain_active := false
@@ -179,6 +191,15 @@ func _ready() -> void:
 	barber_floor.z_index = _shop_floor.z_index
 	add_child(barber_floor)
 
+	for sh in world.enterable_shops:
+		var sf := Sprite2D.new()
+		sf.texture = sh.floor_tex
+		sf.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sf.material = _ground_mat
+		sf.position = sh.center
+		sf.z_index = _shop_floor.z_index
+		add_child(sf)
+
 
 	_renderer.z_index = 0
 	add_child(_renderer)
@@ -192,6 +213,9 @@ func _ready() -> void:
 
 	add_child(combat)
 	combat.setup(world, crowd, _renderer)
+	add_child(_field_audio)
+	add_child(_world_music)
+	combat.gold_dropped.connect(_collect_ground_gold)
 	apt.setup()
 
 	var post_layer := CanvasLayer.new()
@@ -223,6 +247,7 @@ func _ready() -> void:
 
 	add_child(hud)
 	hud.backpack.cassette_deck.attach_badge(hud)
+	combat.enemy_defeated.connect(hud.backpack.cassette_deck.score.on_defeat)
 	hud.backpack.turntable_deck.attach_badge(hud)
 	_build_debug_time_ui()
 	hud.action_key_pressed.connect(_trigger_key)
@@ -242,7 +267,7 @@ func _ready() -> void:
 	hud.water_tank.sponge_replace_requested.connect(_on_water_tank_replace_sponge)
 	hud.blueprint_build.build_click_sfx.connect(_on_blueprint_build_sfx)
 	hud.blueprint_build.build_completed.connect(_on_blueprint_build_completed)
-	hud.manual_paper.page_flipped.connect(func(is_cover: bool): combat.play_sfx(SFX_PICKUP, -4.5 if is_cover else -7.5, 0.14))
+	hud.manual_paper.page_flipped.connect(func(is_cover: bool): combat.play_sfx(SFX_PAPER, -4.5 if is_cover else -7.5, 0.14))
 	# Survival Pocket Notebook is docked permanently at the TOP of the Tab wheel.
 	# Starter pack for immediate testing: 1 Water (right-click Drink) + 1 Authentic & 1 Counterfeit Feitian Moutai (Red collectible, right-click Inspect!)
 	hud.backpack.add_pouch_item("water", "矿泉水", WorldData.TEX_BOTTLE, 5, Vector2(-52.0, 12.0))
@@ -255,10 +280,10 @@ func _ready() -> void:
 	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
 	hud.backpack.item_used.connect(_on_backpack_item_used)
 	hud.backpack.item_dropped_to_world.connect(_on_backpack_item_dropped)
-	hud.backpack.box_tapped.connect(func(opened: bool): combat.play_sfx(SFX_PICKUP, -2.5 if opened else -6.5, 0.12))
+	hud.backpack.box_tapped.connect(func(opened: bool): combat.play_sfx(SFX_BOX, -2.5 if opened else -6.5, 0.12))
 	hud.backpack.container_item_taken.connect(_on_container_item_taken)
 	hud.backpack.container_item_stored.connect(_on_container_item_stored)
-	hud.backpack.container_zone_revealed.connect(func(): combat.play_sfx(SFX_PICKUP, -3.5, 0.10))
+	hud.backpack.container_zone_revealed.connect(func(): combat.play_sfx(SFX_PAPER, -3.5, 0.10))
 	hud.backpack.collectible_revealed.connect(_on_collectible_revealed)
 	hud.backpack.try_load_revolver_cb = _try_manual_load_revolver
 	hud.backpack.try_load_battery_cb = _try_load_battery_into_flashlight
@@ -336,7 +361,8 @@ func _advance_clock(hours: float) -> void:
 
 
 func _update_lighting() -> void:
-	var sample := world.sample_lighting(_hour)
+	var sample := world.sample_lighting(_hour, _rain_intensity)
+	_renderer.shadow_gain = sample.shadow_gain
 	RenderingServer.set_default_clear_color(sample.bg)
 	_night_mix = sample.night_mix
 
@@ -347,6 +373,7 @@ func _update_lighting() -> void:
 
 	_tilt_mat.set_shader_parameter("blur_enabled", _blur_enabled)
 	_tilt_mat.set_shader_parameter("night_mix", _night_mix)
+	_tilt_mat.set_shader_parameter("mist", _rain_intensity)
 	var atmo: Color = sample.atmo_tint
 	_tilt_mat.set_shader_parameter("atmo_tint", Vector3(atmo.r, atmo.g, atmo.b))
 	hud.update_clock(_hour, _clock_paused)
@@ -558,14 +585,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			if rv.driving:
 				if event.pressed:
 					rv.headlights_on = not rv.headlights_on
-					combat.play_sfx(SFX_PICKUP, -7.0, 0.08)
+					combat.play_sfx(SFX_SWITCH, -7.0, 0.08)
 			elif _equipped_id() == "flashlight":
 				if event.pressed:
 					_toggle_flashlight()
 			elif _equipped_id() == "manual_water":
 				if event.pressed:
 					hud.manual_paper.open_manual(rv, hud.backpack.count_item_total("blueprint_rain") > 0)
-					combat.play_sfx(SFX_PICKUP, -5.0, 0.08)
+					combat.play_sfx(SFX_PAPER, -5.0, 0.08)
 			elif bool(ItemCatalog.spec(_equipped_id()).get("is_axe", false)):
 				if event.pressed:
 					if stamina.value >= PlayerStamina.AXE_COST and not Input.is_physical_key_pressed(KEY_SHIFT) and not combat.axe_charging:
@@ -643,7 +670,7 @@ func _execute_axe_swing() -> void:
 		if bool(ares.get("did_damage", false)):
 			var d_res := hud.hotbar.spend_selected_durability()
 			if bool(d_res.get("degraded", false)):
-				combat.play_sfx(SFX_PICKUP, -1.5, 0.25)
+				combat.play_sfx(SFX_BOX, -1.5, 0.25)
 				hud.spawn_float_toast(get_viewport().get_visible_rect().size * 0.5 + Vector2(0.0, -56.0), "斧子磨损严重！" if String(d_res.id) == "fire_axe_worn" else "斧子已损坏！", Color("f2c14e") if String(d_res.id) == "fire_axe_worn" else Color("e05248"))
 
 
@@ -670,7 +697,7 @@ func _current_aim_half_rad() -> float:
 
 
 func _on_hotbar_item_landed(_slot_idx: int, item_id: String) -> void:
-	combat.play_sfx(SFX_PICKUP, -3.0, 0.08)
+	combat.play_sfx(SFX_EQUIP, -3.0, 0.08)
 	if item_id == "revolver":
 		has_revolver = true
 		combat.play_sfx(CombatSystem.SFX_RELOADS[0], -7.0, 0.02)
@@ -682,7 +709,7 @@ func _release_drag_table(show_toast: bool = true) -> void:
 	var tpos := Vector2(_drag_table.pos)
 	_drag_table = {}
 	_player_spacing = 1.0
-	combat.play_sfx(SFX_PICKUP, -7.0, 0.08)
+	combat.play_sfx(SFX_BOX, -7.0, 0.08)
 	if show_toast:
 		var xp := get_viewport().get_canvas_transform() * (tpos + Vector2.UP.rotated(_cam_angle) * (apt.player_z + 14.0))
 		hud.spawn_float_toast(xp, "已放置木餐桌", Color("d8ccb0"))
@@ -710,7 +737,7 @@ func _toggle_backpack() -> void:
 	_interact_angle = _player_angle
 	_player_squash = Vector2(1.12, 0.86)
 	_player_lean = Vector2.RIGHT.rotated(_player_angle) * 0.95
-	combat.play_sfx(SFX_PICKUP, -8.0, 0.06)
+	combat.play_sfx(SFX_BOX, -8.0, 0.06)
 
 
 func _on_backpack_item_used(item_id: String) -> void:
@@ -721,7 +748,7 @@ func _on_backpack_item_used(item_id: String) -> void:
 	elif item_id == "manual_water":
 		hud.backpack.close_bag()
 		hud.manual_paper.open_manual(rv, hud.backpack.count_item_total("blueprint_rain") > 0)
-		combat.play_sfx(SFX_PICKUP, -5.0, 0.08)
+		combat.play_sfx(SFX_PAPER, -5.0, 0.08)
 
 
 func _use_blueprint_rain() -> void:
@@ -732,7 +759,7 @@ func _use_blueprint_rain() -> void:
 		return
 	if hud.backpack.consume_item_anywhere("blueprint_rain"):
 		rv.place_rain_blueprint()
-		combat.play_sfx(SFX_PICKUP, -3.5, 0.08)
+		combat.play_sfx(SFX_PAPER, -3.5, 0.08)
 		_spawn_grab_ripple(rv.water_tank_pos(), 14.0)
 		hud.spawn_float_toast(xform * (rv.pos + up_dir * 32.0), "蓝图虚影已部署到房车！靠近交互并投入材料修理建造", Color("72d8ff"))
 
@@ -773,7 +800,7 @@ func _open_merchant_trade_now(m: MerchantNpc) -> void:
 	_sync_backpack()
 	hud.backpack.open_with_container(m_cont)
 	hud.merchant_trade.open_trade(m, m_cont)
-	combat.play_sfx(SFX_PICKUP, -5.0, 0.08)
+	combat.play_sfx(SFX_PAPER, -5.0, 0.08)
 
 
 func _tick_merchant_trade(_dt: float) -> void:
@@ -832,11 +859,11 @@ func _on_lockpick_door_unlocked(door_ref: Dictionary) -> void:
 
 func _on_blueprint_build_sfx(step: int, completed: bool) -> void:
 	if completed:
-		combat.play_sfx(SFX_DOOR, -1.5, 0.04)
+		combat.play_sfx(SFX_BOX, -1.5, 0.04)
 		combat.play_sfx(SFX_PICKUP, -2.0, 0.04)
 	else:
 		# Escalating excitement pitch on each of the 5 build clicks!
-		combat.play_sfx(SFX_PICKUP, -4.5 + float(step) * 0.6, 0.04)
+		combat.play_sfx(SFX_EQUIP, -5.0, 0.008, pow(2.0, float(step) / 12.0))
 
 
 func _on_blueprint_build_completed() -> void:
@@ -853,7 +880,7 @@ func _on_blueprint_build_completed() -> void:
 func _on_water_tank_replace_sponge() -> void:
 	if hud.backpack.consume_item_anywhere("sponge"):
 		rv.replace_sponge()
-		combat.play_sfx(SFX_PICKUP, -3.5, 0.06)
+		combat.play_sfx(SFX_BOX, -3.5, 0.06)
 		var xform := get_viewport().get_canvas_transform()
 		var up_dir := Vector2.UP.rotated(_cam_angle)
 		hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "已更换全新过滤海绵 (100%)", Color("f6dc74"))
@@ -874,7 +901,7 @@ func _on_water_tank_direct_drink() -> void:
 	rv.rain_water = maxf(0.0, rv.rain_water - 15.0)
 	health = mini(100, health + 25)
 	stress = maxf(0.0, stress - 18.0)
-	combat.play_sfx(SFX_PICKUP, -4.0, 0.05)
+	combat.play_sfx(SFX_WATER, -4.0, 0.05)
 	var xform := get_viewport().get_canvas_transform()
 	var up_dir := Vector2.UP.rotated(_cam_angle)
 	hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "饮用雨水 · +25 生命", Color("6ee89a"))
@@ -894,7 +921,7 @@ func _try_load_battery_into_flashlight() -> bool:
 		return false
 	flashlight_has_battery = true
 	flashlight_battery = 100.0
-	combat.play_sfx(SFX_PICKUP, -3.5, 0.06)
+	combat.play_sfx(SFX_BOX, -3.5, 0.06)
 	var xform := get_viewport().get_canvas_transform()
 	var up_dir := Vector2.UP.rotated(_cam_angle)
 	hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "已装入电池 (100%)", Color("6ee89a"))
@@ -904,13 +931,13 @@ func _try_load_battery_into_flashlight() -> bool:
 func _toggle_flashlight() -> void:
 	if not flashlight_has_battery or flashlight_battery <= 0.0:
 		flashlight_on = false
-		combat.play_sfx(CombatSystem.SFX_RELOADS[0], -14.0, 0.25)
+		combat.play_sfx(SFX_SWITCH, -11.0, 0.03, 0.82)
 		var xform := get_viewport().get_canvas_transform()
 		var up_dir := Vector2.UP.rotated(_cam_angle)
 		hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "手电筒未装电池或已耗尽", Color("e8846c"))
 		return
 	flashlight_on = not flashlight_on
-	combat.play_sfx(SFX_PICKUP, -7.0, 0.08)
+	combat.play_sfx(SFX_SWITCH, -7.0, 0.08)
 
 
 func _flashlight_active() -> bool:
@@ -922,6 +949,9 @@ func _has_line_of_sight(from_pos: Vector2, to_pos: Vector2, ignore_door: bool = 
 		return false
 	if not ignore_door and not world.barber.door_open and WorldChunkManager._segment_hits_rect(from_pos, to_pos, BarberShop.DOOR_RECT):
 		return false
+	for sh in world.enterable_shops:
+		if not ignore_door and not sh.door_open and WorldChunkManager._segment_hits_rect(from_pos, to_pos, sh.door_rect):
+			return false
 	if not ignore_door and not world.door_open and not world.door_broken:
 		var door_rect := Rect2(WorldData.DOOR_POS - Vector2(10.0, 3.0), Vector2(20.0, 6.0))
 		if WorldChunkManager._segment_hits_rect(from_pos, to_pos, door_rect):
@@ -961,6 +991,9 @@ func _current_actor_z() -> float:
 
 
 func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -> void:
+	if ItemCatalog.spec(item_id).has("currency_value"):
+		_collect_ground_gold(item_id, player_pos, _current_actor_z(), count)
+		return
 	var drop_dir := Vector2.RIGHT.rotated(_player_angle + randf_range(-0.55, 0.55))
 	var in_rv := rv.is_point_inside(player_pos)
 	var drop_pos: Vector2
@@ -1006,7 +1039,7 @@ func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -
 			"apt_room": apt.active_room if in_apt else "",
 		})
 	_spawn_dust(drop_pos, 5)
-	combat.play_sfx(SFX_PICKUP, -5.0, 0.14)
+	combat.play_sfx(SFX_BOX, -5.0, 0.14)
 	var xform := get_viewport().get_canvas_transform()
 	var up_dir := Vector2.UP.rotated(_cam_angle)
 	var toast_z := (rv.terrain_z + 14.0) if in_rv else (_current_actor_z() + 14.0)
@@ -1018,7 +1051,7 @@ func _consume_water_anywhere() -> void:
 		bag = maxi(0, bag - 1)
 		health = mini(100, health + 25)
 		stress = maxf(0.0, stress - 18.0)
-		combat.play_sfx(SFX_PICKUP, -4.0, 0.05)
+		combat.play_sfx(SFX_WATER, -4.0, 0.05)
 		_interact_t = 0.28
 		_interact_angle = _player_angle
 		_player_squash = Vector2(1.08, 0.94)
@@ -1028,19 +1061,15 @@ func _consume_water_anywhere() -> void:
 
 
 func _on_collectible_revealed(rarity: String) -> void:
-	match rarity:
-		"green", "blue":
-			combat.play_sfx(SFX_PICKUP, -2.5, 0.05)
-		"purple":
-			combat.play_sfx(SFX_PICKUP, -1.0, 0.04)
-			get_tree().create_timer(0.11).timeout.connect(func(): combat.play_sfx(SFX_PICKUP, -2.0, 0.12))
-		"gold":
-			combat.play_sfx(SFX_PICKUP, 0.0, 0.04)
-			get_tree().create_timer(0.10).timeout.connect(func(): combat.play_sfx(SFX_PICKUP, -0.5, 0.16))
-		"red":
-			combat.play_sfx(SFX_PICKUP, 1.5, 0.02)
-			get_tree().create_timer(0.10).timeout.connect(func(): combat.play_sfx(SFX_PICKUP, 1.0, 0.14))
-			get_tree().create_timer(0.22).timeout.connect(func(): combat.play_sfx(SFX_PICKUP, 1.8, 0.24))
+	# A tuned interval keeps successive reveal tones consonant.
+	if rarity not in ["green", "blue", "purple", "gold", "red"]:
+		return
+	combat.play_sfx(SFX_PICKUP, -3.0, 0.01)
+	if rarity in ["purple", "gold", "red"]:
+		var ratio := 1.25 if rarity == "purple" else 1.5
+		get_tree().create_timer(0.12).timeout.connect(func(): combat.play_sfx(SFX_PICKUP, -3.0, 0.01, ratio))
+	if rarity == "red":
+		get_tree().create_timer(0.25).timeout.connect(func(): combat.play_sfx(SFX_PICKUP, -4.0, 0.01, 2.0))
 
 
 func _on_item_inspect_requested(info: Dictionary) -> void:
@@ -1051,7 +1080,7 @@ func _on_item_inspect_requested(info: Dictionary) -> void:
 		bool(info.get("is_fake", false)),
 		int(info.get("base_value", 2800))
 	)
-	combat.play_sfx(SFX_PICKUP, -5.0, 0.10)
+	combat.play_sfx(SFX_EQUIP, -5.0, 0.10)
 
 
 func _on_quick_wheel_action(action_id: String) -> void:
@@ -1097,7 +1126,7 @@ func _use_equipped_water() -> void:
 	if hud.hotbar.consume_selected():
 		bag = maxi(0, bag - 1)
 		health = mini(100, health + 25)
-		combat.play_sfx(SFX_PICKUP, -4.0, 0.05)
+		combat.play_sfx(SFX_WATER, -4.0, 0.05)
 		_interact_t = 0.28
 		_interact_angle = _player_angle
 		_player_squash = Vector2(1.08, 0.94)
@@ -1138,12 +1167,36 @@ func _route_pickup(
 
 func do_interact(target: Dictionary) -> void:
 	var target_pos: Vector2 = target.get("pos", WorldData.DOOR_POS)
-	if target.kind != "door" and target.kind != "barber_door" and target.kind != "apt_door" and target.kind != "apt_roof_door" and not _has_line_of_sight(player_pos, target_pos):
+	if target.kind != "door" and target.kind != "barber_door" and target.kind != "shop_door" and target.kind != "locked_door" and target.kind != "apt_door" and target.kind != "apt_roof_door" and not _has_line_of_sight(player_pos, target_pos):
 		return
 	if _target_requires_light(String(target.kind)):
 		var tz := _current_actor_z() + 6.0
 		if not _is_target_lit_enough(target_pos, tz):
 			return
+
+	if target.kind == "locked_door":
+		var ld: Dictionary = target.ref
+		if player_pos.distance_to(Vector2(ld.pos)) > 36.0:
+			return
+		ld["rattle_t"] = 0.45
+		combat.play_sfx(SFX_CLOSE, -6.5, 0.08)
+		var l_idx := int(ld.get("lobby_idx", -1))
+		if l_idx >= 0 and l_idx < world.trapped_lobbies.size():
+			world.trapped_lobbies[l_idx]["rattle_t"] = 1.65
+			_spawn_sound_ripple(Vector2(ld.pos), 0.0, 22.0, Color(0.86, 0.56, 0.24), 0.52, true)
+			crowd.emit_noise(Vector2(ld.pos), 48.0, 0.0, false)
+		return
+
+	if target.kind == "shop_door":
+		var sh: EnterableShop = target.ref
+		if player_pos.distance_to(sh.door_center) > 28.0 or not _has_line_of_sight(player_pos, sh.door_center, true):
+			return
+		if sh.door_open and sh.door_rect.grow(5.0).has_point(player_pos):
+			return
+		sh.door_open = not sh.door_open
+		combat.play_sfx(SFX_DOOR if sh.door_open else SFX_CLOSE, -4.0, 0.045)
+		crowd.emit_noise(sh.door_center, 75.0, 0.0, false)
+		return
 
 	if target.kind in ["door", "barber_door"]:
 		if target.kind == "barber_door":
@@ -1156,7 +1209,8 @@ func do_interact(target: Dictionary) -> void:
 		else:
 			target_pos = WorldData.DOOR_POS
 			world.door_open = not world.door_open
-		combat.play_sfx(SFX_DOOR, -4.0, 0.05)
+		var opened := world.barber.door_open if target.kind == "barber_door" else world.door_open
+		combat.play_sfx(SFX_DOOR if opened else SFX_CLOSE, -4.0, 0.045)
 		crowd.emit_noise(target_pos, 75.0, 0.0, false)
 	elif target.kind == "apt_door":
 		var u: Dictionary = target.ref
@@ -1166,10 +1220,10 @@ func do_interact(target: Dictionary) -> void:
 			_sync_backpack()
 			hud.backpack.open_bag()
 			hud.lockpick_ui.open_for_door(u)
-			combat.play_sfx(SFX_PICKUP, -6.0, 0.08)
+			combat.play_sfx(SFX_LOCK_CLICK, -6.0, 0.08)
 			return
 		apt.toggle_door(u)
-		combat.play_sfx(SFX_DOOR, -4.0, 0.06)
+		combat.play_sfx(SFX_DOOR if u.door_open else SFX_CLOSE, -4.0, 0.045)
 		crowd.emit_noise(Vector2(u.door_pos), 75.0, apt.player_z, false)
 		var xp := get_viewport().get_canvas_transform() * (Vector2(u.door_pos) + Vector2.UP.rotated(_cam_angle) * (apt.player_z + 18.0))
 		hud.spawn_float_toast(xp, "%s · %s" % [String(u.name), "已推开" if bool(u.door_open) else "已关闭"], Color("f4d474"))
@@ -1181,7 +1235,7 @@ func do_interact(target: Dictionary) -> void:
 		_drag_table = target.ref
 		_drag_sfx_t = 0.0
 		_player_squash = Vector2(1.08, 0.92)
-		combat.play_sfx(SFX_PICKUP, -5.5, 0.06)
+		combat.play_sfx(SFX_BOX, -5.5, 0.06)
 		var xp := get_viewport().get_canvas_transform() * (Vector2(_drag_table.pos) + Vector2.UP.rotated(_cam_angle) * (apt.player_z + 18.0))
 		hud.spawn_float_toast(xp, "拖动木餐桌 · WASD移动 / 左键或空格放下", Color("f4d474"))
 		return
@@ -1205,12 +1259,12 @@ func do_interact(target: Dictionary) -> void:
 			_sync_backpack()
 			hud.backpack.open_bag()
 			hud.blueprint_build.open_for_rv(rv, hud.backpack)
-			combat.play_sfx(SFX_PICKUP, -5.0, 0.08)
+			combat.play_sfx(SFX_PAPER, -5.0, 0.08)
 		return
 	elif target.kind == "rv_water_tank":
 		if rv.has_rain_collector:
 			hud.water_tank.open_tank(rv.rain_water, rv.sponge_durability, hud.backpack.count_item_total("sponge") > 0, _rain_active, rv.water_slosh)
-			combat.play_sfx(SFX_PICKUP, -6.0, 0.10)
+			combat.play_sfx(SFX_SWITCH, -6.0, 0.10)
 		return
 	elif target.kind == "npc_merchant":
 		var m: MerchantNpc = target.ref as MerchantNpc
@@ -1229,7 +1283,7 @@ func do_interact(target: Dictionary) -> void:
 	elif target.kind == "rv_turntable":
 		_sync_backpack()
 		hud.backpack.open_turntable_panel()
-		combat.play_sfx(SFX_DOOR, -6.5, 0.08)
+		combat.play_sfx(SFX_BOX, -6.5, 0.08)
 		return
 	elif target.kind == "rv_cab_door":
 		_aiming = false
@@ -1241,7 +1295,7 @@ func do_interact(target: Dictionary) -> void:
 		_aiming = false
 		_held = false
 		rv.start_sit_in_transit(player_pos)
-		combat.play_sfx(SFX_PICKUP, -6.5, 0.08)
+		combat.play_sfx(SFX_BOX, -6.5, 0.08)
 		return
 	elif target.kind == "rv_pickup":
 		var pk: Dictionary = target.ref
@@ -1298,9 +1352,7 @@ func do_interact(target: Dictionary) -> void:
 			var cur_val := int(ItemCatalog.spec(String(vis.id)).get("currency_value", 0))
 			if cur_val > 0:
 				mp.collected = true
-				var xp_c := get_viewport().get_canvas_transform() * (target_pos + Vector2.UP.rotated(_cam_angle) * float(mp.get("z_offset", 0.0)))
-				hud.gold_hud.collect_from(xp_c, cur_val, vis.ui_tex, int(vis.ui_slices))
-				combat.play_sfx(SFX_PICKUP, -4.0, 0.14)
+				_collect_ground_gold(String(vis.id), target_pos, float(mp.get("z_offset", 0.0)), int(mp.get("count", 1)))
 			elif ItemCatalog.spec(String(vis.id)).get("equip_slot", "") == "backpack" and not hud.backpack.has_backpack_equipped():
 				# No backpack equipped -> auto-equip the picked-up backpack variant and restore its contents!
 				var bag_id := String(vis.id)
@@ -1308,7 +1360,7 @@ func do_interact(target: Dictionary) -> void:
 				hud.backpack.equip_panel.equipment.equip("backpack", EquipmentSystem._make_worn_item(bag_id))
 				hud.backpack.restore_bag_contents(mp.get("bag_contents", []))
 				hud.backpack.equip_panel.trigger_lock_pulse("backpack")
-				combat.play_sfx(SFX_PICKUP, -4.0, 0.08)
+				combat.play_sfx(SFX_BOX, -4.0, 0.08)
 				var xf := get_viewport().get_canvas_transform()
 				hud.spawn_float_toast(xf * (target_pos + Vector2.UP.rotated(_cam_angle) * (float(mp.get("z_offset", 0.0)) + 14.0)), "已装备 %s" % String(vis.name), Color("8ad890"))
 			else:
@@ -1332,7 +1384,7 @@ func do_interact(target: Dictionary) -> void:
 		_active_search = {}
 		_sync_backpack()
 		hud.backpack.open_with_container(cont)
-		combat.play_sfx(SFX_DOOR, -6.5, 0.08)
+		combat.play_sfx(SFX_BOX, -6.5, 0.08)
 
 	# Trigger expressive universal upper-body reach-and-grab animation
 	var to_t := target_pos - player_pos
@@ -1352,7 +1404,7 @@ func _on_container_item_taken(item_id: String, count: int) -> void:
 		has_revolver = true
 	elif item_id == "flashlight":
 		has_flashlight = true
-	combat.play_sfx(SFX_PICKUP, -4.0, 0.08)
+	combat.play_sfx(SFX_EQUIP, -4.0, 0.08)
 
 
 func _on_container_item_stored(item_id: String, count: int) -> void:
@@ -1365,7 +1417,7 @@ func _on_container_item_stored(item_id: String, count: int) -> void:
 		if hud.backpack.count_item_total("flashlight") <= 0:
 			has_flashlight = false
 			flashlight_on = false
-	combat.play_sfx(SFX_PICKUP, -6.5, 0.12)
+	combat.play_sfx(SFX_BOX, -6.5, 0.12)
 
 
 func _spawn_grab_ripple(start_pos: Vector2, start_z: float) -> void:
@@ -1393,6 +1445,7 @@ func try_fire() -> void:
 
 
 func _on_player_hit(dmg: int) -> void:
+	hud.backpack.cassette_deck.score.on_hurt()
 	health = maxi(0, health - dmg)
 	stress = minf(100.0, stress + 16.0)
 	infection = minf(100.0, infection + 14.0)
@@ -1406,7 +1459,6 @@ func _sync_backpack() -> void:
 
 
 func _process(delta: float) -> void:
-	_elapsed += delta
 	if _hitstop > 0.0:
 		_hitstop -= delta
 		_render_frame()
@@ -1416,6 +1468,8 @@ func _process(delta: float) -> void:
 	var world_dt := _simulation_delta(delta)
 	if world_dt > 0.0:
 		_simulate(world_dt, delta)
+	_world_music.update_score(delta, hud.backpack.cassette_deck, hud.backpack.turntable_deck, world_dt <= 0.0)
+	_field_audio.update_mix(delta, _night_mix, _rain_intensity, _shelter, world_dt <= 0.0, combat)
 	_tick_camera(delta)
 	_render_frame()
 	_update_hud_and_holds(world_dt)
@@ -1482,12 +1536,25 @@ func _simulation_delta(delta: float) -> float:
 	return world_dt
 
 
+func _under_roof() -> bool:
+	for sh in world.enterable_shops:
+		if sh.interior.has_point(player_pos):
+			return true
+	return (rv.is_point_inside(player_pos) or WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)
+		or BarberShop.INTERIOR.has_point(player_pos) or apt.is_player_inside())
+
+
 func _simulate(world_dt: float, delta: float) -> void:
 	# Live survival physiology: nearby zombies & night raise stress; calm recovers; high infection slowly spreads
 	var near_z := 0
+	var threat := false
+	var listener_z := _current_actor_z()
 	for a in crowd.residents:
 		if a.infected and not a.fallen and a.pos.distance_squared_to(player_pos) < 8100.0:
 			near_z += 1
+			if absf(float(a.climb_z) - listener_z) < 16.0:
+				if float(a.chase_mem_t) > 0.0 or a.pos.distance_squared_to(player_pos) < 1600.0:
+					threat = true
 	var stress_rate := float(near_z) * 2.8 + _night_mix * 0.8 - 2.2
 	stress = clampf(stress + stress_rate * world_dt, 0.0, 100.0)
 	if infection > 25.0:
@@ -1497,12 +1564,11 @@ func _simulate(world_dt: float, delta: float) -> void:
 		flashlight_battery = maxf(0.0, flashlight_battery - world_dt * 2.4)
 		if flashlight_battery <= 0.0:
 			flashlight_on = false
-			combat.play_sfx(CombatSystem.SFX_RELOADS[0], -12.0, 0.2)
+			combat.play_sfx(SFX_SWITCH, -10.0, 0.03, 0.82)
 	if not _clock_paused:
 		# Daytime (06:00..18:00) = 12 real minutes (12h / 720s); Nighttime (18:00..06:00) = 5 real minutes (12h / 300s)!
 		var hour_rate := (12.0 / 720.0) if (_hour >= 6.0 and _hour < 18.0) else (12.0 / 300.0)
 		_hour = fposmod(_hour + world_dt * hour_rate * _time_speed_mul, 24.0)
-		_update_lighting()
 	if _dbg_time_label != null:
 		var hh := int(floor(_hour)) % 24
 		var mm := int(floor((_hour - floor(_hour)) * 60.0)) % 60
@@ -1532,7 +1598,21 @@ func _simulate(world_dt: float, delta: float) -> void:
 	if _rain_timer <= 0.0:
 		_rain_active = not _rain_active
 		_rain_timer = randf_range(38.0, 68.0) if _rain_active else randf_range(55.0, 95.0)
-	_rain_intensity = lerpf(_rain_intensity, 1.0 if _rain_active else 0.0, minf(1.0, world_dt * 1.15))
+	var prior_rain := _rain_intensity
+	_rain_intensity = lerpf(_rain_intensity, 1.0 if _rain_active else 0.0, 1.0 - exp(-world_dt * 0.72))
+	_weather_time += world_dt
+	var gust := _gust or fmod(_weather_time, 75.0) > 69.0
+	_renderer.advance_wind(world_dt, _weather_time, gust)
+	var indoors := _under_roof()
+	var protected := rv.driving or rv.is_point_inside(player_pos)
+	hud.backpack.cassette_deck.score.observe(delta, indoors, rv.speed if rv.driving else 0.0,
+		threat and not protected, stress)
+	_shelter = lerpf(_shelter, float(indoors), 1.0 - exp(-delta * 5.0))
+	_rain_wind = lerpf(_rain_wind, 0.28 if gust else 0.16, 1.0 - exp(-world_dt * 1.6))
+	if not _clock_paused or prior_rain != _rain_intensity:
+		_update_lighting()
+	if _rain_intensity > 0.005:
+		_ground_mat.set_shader_parameter("u_weather_time", _weather_time)
 	# Ground wets smoothly during rain and dries slowly afterward so puddles linger naturally!
 	if _rain_active:
 		_rain_wetness = minf(1.0, _rain_wetness + world_dt * 0.18 * _rain_intensity)
@@ -1543,18 +1623,20 @@ func _simulate(world_dt: float, delta: float) -> void:
 		_lightning_cd -= world_dt
 		if _lightning_cd <= 0.0:
 			_rain_lightning = 1.0
+			_field_audio.lightning()
 			_lightning_cd = randf_range(11.0, 24.0)
-	_rain_lightning = maxf(0.0, _rain_lightning - world_dt * 3.8)
+	_rain_lightning *= exp(-world_dt * 6.0)
 	# Ultra-lightweight world-space pixel raindrop splashes on wet road & RV roof (capped pool, zero GC spike)
 	if _rain_intensity > 0.15 and _renderer.particles.size() < 96:
 		_rain_splash_acc += world_dt * (22.0 * _rain_intensity)
 		while _rain_splash_acc >= 1.0:
 			_rain_splash_acc -= 1.0
 			var sp_pos := _camera.position + Vector2(randf_range(-190.0, 190.0), randf_range(-125.0, 125.0))
-			if not WorldData.SHOP_INTERIOR_RECT.has_point(sp_pos):
+			if not WorldData.SHOP_INTERIOR_RECT.has_point(sp_pos) and not BarberShop.INTERIOR.has_point(sp_pos):
 				var on_rv := rv.is_point_inside(sp_pos)
 				var splash_z := 24.0 if on_rv else 0.5
-				var sc_col := Color(0.76, 0.88, 0.98, 0.72 * _rain_intensity) if _night_mix < 0.5 else Color(0.58, 0.76, 0.96, 0.65 * _rain_intensity)
+				var sc_col := Color(0.76, 0.88, 0.98, 0.72).lerp(Color(0.58, 0.76, 0.96, 0.65), _night_mix)
+				sc_col.a *= _rain_intensity
 				_renderer.particles.append({
 					"pos": sp_pos, "vel": Vector2(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0)),
 					"z": splash_z, "vz": randf_range(12.0, 22.0), "size": randf_range(1.2, 2.0),
@@ -1565,12 +1647,12 @@ func _simulate(world_dt: float, delta: float) -> void:
 	# Fully dry frames are transparent in rain_screen.gdshader.
 	_rain_overlay.visible = _rain_intensity > 0.005
 	if _rain_overlay.visible:
-		var indoor_mix := 1.0 if (rv.is_point_inside(player_pos) or WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)) else 0.0
-		var wind_slant := (0.28 if _gust else 0.16) + sin(_elapsed * 0.65) * 0.05
+		_rain_mat.set_shader_parameter("u_fall", _rain_phase(_weather_time))
+		_rain_mat.set_shader_parameter("u_mist_offset", Vector2(fposmod(_weather_time * 0.09, 1024.0), fposmod(_weather_time * 0.03, 1024.0)))
+		var wind_slant := _rain_wind + sin(_weather_time * 0.65) * 0.025
 		_rain_mat.set_shader_parameter("u_rain_intensity", _rain_intensity)
 		_rain_mat.set_shader_parameter("u_wind", wind_slant)
-		_rain_mat.set_shader_parameter("u_cam_pos", _camera.position)
-		_rain_mat.set_shader_parameter("u_indoor_mix", indoor_mix)
+		_rain_mat.set_shader_parameter("u_indoor_mix", _shelter)
 		_rain_mat.set_shader_parameter("u_night_mix", _night_mix)
 		_rain_mat.set_shader_parameter("u_lightning", _rain_lightning)
 	if rv.tick_rain_and_water(world_dt, _rain_intensity):
@@ -1626,10 +1708,10 @@ func _simulate(world_dt: float, delta: float) -> void:
 			_player_lean = _player_lean.lerp(Vector2.ZERO, minf(1.0, world_dt * 10.0))
 		var fin := String(tres.get("finished_mode", ""))
 		if fin == "enter":
-			combat.play_sfx(SFX_DOOR, -6.0, 0.08)
+			combat.play_sfx(SFX_CLOSE, -6.0, 0.08)
 		elif fin == "sit_in" or fin == "cab_enter":
 			_player_squash = Vector2(1.12, 0.88)
-			combat.play_sfx(SFX_DOOR, -5.0, 0.06)
+			combat.play_sfx(SFX_CLOSE, -5.0, 0.06)
 			var xp := get_viewport().get_canvas_transform() * (rv.pos + Vector2.UP.rotated(_cam_angle) * 26.0)
 			hud.spawn_float_toast(xp, "驾驶房车 · WASD行驶 / 空格手刹 / 右键大灯 / 长按F离开", Color("f4d474"))
 		elif fin == "sit_out":
@@ -1731,6 +1813,7 @@ func _update_hud_and_holds(world_dt: float) -> void:
 	hud.stamina_ring.set_state(stamina.ratio(), ring_pos, _stamina_spent_frame and not _dead and not rv.driving, _dead or rv.driving or _is_any_modal_ui_open())
 
 	# Placed RV Turntable: persistent proximity audio + zombie-attracting sound source!
+	hud.backpack.turntable_deck.installed = rv.turntable_placed
 	if rv.turntable_placed and hud.backpack.turntable_deck.playing:
 		var tt_pos := rv.turntable_world_pos()
 		hud.backpack.turntable_deck.update_proximity_audio(player_pos, tt_pos)
@@ -1751,7 +1834,7 @@ func _update_hud_and_holds(world_dt: float) -> void:
 			_tt_place_hold_t = 0.0
 			hud.hotbar.consume_selected()
 			rv.place_turntable()
-			combat.play_sfx(SFX_PICKUP, -3.0, 0.05)
+			combat.play_sfx(SFX_BOX, -3.0, 0.05)
 			hud.spawn_float_toast(xform * gpos, "胡桃木唱片机已摆放", Color("f4d474"))
 	elif not rv.show_turntable_ghost or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_tt_place_hold_t = 0.0
@@ -1795,6 +1878,8 @@ func _tick_player(delta: float) -> void:
 	_player_lean = _player_lean.lerp(Vector2.ZERO, minf(1.0, delta * 11.0))
 	_door_angle = WorldData.step_shop_door(_door_angle, world.door_open, delta)
 	world.barber.tick(delta, player_pos)
+	for sh in world.enterable_shops:
+		sh.tick(delta, player_pos)
 	var inside_shop := WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)
 	_shop_roof_t = WorldData.step_shop_roof(_shop_roof_t, inside_shop, delta)
 	_shop_roof_alpha = WorldData.shop_roof_opacity(_shop_roof_t)
@@ -1954,7 +2039,7 @@ func _tick_player(delta: float) -> void:
 			_drag_sfx_t -= delta
 			if _drag_sfx_t <= 0.0:
 				_drag_sfx_t = 0.28
-				combat.play_sfx(SFX_PICKUP, -11.5, 0.14)
+				combat.play_sfx(SFX_SCRAPE, -11.5, 0.14)
 				crowd.emit_noise(tpos, 85.0, apt.player_z, false)
 				_spawn_dust(tpos, 2)
 		else:
@@ -1994,8 +2079,12 @@ func _tick_player(delta: float) -> void:
 	_player_spacing = lerpf(_player_spacing, target_sp, minf(1.0, delta * 12.0))
 	if _gait.row != 0:
 		_lower_angle = lerp_angle(_lower_angle, travel.angle(), minf(1.0, delta * 16.0))
-		if _gait.landed and not _stealth_crouch:
-			_spawn_dust(player_pos, 1)
+		# Audible steps follow actual post-collision travel, alongside dust.
+		# Leave AI hearing on its gameplay timer and radii below.
+		if _gait.landed:
+			_field_audio.step(combat, _under_roof(), _rain_wetness, sprinting, _stealth_crouch)
+			if not _stealth_crouch:
+				_spawn_dust(player_pos, 1)
 	elif action_lower_override < 0:
 		_lower_angle = lerp_angle(_lower_angle, _player_angle, minf(1.0, delta * 12.0))
 	if _player_vel.length_squared() > 64.0:
@@ -2060,7 +2149,7 @@ func _on_zombie_wall_slam(pos: Vector2, z_h: float, slam_dir: Vector2) -> void:
 	var dist_p := player_pos.distance_to(pos)
 	if dist_p < 220.0:
 		var att_db := lerpf(-2.0, -16.0, clampf(dist_p / 220.0, 0.0, 1.0))
-		combat.play_sfx(SFX_DOOR_BANG, att_db, 0.16)
+		_field_audio.play_at(SFX_DOOR_BANG, pos, att_db - 2.0)
 		if dist_p < 175.0 and not light_probe.can_interact_at(pos, z_h + 8.0):
 			_spawn_sound_ripple(pos, z_h, 20.0, Color(0.76, 0.72, 0.66, 0.62), 0.44, true)
 		if dist_p < 95.0:
@@ -2073,9 +2162,9 @@ func _on_zombie_startle(pos: Vector2, z_h: float, is_sight: bool) -> void:
 	var dz := absf(z_h - _current_actor_z())
 	if dist_p < 190.0 and dz < 42.0:
 		if _startle_sfx_cd <= 0.0:
-			_startle_sfx_cd = 0.28
+			_startle_sfx_cd = 0.72
 			var att_db := lerpf(-2.0, -15.0, clampf(dist_p / 190.0, 0.0, 1.0))
-			combat.play_sfx(SFX_ZOMBIE_SHRIEK, att_db, 0.14)
+			_field_audio.play_at(SFX_ZOMBIE_SHRIEK, pos, att_db - 3.5)
 		if dist_p < 175.0 and not light_probe.can_interact_at(pos, z_h + 8.0):
 			_spawn_sound_ripple(pos, z_h, 24.0, Color(0.88, 0.24, 0.22, 0.74), 0.50, true)
 		if is_sight and dist_p < 120.0:
@@ -2104,7 +2193,7 @@ func _on_destructible_bashed(pos: Vector2, z_h: float, broken_now: bool, braced:
 	var dist_p := player_pos.distance_to(pos)
 	if dist_p < 260.0:
 		var att_db := lerpf(0.0, -15.0, clampf(dist_p / 260.0, 0.0, 1.0))
-		combat.play_sfx(SFX_DOOR_BREAK if broken_now else SFX_DOOR_BANG, (1.5 if broken_now else 0.5) + att_db, 0.12)
+		_field_audio.play_at(SFX_DOOR_BREAK if broken_now else SFX_DOOR_BANG, pos, att_db - (1.0 if broken_now else 2.5))
 		if dist_p < 195.0 and not light_probe.can_interact_at(pos, z_h + 8.0):
 			_spawn_sound_ripple(pos, z_h, 28.0 if broken_now else 22.0, Color(0.84, 0.68, 0.44, 0.72), 0.52, true)
 		if dist_p < 110.0:
@@ -2153,6 +2242,12 @@ func _on_zombie_sun_burn_fx(pos: Vector2, transformed: bool) -> void:
 
 
 func _tick_fx(delta: float) -> void:
+	for ld in world.locked_doors:
+		if float(ld.rattle_t) > 0.0:
+			ld["rattle_t"] = maxf(0.0, float(ld.rattle_t) - delta)
+	for lobby in world.trapped_lobbies:
+		if float(lobby.rattle_t) > 0.0:
+			lobby["rattle_t"] = maxf(0.0, float(lobby.rattle_t) - delta)
 	# Smoothly expand ground blood pools!
 	for bp in _renderer.blood_pools:
 		if bp.radius < bp.target_r:
@@ -2212,12 +2307,12 @@ func _tick_fx(delta: float) -> void:
 				_spawn_dust(player_pos - Vector2.RIGHT.rotated(_player_angle) * 3.8, 4)
 			_flying_pickups.remove_at(i)
 
-	var strong := _gust or fmod(_elapsed, 75.0) > 69.0
-	var wind_x := 85.0 if strong else 14.0
+	var gust := clampf((_renderer.wind_strength - 1.0) / 0.85, 0.0, 1.0)
+	var wind_x := lerpf(14.0, 85.0, gust)
 	for lf in _leaves:
 		lf.pos.x = wrapf(lf.pos.x + wind_x * delta, -440.0, 440.0)
-		lf.pos.y = wrapf(lf.pos.y + sin(_elapsed * 1.8 + lf.phase) * 9.0 * delta, -440.0, 440.0)
-		lf.z = 8.0 + (22.0 if strong else 9.0) * (0.5 + 0.5 * sin(_elapsed * 1.6 + lf.phase))
+		lf.pos.y = wrapf(lf.pos.y + sin(_weather_time * 1.8 + lf.phase) * 9.0 * delta, -440.0, 440.0)
+		lf.z = 8.0 + (lerpf(9.0, 22.0, gust)) * (0.5 + 0.5 * sin(_weather_time * 1.6 + lf.phase))
 
 
 func _spawn_dust(pos: Vector2, count: int) -> void:
@@ -2352,7 +2447,7 @@ func _hover_text_outline_color_for(hov: Dictionary) -> Color:
 func _target_requires_light(kind: String) -> bool:
 	# Doors remain tactilely usable so the player never gets trapped in a pitch-black room;
 	# ALL items, containers, pickups, and equipment strictly require sufficient luminance!
-	return not (kind in ["door", "barber_door", "rv_door", "rv_cab_door", "apt_door", "apt_roof_door"])
+	return not (kind in ["door", "barber_door", "shop_door", "locked_door", "rv_door", "rv_cab_door", "apt_door", "apt_roof_door"])
 
 
 func _is_target_lit_enough(target_pos: Vector2, z_h: float) -> bool:
@@ -2375,6 +2470,16 @@ func _tick_interaction() -> void:
 			var hz := _current_actor_z() + 6.0
 			if not _is_target_lit_enough(hpos, hz):
 				_hovered_interact = {}
+
+
+func _collect_ground_gold(item_id: String, pos: Vector2, elevation: float, count: int = 1) -> void:
+	var amount := int(ItemCatalog.spec(item_id).get("currency_value", 0)) * count
+	if amount <= 0:
+		return
+	var world_pos := pos + Vector2.UP.rotated(_cam_angle) * elevation
+	var screen_pos := get_viewport().get_canvas_transform() * world_pos
+	hud.gold_hud.collect_from(screen_pos, amount, ItemCatalog.hd_tex(item_id), ItemCatalog.hd_slices(item_id), true)
+	combat.play_sfx(SFX_COIN, -4.0, 0.14)
 
 
 func _is_misc_pickup_hoverable(mp: Dictionary) -> bool:
@@ -2563,6 +2668,16 @@ func _find_hover_candidate() -> void:
 		}
 		return
 
+	for sh in world.enterable_shops:
+		if _mouse_in_stack(mouse_world, sh.door_leaf_center(), sh.door_angle, sh.door_tex, EnterableShop.DOOR_SLICES) and _has_line_of_sight(player_pos, sh.door_center, true):
+			_hovered_interact = {
+				"kind": "shop_door", "name": "门", "action": "关闭" if sh.door_open else "打开",
+				"in_range": player_pos.distance_to(sh.door_center) <= 28.0,
+				"pos": sh.door_center, "top_z": EnterableShop.DOOR_SLICES * _renderer.layer_spacing,
+				"ref": sh,
+			}
+			return
+
 	# 3. Convenience Store Glass Door (exact stacked silhouette hit test!)
 	var door_tex: Texture2D = WorldData.TEX_DOOR_BROKEN if world.door_broken else WorldData.TEX_DOOR
 	if _mouse_in_stack(mouse_world, WorldData.DOOR_POS, _door_angle, door_tex, 26, Vector2.ONE, 1.0, 0.0, 2.5) and _has_line_of_sight(player_pos, WorldData.DOOR_POS, true):
@@ -2573,6 +2688,27 @@ func _find_hover_candidate() -> void:
 			"pos": WorldData.DOOR_POS, "top_z": 26.0 * _renderer.layer_spacing,
 		}
 		return
+
+	# 3b. Yongjia Rd Atmospheric Shell Locked Doors & Trapped-Zombie Glass Lobbies (Rule 13 & Rule 17)
+	if absf(_current_actor_z()) <= 16.0:
+		for ld in world.locked_doors:
+			var lpos: Vector2 = ld.pos
+			if player_pos.distance_squared_to(lpos) > 36000.0:
+				continue
+			var hit_ld := false
+			if bool(ld.is_glass):
+				hit_ld = _mouse_in_stack(mouse_world, lpos, float(ld.rot), WorldData.TEX_BLDG_YJ_LOBBY_GLASS_FRONT, 29, Vector2.ONE, 1.0, 0.0, 2.5)
+			else:
+				var ld_up := Vector2.UP.rotated(_cam_angle)
+				var d_mid := lpos + ld_up * (11.0 * _renderer.layer_spacing)
+				hit_ld = mouse_world.distance_to(d_mid) <= 13.0
+			if hit_ld:
+				_hovered_interact = {
+					"kind": "locked_door", "name": "门", "action": "已锁死",
+					"in_range": player_pos.distance_to(lpos) <= 36.0,
+					"pos": lpos, "top_z": 24.0 * _renderer.layer_spacing, "ref": ld,
+				}
+				return
 
 	# 4. Small World Pickups (exact stacked silhouette hit test matching live 1.3x enlarged scale!)
 	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
@@ -2688,8 +2824,15 @@ func _tick_camera(delta: float) -> void:
 	var target_zoom := _zoom_goal + bag_zoom_boost
 	var target_cam_pos := player_pos + up_dir * _current_actor_z()
 	var in_or_entering_rv := (not rv.driving) and (rv.is_point_inside(player_pos) or rv.transit_mode in ["enter", "sit_in", "sit_out"])
-	var barber_cutaway := world.barber.roof_alpha < _shop_roof_alpha
-	var shop_roof_alpha := world.barber.roof_alpha if barber_cutaway else _shop_roof_alpha
+	var shop_roof_alpha := _shop_roof_alpha
+	var active_shop_center := WorldData.SHOP_POS
+	if world.barber.roof_alpha < shop_roof_alpha:
+		shop_roof_alpha = world.barber.roof_alpha
+		active_shop_center = BarberShop.CENTER
+	for sh in world.enterable_shops:
+		if sh.roof_alpha < shop_roof_alpha:
+			shop_roof_alpha = sh.roof_alpha
+			active_shop_center = sh.center
 	var shop_k := clampf(1.0 - shop_roof_alpha, 0.0, 1.0)
 	if in_or_entering_rv:
 		var rv_k := clampf(1.0 - rv.roof_alpha, 0.0, 1.0)
@@ -2702,8 +2845,7 @@ func _tick_camera(delta: float) -> void:
 		target_cam_pos = rv.pos + Vector2.RIGHT.rotated(rv.angle) * clampf(rv.speed * 0.30, -22.0, 42.0) + up_dir * rv.terrain_z
 	elif shop_k > 0.01:
 		target_zoom = lerpf(_zoom_goal, maxf(_zoom_goal, 4.05), shop_k) + bag_zoom_boost
-		var shop_center := BarberShop.CENTER if barber_cutaway else WorldData.SHOP_POS
-		target_cam_pos = player_pos.lerp(shop_center, 0.22 * shop_k)
+		target_cam_pos = player_pos.lerp(active_shop_center, 0.22 * shop_k)
 	elif apt.in_building or apt.roof_alpha < 0.99:
 		var apt_k := clampf(1.0 - apt.roof_alpha, 0.0, 1.0)
 		target_zoom = lerpf(_zoom_goal, maxf(_zoom_goal, 2.85), apt_k) + bag_zoom_boost
@@ -2718,14 +2860,21 @@ func _tick_camera(delta: float) -> void:
 	_camera.zoom = Vector2.ONE * _cam_zoom
 
 
+# Vertical speed in cells per second for the three layers of rain_screen.
+# Reduce the 64-bit simulation time before sending 32-bit uniforms to the GPU.
+static func _rain_phase(t: float) -> Vector3:
+	return Vector3(fposmod(t * 17.05, 1024.0), fposmod(t * 16.92, 1024.0), fposmod(t * 15.18, 1024.0))
+
+
 func _render_frame() -> void:
 	var vp := get_viewport_rect().size
+	if _rain_overlay.visible:
+		_rain_mat.set_shader_parameter("u_cam_pos", _camera.position)
 	_renderer.camera_rotation = _cam_angle
 	_renderer.view_center = _camera.position
 	_renderer.view_half_extents = (vp * 0.5) / maxf(0.5, _cam_zoom)
-	_renderer.wind_time = _elapsed
-	var strong_wind := _gust or fmod(_elapsed, 75.0) > 69.0
-	_renderer.wind_strength = lerpf(_renderer.wind_strength, 1.85 if strong_wind else 1.0, 0.06)
+	_renderer.clouds.advance(_weather_time, _renderer.shadow_gain, _night_mix, WorldData.shadow_proj_vec(_renderer.sun_dir))
+	_renderer.wetness = _rain_wetness
 
 	_draw_items.clear()
 	var facing_dir := Vector2.RIGHT.rotated(_player_angle)
@@ -2929,7 +3078,16 @@ func _render_frame() -> void:
 		_renderer.occ_params = Vector4(rv.terrain_z, rv.terrain_z + 47.0 * RvSystem.RV_SP_MUL * RvSystem.RV_SCALE * _renderer.layer_spacing, 1.6, 1.0)
 	else:
 		# Shared district occupancy with a native-resolution facade and switchable doorway.
-		_renderer.occ_tex = BarberShop.OCC_OPEN if world.barber.door_open else BarberShop.OCC_CLOSED
+		var active_occ: Texture2D = BarberShop.OCC_OPEN if world.barber.door_open else BarberShop.OCC_CLOSED
+		var best_shop_d := player_pos.distance_squared_to(BarberShop.CENTER)
+		for sh in world.enterable_shops:
+			var sd := player_pos.distance_squared_to(sh.center)
+			if sh.interior.has_point(player_pos) or sd < best_shop_d:
+				best_shop_d = sd
+				active_occ = sh.occ_open if sh.door_open else sh.occ_closed
+				if sh.interior.has_point(player_pos):
+					break
+		_renderer.occ_tex = active_occ
 		_renderer.occ_origin = Vector2(-480.0, -480.0)
 		_renderer.occ_ax = Vector2.RIGHT
 		_renderer.occ_ay = Vector2.DOWN
@@ -2971,19 +3129,32 @@ func _render_frame() -> void:
 		})
 
 	# Priority 2: Night & Dusk dynamic lights (streetlights, shop interior, car headlights — no player flashlight!)
-	if _night_mix > 0.05:
+	if _night_mix > 0.005:
+		var lamp_gain := smoothstep(0.005, 0.55, _night_mix) * (0.32 + 0.68 * _night_mix)
 		for lp in world.lamps:
+			# The bulb occupies the last two visible texels of slice 26.
+			var lamp_angle := (-lp).angle()
+			var bulb := lp + Vector2(2.0, -0.5).rotated(lamp_angle)
+			var bulb_z := 26.0 * _renderer.layer_spacing
+			_light_items.append({
+				"pos": bulb, "z": bulb_z, "radius": 4.8, "rot": lamp_angle,
+				"scale": Vector2(1.25, 0.90), "color": Color(1.0, 0.86, 0.54, lamp_gain),
+			})
+			_light_items.append({
+				"pos": bulb, "z": bulb_z, "radius": 18.0 + _rain_intensity * 6.0, "rot": 0.0,
+				"scale": Vector2.ONE, "color": Color(1.0, 0.62, 0.24, 0.42 * lamp_gain),
+			})
 			shader_lights.append({
 				"pos": lp, "z": 24.0, "radius": 148.0,
-				"color": Color(1.85, 1.02, 0.42) * _night_mix,
+				"color": Color(1.85, 1.02, 0.42) * lamp_gain,
 				"cone_cos": -1.0, "dir": Vector2.RIGHT,
 			})
 			_light_items.append({
 				"pos": lp, "z": 22.0, "radius": 52.0, "rot": 0.0, "scale": Vector2.ONE,
-				"color": Color(1.0, 0.68, 0.28, 0.28 * _night_mix),
+				"color": Color(1.0, 0.68, 0.28, 0.20 * lamp_gain),
 			})
 		# Convenience store: warm ivory-amber ceiling light vs icy cyan beverage cooler LED (warm/cool contrast!)
-		var shop_glow := maxf(0.45, _night_mix)
+		var shop_glow := maxf(0.45, _night_mix) * smoothstep(0.005, 0.17, _night_mix)
 		shader_lights.append({
 			"pos": Vector2(114, -134), "z": 26.0, "radius": 96.0,
 			"color": Color(1.38, 1.06, 0.68) * shop_glow,

@@ -1,6 +1,6 @@
 # Mini Diorama 2D 运行架构与功能审计
 
-2026-12-13 · Godot 4.7.2 · GL Compatibility · 原版 49 个游戏脚本，当前 52 个，另有 7 个着色器。逐文件体量、函数和依赖见 [源码索引](CODE_MAP.md)。[性能证据](PERFORMANCE.md)与[回归步骤](TESTING.md)独立维护。
+2026-12-14 · Godot 4.7.2 · GL Compatibility · scripts 目录含 65 个游戏脚本，shaders 目录含 8 个着色器与 1 个共享片段。入口与历史依赖快照见 [源码索引](CODE_MAP.md)。[性能证据](PERFORMANCE.md)与[回归步骤](TESTING.md)独立维护。
 
 ## 原版为何会卡
 
@@ -22,6 +22,8 @@
 | 房车 | 驾驶、座位切换、进出、车内物品、设备摆放、蓝图、雨水收集和过滤 | RvSystem 持有车辆状态，HUD 只发起操作 |
 | 交互界面 | 背包、角色装备、快捷栏、腕表、物品查看、价格标签、手势、轮盘、电台、手册、唱机和磁带 | BackpackUI 协调输入和动效，PouchMotion 推进袋内运动，UiStackDraw、UiSpring 和 GameFonts 提供公共表现 |
 | 渲染 | 旋转缩放、分层堆叠、风、玻璃、灯光、阴影、轮廓、雨和移轴 | WorldView 组装街区、人群、高架，StackRenderer2D 排序和绘制，StackTextureAtlas 管纹理页 |
+| 时间与天气 | 昼夜光色、漂移云影、风、降雨、积水与入室过渡 | game_main 推进模拟，WorldData 计算光色。StackRenderer2D 持有云图并提交投影，LightingProbe 复用云图判断交互 |
+| 声音 | 环境与脚步、空间事件、交互短音和设备播放 | field_audio 管场景，voice_pool 管短音并发，设备各自保留播放进度。world_music 管理空机配乐和设备优先级。它读取随身听的情绪目标，单独维护播放时钟。随身听持有 adaptive_score，按拍混合七条分轨并安排乐句间休止。game_main 提供环境和受伤信息，CombatSystem 发出敌人死亡信号。背包调节双设备混音，房车提供唱机位置 |
 | 存储 | 区域种子、摘要、建筑变化字典和 JSON 文件接口 | WorldChunkStore。现有游戏只自动维护活跃窗口，未把每个玩法变化接到存档 |
 
 ## 一帧怎么运行
@@ -42,6 +44,12 @@ flowchart TD
 ```
 
 _process 保留原有受击停顿分支。其余入口分为 _tick_ui_input、_simulation_delta、_simulate、_tick_camera、_render_frame 和 _update_hud_and_holds。先确定模拟结果，再按同一相机姿态提交。保留原有暂停和慢动作语义。没有把可变步长模拟改成固定物理帧，避免突然改动操作手感。
+
+## 光照与声音如何对齐
+
+- _simulate 推进天气和风，_render_frame 按本帧相机提交云影、材质和光源。云层以世界坐标采样，堆叠物和高层地板按高度投影后查同一张图。先合成移轴、辉光和雨幕，最后在独立画布上绘制 HUD。
+- 动画的落脚帧触发脚步。AI 感知按原有规则独立推进。游戏事件通过 Effects 总线播放，环境和曲目分别进入 Field、Music，最后在 Master 限幅。设备和场景销毁时一起释放播放器。
+- [光照、天气与声音](FIELD_AV.md) 记录可调参数、材质约定、素材重建和近似范围。实机命令见[验收步骤](TESTING.md)。
 
 ## 空间查询契约
 

@@ -6,8 +6,10 @@ extends RefCounted
 # - Automatically accounts for real-time day/night sunlight, window shafts, indirect diffuse bounce,
 #   streetlights, car/RV headlights, and wall-occluded handheld flashlight beams!
 
+const CloudField := preload("res://scripts/cloud_field.gd")
 const MIN_INTERACT_LUMINANCE := 0.24
 
+var _clouds: CloudField
 var sun_dir: Vector3 = Vector3(0.55, 0.35, 0.75)
 var sun_color: Color = Color(1.05, 0.88, 0.70)
 var ambient_color: Color = Color(0.36, 0.38, 0.44)
@@ -26,6 +28,7 @@ var _occ_h: int = 0
 
 
 func sync_from_renderer(renderer: StackRenderer2D) -> void:
+	_clouds = renderer.clouds
 	sun_dir = renderer.sun_dir
 	sun_color = renderer.sun_color
 	ambient_color = renderer.ambient_color
@@ -70,9 +73,11 @@ func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
 	var step_len := maxf(occ_params.z, 1.4)
 
 	var occ_vol := occ_active and (world_z >= floor_z - 1.5) and (world_z < ceil_z - 0.5)
-	var total_r := ambient_color.r + sun_color.r * sun_ndl
-	var total_g := ambient_color.g + sun_color.g * sun_ndl
-	var total_b := ambient_color.b + sun_color.b * sun_ndl
+	var cover := _clouds.coverage(world_xy, world_z) if _clouds != null else 0.0
+	var direct := sun_color * Color(1.0 - 0.79 * cover, 1.0 - 0.735 * cover, 1.0 - 0.64 * cover)
+	var total_r := ambient_color.r + direct.r * sun_ndl
+	var total_g := ambient_color.g + direct.g * sun_ndl
+	var total_b := ambient_color.b + direct.b * sun_ndl
 
 	if occ_vol:
 		var occ := sample_occ(world_xy)
@@ -117,9 +122,9 @@ func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
 			var fill_k := lerpf(0.18, 0.62, day_k)
 			var bounce_k := bounce * lerpf(0.18, 0.86, day_k)
 			var direct_k := (sun_ndl * 0.78 + 0.22) * sun_vis * lerpf(0.45, 0.96, day_k)
-			total_r = ambient_color.r * fill_k + (sun_color.r * 0.45 + ambient_color.r * 0.55) * bounce_k + sun_color.r * direct_k
-			total_g = ambient_color.g * fill_k + (sun_color.g * 0.45 + ambient_color.g * 0.55) * bounce_k + sun_color.g * direct_k
-			total_b = ambient_color.b * fill_k + (sun_color.b * 0.45 + ambient_color.b * 0.55) * bounce_k + sun_color.b * direct_k
+			total_r = ambient_color.r * fill_k + (sun_color.r * 0.45 + ambient_color.r * 0.55) * bounce_k + direct.r * direct_k
+			total_g = ambient_color.g * fill_k + (sun_color.g * 0.45 + ambient_color.g * 0.55) * bounce_k + direct.g * direct_k
+			total_b = ambient_color.b * fill_k + (sun_color.b * 0.45 + ambient_color.b * 0.55) * bounce_k + direct.b * direct_k
 
 	# (C) Dynamic 3D Point & Spot Lights (Flashlight, Streetlights, RV Headlights) with wall occlusion!
 	var pos_3d := Vector3(world_xy.x, world_xy.y, world_z)

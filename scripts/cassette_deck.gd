@@ -4,14 +4,42 @@ extends Node
 const PLAYER := "cassette_player"
 const RED := "cassette_red"
 const BLUE := "cassette_blue"
+const HOME := "cassette_home"
+const ASH := "cassette_ash"
+const ELEGY := "cassette_elegy"
+const NEON := "cassette_neon"
+const ALLEY := "cassette_alley"
+const MIST := "cassette_mist"
+const FERRY := "cassette_ferry"
+const REQUIEM := "cassette_requiem"
+const GUOFENG := "cassette_guofeng"
+const MANDOPOP := "cassette_mandopop"
+const COUNTRY := "cassette_country"
+const BLUES := "cassette_blues"
+const JPOP := "cassette_jpop"
+const ANIME := "cassette_anime"
 const BODY := preload("res://assets/sprites/cassette_body.png")
 const LID := preload("res://assets/sprites/cassette_lid.png")
 const RED_TAPE := preload("res://assets/sprites/cassette_tape_red.png")
 const BLUE_TAPE := preload("res://assets/sprites/cassette_tape_blue.png")
-const RED_TRACK := preload("res://assets/audio/cassette_red.wav")
-const BLUE_TRACK := preload("res://assets/audio/cassette_blue.wav")
-const CLICK := preload("res://assets/audio/cassette_click.wav")
-const LATCH := preload("res://assets/audio/cassette_latch.wav")
+const HOME_TAPE := preload("res://assets/sprites/cassette_tape_home.png")
+const ASH_TAPE := preload("res://assets/sprites/cassette_tape_ash.png")
+const ELEGY_TAPE := preload("res://assets/sprites/cassette_tape_elegy.png")
+const NEON_TAPE := preload("res://assets/sprites/cassette_tape_neon.png")
+const ALLEY_TAPE := preload("res://assets/sprites/cassette_tape_alley.png")
+const MIST_TAPE := preload("res://assets/sprites/cassette_tape_mist.png")
+const FERRY_TAPE := preload("res://assets/sprites/cassette_tape_ferry.png")
+const REQUIEM_TAPE := preload("res://assets/sprites/cassette_tape_requiem.png")
+const GUOFENG_TAPE := preload("res://assets/sprites/cassette_tape_guofeng.png")
+const MANDOPOP_TAPE := preload("res://assets/sprites/cassette_tape_mandopop.png")
+const COUNTRY_TAPE := preload("res://assets/sprites/cassette_tape_country.png")
+const BLUES_TAPE := preload("res://assets/sprites/cassette_tape_blues.png")
+const JPOP_TAPE := preload("res://assets/sprites/cassette_tape_jpop.png")
+const ANIME_TAPE := preload("res://assets/sprites/cassette_tape_anime.png")
+const RED_TRACK := preload("res://assets/audio/mix/cassette_red.wav")
+const BLUE_TRACK := preload("res://assets/audio/mix/cassette_blue.wav")
+const CLICK := preload("res://assets/audio/mix/cassette_click.wav")
+const LATCH := preload("res://assets/audio/mix/cassette_latch.wav")
 const REWIND_TIME := 0.83
 const PLAY_KEY := Vector3(8, -31, 5)
 const EJECT_KEY := Vector3(29, -31, 5)
@@ -37,8 +65,14 @@ var _pointer := Vector2.ZERO
 var _viewport := Vector2(1280.0, 720.0)
 var _drag_id := ""
 var _has_player := false
+var score := preload("res://scripts/adaptive_score.gd").new()
 var _music := AudioStreamPlayer.new()
-var _mechanism := AudioStreamPlayer.new()
+var _previous := AudioStreamPlayer.new()
+var _swap_time := 0.0
+var _previous_id := ""
+var _loop_count := 0
+const SWAP_SECONDS := 1.65
+var _mechanism := preload("res://scripts/voice_pool.gd").new()
 var _badge := Control.new()
 var _slot_indicator := Control.new()
 var _slot_shown := false
@@ -49,11 +83,27 @@ var _slot_cur_anchor := Vector2.ZERO
 var _slot_anchor_ready := false
 
 static func is_tape(id: String) -> bool:
-	return id == RED or id == BLUE
+	return id in [RED, BLUE, HOME, ASH, ELEGY, NEON, ALLEY, MIST, FERRY, REQUIEM, GUOFENG, MANDOPOP, COUNTRY, BLUES, JPOP, ANIME]
 
 
 static func title_for(id: String) -> String:
-	return "弄堂晚班" if id == RED else "雨后末班车"
+	match id:
+		ELEGY: return "余烬挽歌"
+		NEON: return "霓虹停电夜"
+		ALLEY: return "旧弄堂的夏天"
+		MIST: return "铁轨尽头的雾"
+		FERRY: return "末班渡轮"
+		REQUIEM: return "焚城史诗"
+		GUOFENG: return "山河月明"
+		MANDOPOP: return "风吹老磁带"
+		COUNTRY: return "尘土公路"
+		BLUES: return "锈铁酒馆"
+		JPOP: return "东京末班电车"
+		ANIME: return "破晓之翼"
+		ASH: return "无人归来"
+		HOME: return "回家以前"
+		RED: return "弄堂晚班"
+		_: return "雨后末班车"
 
 
 static func name_for(id: String) -> String:
@@ -65,6 +115,20 @@ static func icon_for(id: String) -> Texture2D:
 		PLAYER: return preload("res://assets/sprites/cassette_player_inventory.png")
 		RED: return preload("res://assets/sprites/cassette_tape_red_inventory.png")
 		BLUE: return preload("res://assets/sprites/cassette_tape_blue_inventory.png")
+		HOME: return preload("res://assets/sprites/cassette_tape_home_inventory.png")
+		ASH: return preload("res://assets/sprites/cassette_tape_ash_inventory.png")
+		ELEGY: return preload("res://assets/sprites/cassette_tape_elegy_inventory.png")
+		NEON: return preload("res://assets/sprites/cassette_tape_neon_inventory.png")
+		ALLEY: return preload("res://assets/sprites/cassette_tape_alley_inventory.png")
+		MIST: return preload("res://assets/sprites/cassette_tape_mist_inventory.png")
+		FERRY: return preload("res://assets/sprites/cassette_tape_ferry_inventory.png")
+		REQUIEM: return preload("res://assets/sprites/cassette_tape_requiem_inventory.png")
+		GUOFENG: return preload("res://assets/sprites/cassette_tape_guofeng_inventory.png")
+		MANDOPOP: return preload("res://assets/sprites/cassette_tape_mandopop_inventory.png")
+		COUNTRY: return preload("res://assets/sprites/cassette_tape_country_inventory.png")
+		BLUES: return preload("res://assets/sprites/cassette_tape_blues_inventory.png")
+		JPOP: return preload("res://assets/sprites/cassette_tape_jpop_inventory.png")
+		ANIME: return preload("res://assets/sprites/cassette_tape_anime_inventory.png")
 	return null
 
 
@@ -73,6 +137,20 @@ static func world_icon(id: String) -> Texture2D:
 		PLAYER: return preload("res://assets/sprites/cassette_player_world.png")
 		RED: return preload("res://assets/sprites/cassette_tape_red_world.png")
 		BLUE: return preload("res://assets/sprites/cassette_tape_blue_world.png")
+		HOME: return preload("res://assets/sprites/cassette_tape_home_world.png")
+		ASH: return preload("res://assets/sprites/cassette_tape_ash_world.png")
+		ELEGY: return preload("res://assets/sprites/cassette_tape_elegy_world.png")
+		NEON: return preload("res://assets/sprites/cassette_tape_neon_world.png")
+		ALLEY: return preload("res://assets/sprites/cassette_tape_alley_world.png")
+		MIST: return preload("res://assets/sprites/cassette_tape_mist_world.png")
+		FERRY: return preload("res://assets/sprites/cassette_tape_ferry_world.png")
+		REQUIEM: return preload("res://assets/sprites/cassette_tape_requiem_world.png")
+		GUOFENG: return preload("res://assets/sprites/cassette_tape_guofeng_world.png")
+		MANDOPOP: return preload("res://assets/sprites/cassette_tape_mandopop_world.png")
+		COUNTRY: return preload("res://assets/sprites/cassette_tape_country_world.png")
+		BLUES: return preload("res://assets/sprites/cassette_tape_blues_world.png")
+		JPOP: return preload("res://assets/sprites/cassette_tape_jpop_world.png")
+		ANIME: return preload("res://assets/sprites/cassette_tape_anime_world.png")
 	return null
 
 
@@ -86,11 +164,12 @@ static func world_slices(id: String) -> int:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_music.volume_db = 2.0
-	_mechanism.volume_db = -14.0
+	_music.volume_db = 0.0
+	_music.bus = &"Music"
 	add_child(_music)
-	add_child(_mechanism)
-	_music.finished.connect(_start_rewind)
+	_mechanism.setup(self, 3)
+	_previous.bus = &"Music"
+	add_child(_previous)
 
 
 func attach_badge(hud: Node) -> void:
@@ -111,8 +190,7 @@ func set_slot_indicator(is_shown: bool, slot_anchor: Vector2) -> void:
 
 
 func _sound(stream: AudioStream) -> void:
-	_mechanism.stream = stream
-	_mechanism.play()
+	_mechanism.play(stream, -8.0, 0.024)
 
 
 func tick_inventory(delta: float, inventory_open: bool, owned: bool, drag_id: String, pointer: Vector2, viewport: Vector2, beside_container := false) -> void:
@@ -136,7 +214,7 @@ func tick_inventory(delta: float, inventory_open: bool, owned: bool, drag_id: St
 		insertion_left = maxf(0, insertion_left - dt)
 		if before > 0.18 and insertion_left <= 0.18:
 			_sound(LATCH)
-	if not owned and playing:
+	if not owned and (playing or _music.stream_paused or rewind_left > 0.0):
 		_stop()
 	_press = move_toward(_press, 0.0, dt * 6.5)
 
@@ -161,38 +239,77 @@ func _process(delta: float) -> void:
 	if not playing:
 		return
 	_reel = fposmod(_reel + delta * (-28.0 if rewind_left > 0.0 else 7.0), TAU)
-	if rewind_left > 0.0:
-		rewind_left = maxf(0.0, rewind_left - delta)
-		if rewind_left == 0.0 and _has_player:
-			_music.play()
+	rewind_left = maxf(0.0, rewind_left - delta)
+	if _music.has_stream_playback():
+		var loops := _music.get_stream_playback().get_loop_count()
+		if loops > _loop_count:
+			# The mechanism rewinds while the synchronized audio wraps in place.
+			rewind_left = REWIND_TIME
+		_loop_count = loops
+		score.advance(delta, _music.get_playback_position())
+	if _swap_time > 0.0:
+		_swap_time = maxf(0.0, _swap_time - delta)
+		var angle := smoothstep(0.0, 1.0, 1.0 - _swap_time / SWAP_SECONDS) * PI * .5
+		_music.volume_linear = maxf(.00001, sin(angle))
+		_previous.volume_linear = maxf(.00001, cos(angle))
+		if _swap_time == 0.0:
+			_clear_previous()
 	_badge.queue_redraw()
 
 
-func _start_rewind() -> void:
-	if playing and not loaded_id.is_empty():
-		rewind_left = REWIND_TIME
+func _clear_previous() -> void:
+	_previous.stop()
+	_previous.stream_paused = false
+	_previous.stream = null
+	_previous_id = ""
+	_swap_time = 0.0
 
 
 func _stop() -> void:
 	playing = false
 	rewind_left = 0.0
+	_clear_previous()
 	_music.stop()
+	_music.stream_paused = false
+	_music.volume_db = 0.0
+	_loop_count = 0
 	_badge.queue_redraw()
 
 
 func load_tape(id: String, from: Vector2) -> void:
 	assert(is_tape(id))
-	_stop()
-	loaded_id = id
 	_drop_from = from
 	insertion_left = 0.47
-	_music.stream = RED_TRACK if id == RED else BLUE_TRACK
 	_sound(CLICK)
+	if playing and id == loaded_id:
+		return
+	if playing:
+		var reverse := _swap_time > 0.0 and _previous_id == id
+		var old := _music
+		_music = _previous
+		_previous = old
+		_previous_id = loaded_id
+		rewind_left = 0.0
+		if reverse:
+			_swap_time = maxf(.001, SWAP_SECONDS - _swap_time)
+			score.resume_album(id, _music.stream)
+		else:
+			_swap_time = SWAP_SECONDS
+			_music.stream = score.album(id)
+			_music.volume_db = -100.0
+			_music.play()
+		_loop_count = _music.get_stream_playback().get_loop_count() if _music.has_stream_playback() else 0
+	else:
+		_stop()
+		_music.stream = score.album(id)
+	loaded_id = id
 
 
 func eject() -> void:
 	_stop()
 	loaded_id = ""
+	_music.stream = null
+	score.stream = null
 	_press = 1.0
 	_lid_velocity += 5.0
 	_sound(LATCH)
@@ -203,10 +320,19 @@ func toggle_play() -> void:
 		return
 	_press = 1.0
 	if playing:
-		_stop()
+		playing = false
+		_music.stream_paused = true
+		if _swap_time > 0.0:
+			_previous.stream_paused = true
 	else:
 		playing = true
-		_music.play()
+		if _music.stream_paused:
+			_music.stream_paused = false
+			if _swap_time > 0.0:
+				_previous.stream_paused = false
+		else:
+			score.snap()
+			_music.play()
 	_sound(CLICK)
 	_badge.queue_redraw()
 
@@ -283,7 +409,7 @@ func draw_showcase(canvas: CanvasItem, alpha: float) -> void:
 		visible_tape = _drag_id
 		offset = (_pointer - _project(Vector3.ZERO)) * 0.20
 	if not visible_tape.is_empty():
-		_stack(canvas, RED_TAPE if visible_tape == RED else BLUE_TAPE, 6, TAPE_SIZE, 2.0, tint, false, offset)
+		_stack(canvas, {RED: RED_TAPE, BLUE: BLUE_TAPE, HOME: HOME_TAPE, ASH: ASH_TAPE, ELEGY: ELEGY_TAPE, NEON: NEON_TAPE, ALLEY: ALLEY_TAPE, MIST: MIST_TAPE, FERRY: FERRY_TAPE, REQUIEM: REQUIEM_TAPE, GUOFENG: GUOFENG_TAPE, MANDOPOP: MANDOPOP_TAPE, COUNTRY: COUNTRY_TAPE, BLUES: BLUES_TAPE, JPOP: JPOP_TAPE, ANIME: ANIME_TAPE}[visible_tape], 6, TAPE_SIZE, 2.0, tint, false, offset)
 		for x in [-15.0, 15.0]:
 			_draw_reel(canvas, _project(Vector3(x, -1, 2.15)) + offset, 6.2, a)
 	_stack(canvas, LID, 4, BOX, 2.0, tint, true)
@@ -315,12 +441,16 @@ func _draw_badge() -> void:
 	if not playing:
 		return
 	var accent := Color("#a56553") if loaded_id == RED else Color("#647f91")
+	if loaded_id == ASH:
+		accent = Color("#88b8a7")
+	elif loaded_id == HOME:
+		accent = Color("#d59c46")
 	_badge.draw_rect(Rect2(0, 0, 39, 25), Color("#404c4a"))
 	_badge.draw_rect(Rect2(2, 2, 35, 21), accent)
 	_badge.draw_rect(Rect2(6, 8, 27, 10), Color("#252e2d"))
 	for x in [13.0, 26.0]:
 		_draw_reel(_badge, Vector2(x, 13), 4.2, 1.0)
-	var text := title_for(loaded_id) + ("  ·  倒带" if rewind_left > 0.0 else "")
+	var text: String = title_for(loaded_id) + "  ·  " + ("倒带" if rewind_left > 0.0 else ("留白" if score.presence < .01 else score.LABELS[score.mood]))
 	_badge.draw_string(GameFonts.ui(), Vector2(45, 17), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#e3dcca"))
 
 

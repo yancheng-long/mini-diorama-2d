@@ -1,5 +1,7 @@
 # Mini Diorama 2D · 工程入口
 
+新增或修改可见、可听内容及其运行链路时，先读 [AI_CONTEXT 规则 28](AI_CONTEXT.md) 和 [街区视听基线](FIELD_AV.md)。交付前执行 [质量验收](TESTING.md) 的 `python tools/check.py --quality 新英文编号`，复核同机位截图和游戏总线录音。
+
 **新增内容、扩展玩法或改动跨系统行为时，动手前必读 [新功能扩展流程](FEATURE_DEVELOPMENT.md)。** 先选最小实现路径，再按风险验证。单纯排障可直接用下方调试步骤。
 
 在项目根目录工作。先读 [项目约定](AI_CONTEXT.md) 的第 2、2.5 节，按任务查第 3 节相关条目。改视觉、交互和资源时读 [FIELD GEAR](UI_CONSTITUTION.md)。先检查实际工作区与未跟踪文件，保留用户的在途工作。未经明确要求不要提交、推送、覆盖快照或重置历史。

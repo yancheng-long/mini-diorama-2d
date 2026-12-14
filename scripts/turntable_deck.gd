@@ -9,16 +9,43 @@ extends Node
 const PLAYER := "turntable"
 const WARM := "vinyl_warm"
 const CREAM := "vinyl_cream"
+const SODA := "vinyl_soda"
+const JADE := "vinyl_jade"
+const DISCO := "vinyl_disco"
+const COFFEE := "vinyl_coffee"
+const SUNSET := "vinyl_sunset"
+const KPOP := "vinyl_kpop"
+const RAP := "vinyl_rap"
 
 const BODY := preload("res://assets/sprites/turntable_body.png")
 const WARM_DISC := preload("res://assets/sprites/vinyl_warm.png")
 const CREAM_DISC := preload("res://assets/sprites/vinyl_cream.png")
+const DISC_TEXTURES := {
+	WARM: WARM_DISC,
+	CREAM: CREAM_DISC,
+	SODA: preload("res://assets/sprites/vinyl_soda.png"),
+	JADE: preload("res://assets/sprites/vinyl_jade.png"),
+	DISCO: preload("res://assets/sprites/vinyl_disco.png"),
+	COFFEE: preload("res://assets/sprites/vinyl_coffee.png"),
+	SUNSET: preload("res://assets/sprites/vinyl_sunset.png"),
+	KPOP: preload("res://assets/sprites/vinyl_kpop.png"),
+	RAP: preload("res://assets/sprites/vinyl_rap.png"),
+}
+const TRACK_STREAMS := {
+	SODA: preload("res://assets/audio/vinyl/vinyl_soda.ogg"),
+	JADE: preload("res://assets/audio/vinyl/vinyl_jade.ogg"),
+	DISCO: preload("res://assets/audio/vinyl/vinyl_disco.ogg"),
+	COFFEE: preload("res://assets/audio/vinyl/vinyl_coffee.ogg"),
+	SUNSET: preload("res://assets/audio/vinyl/vinyl_sunset.ogg"),
+	KPOP: preload("res://assets/audio/vinyl/vinyl_kpop.ogg"),
+	RAP: preload("res://assets/audio/vinyl/vinyl_rap.ogg"),
+}
 
-const SFX_PLAY := preload("res://assets/audio/turntable_play.wav")
-const SFX_PAUSE := preload("res://assets/audio/turntable_pause.wav")
-const SFX_LID_OPEN := preload("res://assets/audio/turntable_lid_open.wav")
-const SFX_SETTLE := preload("res://assets/audio/turntable_vinyl_settle.wav")
-const SFX_EJECT := preload("res://assets/audio/turntable_eject.wav")
+const SFX_PLAY := preload("res://assets/audio/mix/turntable_play.wav")
+const SFX_PAUSE := preload("res://assets/audio/mix/turntable_pause.wav")
+const SFX_LID_OPEN := preload("res://assets/audio/mix/turntable_lid_open.wav")
+const SFX_SETTLE := preload("res://assets/audio/mix/turntable_vinyl_settle.wav")
+const SFX_EJECT := preload("res://assets/audio/mix/turntable_eject.wav")
 
 const BOX := Vector2(104.0, 84.0)
 const DISC_SIZE := Vector2(68.0, 68.0)
@@ -34,6 +61,8 @@ const BTN_HALF := Vector2(11.0, 5.5)
 var loaded_id := ""
 var playing := false
 var world_mode := false
+# world_mode is the open panel. Closing it does not remove the RV player.
+var installed := false
 var lid_open := 0.0
 var panel_open := 0.0
 var insertion_left := 0.0
@@ -61,7 +90,9 @@ var _drag_id := ""
 var _has_player := false
 
 var _music := AudioStreamPlayer.new()
-var _sfx := AudioStreamPlayer.new()
+var _distance_gain := 1.0
+var _tape_gain := 1.0
+var _sfx := preload("res://scripts/voice_pool.gd").new()
 var _slot_indicator := Control.new()
 var _slot_shown := false
 var _slot_vis_t := 0.0
@@ -72,7 +103,7 @@ var _slot_anchor_ready := false
 
 
 static func is_vinyl(id: String) -> bool:
-	return id == WARM or id == CREAM
+	return DISC_TEXTURES.has(id)
 
 
 static func name_for(id: String) -> String:
@@ -82,9 +113,9 @@ static func name_for(id: String) -> String:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_music.volume_db = 1.0
-	_sfx.volume_db = -6.0
+	_music.bus = &"Music"
 	add_child(_music)
-	add_child(_sfx)
+	_sfx.setup(self, 3)
 	_music.finished.connect(func():
 		if playing and _has_player and not loaded_id.is_empty():
 			_music.play()
@@ -105,9 +136,7 @@ func set_slot_indicator(is_shown: bool, slot_anchor: Vector2) -> void:
 
 
 func _sound(stream: AudioStream, pitch_jitter: float = 0.0) -> void:
-	_sfx.stream = stream
-	_sfx.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter) if pitch_jitter > 0.0 else 1.0
-	_sfx.play()
+	_sfx.play(stream, -7.5, pitch_jitter)
 
 
 func tick_inventory(
@@ -120,7 +149,7 @@ func tick_inventory(
 	beside_container: bool = false
 ) -> void:
 	var dt := minf(delta, 0.035)
-	_has_player = owned or world_mode
+	_has_player = owned or world_mode or installed
 	_drag_id = drag_id if is_vinyl(drag_id) else ""
 	_pointer = pointer
 	_led_phase += dt
@@ -164,7 +193,7 @@ func tick_inventory(
 			_sound(SFX_SETTLE, 0.025)
 			_body_kick_vel += 7.5
 			_settle_flash = 1.0
-	if not owned and not world_mode and not playing:
+	if not _has_player and (playing or _music.stream_paused):
 		_stop()
 
 
@@ -172,13 +201,27 @@ func update_proximity_audio(listener_pos: Vector2, source_pos: Vector2) -> void:
 	if not playing:
 		return
 	var dist := listener_pos.distance_to(source_pos)
-	if dist <= 60.0:
-		_music.volume_db = 1.0
-	elif dist >= 260.0:
-		_music.volume_db = -80.0
-	else:
-		var t := (dist - 60.0) / 200.0
-		_music.volume_db = lerpf(1.0, -48.0, t * t)
+	# Smooth near and far boundaries in amplitude, including the last audible metre.
+	var weight := 1.0 - smoothstep(60.0, 260.0, dist)
+	_distance_gain = weight * weight
+	_update_gain()
+
+
+# The portable player sits in the foreground. Keep the record running and
+# its world noise intact while gently reducing its contribution to the mix.
+func mix_with_tape(delta: float, active: bool) -> void:
+	var goal := 0.10 if active else 1.0
+	if _tape_gain == goal:
+		return
+	var rate := 8.0 if active else 4.2
+	_tape_gain = lerpf(_tape_gain, goal, 1.0 - exp(-delta * rate))
+	if absf(_tape_gain - goal) < 0.0001:
+		_tape_gain = goal
+	_update_gain()
+
+
+func _update_gain() -> void:
+	_music.volume_linear = maxf(0.0001, db_to_linear(1.0) * _distance_gain * _tape_gain)
 
 
 func _process(delta: float) -> void:
@@ -203,6 +246,7 @@ func _process(delta: float) -> void:
 func _stop() -> void:
 	playing = false
 	_music.stop()
+	_music.stream_paused = false
 
 
 func load_vinyl(id: String, from: Vector2) -> void:
@@ -211,7 +255,12 @@ func load_vinyl(id: String, from: Vector2) -> void:
 	loaded_id = id
 	_drop_from = from
 	insertion_left = 0.46
-	_music.stream = CassetteDeck.RED_TRACK if id == WARM else CassetteDeck.BLUE_TRACK
+	_distance_gain = 1.0
+	_update_gain()
+	if TRACK_STREAMS.has(id):
+		_music.stream = TRACK_STREAMS[id]
+	else:
+		_music.stream = CassetteDeck.RED_TRACK if id == WARM else CassetteDeck.BLUE_TRACK
 	_sound(SFX_LID_OPEN, 0.02)
 
 
@@ -225,16 +274,19 @@ func eject() -> void:
 
 
 func toggle_play() -> void:
-	if loaded_id.is_empty():
+	if loaded_id.is_empty() or insertion_left > 0.0 or not _has_player:
 		return
 	playing = not playing
 	_play_press_vel += 15.0
 	_body_kick_vel += (5.0 if playing else 3.2)
 	_sound(SFX_PLAY if playing else SFX_PAUSE, 0.03)
 	if playing:
-		_music.play()
+		if _music.stream_paused:
+			_music.stream_paused = false
+		else:
+			_music.play()
 	else:
-		_music.stop()
+		_music.stream_paused = true
 
 
 func _origin() -> Vector2:
@@ -420,7 +472,7 @@ func draw_showcase(canvas: CanvasItem, alpha: float) -> void:
 		drop_z = 17.8
 
 	if not visible_id.is_empty():
-		var disc_tex: Texture2D = WARM_DISC if visible_id == WARM else CREAM_DISC
+		var disc_tex: Texture2D = DISC_TEXTURES.get(visible_id, CREAM_DISC)
 		_stack(canvas, disc_tex, 5, DISC_SIZE, 1.8, tint, PLATTER_POS, screen_off, _spin, drop_z)
 
 	# Subtle warm seating ring flash when vinyl lands on the platter!

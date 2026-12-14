@@ -116,6 +116,38 @@ const TEX_GIB_LEG := preload("res://assets/sprites/prop_gib_leg.png")
 const TEX_BLDG_TALL := preload("res://assets/sprites/building_tall.png")
 const TEX_BLDG_MID := preload("res://assets/sprites/building_mid.png")
 const TEX_BLDG_WARM := preload("res://assets/sprites/building_warm.png")
+const TEX_BLDG_YJ_SHOP_1F := preload("res://assets/sprites/bldg_yj_shop_1f.png")
+const TEX_BLDG_YJ_SHOP_MID := preload("res://assets/sprites/bldg_yj_shop_mid.png")
+const TEX_BLDG_YJ_SHOP_ROOF := preload("res://assets/sprites/bldg_yj_shop_roof_gable.png")
+const TEX_BLDG_YJ_VILLA_1F := preload("res://assets/sprites/bldg_yj_villa_1f.png")
+const TEX_BLDG_YJ_VILLA_MID := preload("res://assets/sprites/bldg_yj_villa_mid.png")
+const TEX_BLDG_YJ_VILLA_ROOF := preload("res://assets/sprites/bldg_yj_villa_roof.png")
+const TEX_BLDG_YJ_LOBBY_1F := preload("res://assets/sprites/bldg_yj_lobby_1f.png")
+const TEX_BLDG_YJ_LOBBY_MID := preload("res://assets/sprites/bldg_yj_lobby_mid.png")
+const TEX_BLDG_YJ_LOBBY_ROOF := preload("res://assets/sprites/bldg_yj_lobby_roof.png")
+const TEX_BLDG_YJ_LOBBY_GLASS_FRONT := preload("res://assets/sprites/bldg_yj_lobby_glass_front.png")
+const TEX_PROP_TRAPPED_ZOMBIES_4F := preload("res://assets/sprites/prop_trapped_zombies_4f.png")
+const TEX_PHARMACY_FLOOR := preload("res://assets/sprites/pharmacy_floor.png")
+const TEX_PHARMACY_SHELL := preload("res://assets/sprites/pharmacy_shell.png")
+const TEX_PHARMACY_ROOF := preload("res://assets/sprites/pharmacy_roof.png")
+const TEX_PHARMACY_DOOR := preload("res://assets/sprites/pharmacy_door.png")
+const TEX_PHARMACY_OCC := preload("res://assets/sprites/pharmacy_occ.png")
+const TEX_PHARMACY_OCC_OPEN := preload("res://assets/sprites/pharmacy_occ_open.png")
+const TEX_PHARMACY_CABINET_HOVER := preload("res://assets/sprites/pharmacy_cabinet_hover.png")
+const TEX_NOODLE_FLOOR := preload("res://assets/sprites/noodle_floor.png")
+const TEX_NOODLE_SHELL := preload("res://assets/sprites/noodle_shell.png")
+const TEX_NOODLE_ROOF := preload("res://assets/sprites/noodle_roof.png")
+const TEX_NOODLE_DOOR := preload("res://assets/sprites/noodle_door.png")
+const TEX_NOODLE_OCC := preload("res://assets/sprites/noodle_occ.png")
+const TEX_NOODLE_OCC_OPEN := preload("res://assets/sprites/noodle_occ_open.png")
+const TEX_NOODLE_FREEZER_HOVER := preload("res://assets/sprites/noodle_freezer_hover.png")
+const TEX_CLINIC_FLOOR := preload("res://assets/sprites/clinic_floor.png")
+const TEX_CLINIC_SHELL := preload("res://assets/sprites/clinic_shell.png")
+const TEX_CLINIC_ROOF := preload("res://assets/sprites/clinic_roof.png")
+const TEX_CLINIC_DOOR := preload("res://assets/sprites/clinic_door.png")
+const TEX_CLINIC_OCC := preload("res://assets/sprites/clinic_occ.png")
+const TEX_CLINIC_OCC_OPEN := preload("res://assets/sprites/clinic_occ_open.png")
+const TEX_CLINIC_CABINET_HOVER := preload("res://assets/sprites/clinic_cabinet_hover.png")
 const TEX_APT_BASE_W := preload("res://assets/sprites/apt_base_wing_w.png")
 const TEX_APT_BASE_E := preload("res://assets/sprites/apt_base_wing_e.png")
 const TEX_APT_STAIR_GROUND := preload("res://assets/sprites/apt_stairwell_ground.png")
@@ -224,7 +256,10 @@ var terrain := TerrainSystem.new()
 var chunks := WorldChunkManager.new()
 
 var static_props: Array[Dictionary] = []
+var trapped_lobbies: Array[Dictionary] = []
+var locked_doors: Array[Dictionary] = []
 var barber := BarberShop.new()
+var enterable_shops: Array[EnterableShop] = []
 var overpass_deck_visuals: Array[Dictionary] = []
 var overpass_ramp_visuals: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
@@ -294,6 +329,8 @@ static func destructible_spring_fx(obj: Dictionary) -> Dictionary:
 
 func build_district() -> void:
 	static_props.clear()
+	trapped_lobbies.clear()
+	locked_doors.clear()
 	chunks.clear()
 	colliders.clear()
 	shadow_casters.clear()
@@ -401,24 +438,25 @@ func build_district() -> void:
 	# 5-story 1980s Chinese residential slab apartment shadow caster (native 1:1 320x164 at (-248, -172)!)
 	shadow_casters.append({"rect": Rect2(-408, -254, 320, 164), "height": 171.0})
 
-	# Surrounding weathered city blocks (NW quadrant cleared for the enterable 5-story 1980s apartment building!)
-	_add_building(TEX_BLDG_MID, 36, Vector2(222, -124), Vector2(36, 28))
-	_add_building(TEX_BLDG_TALL, 44, Vector2(132, -214), Vector2(40, 32))
-	_add_building(TEX_BLDG_WARM, 40, Vector2(282, -126), Vector2(38, 30))
+	# Step B2-1 (v2): True 1:1 Wall-to-Wall Yongjia Rd Street-Canyon Clusters (36-slice 1F + 32-slice upper floors!)
+	# NE Yongjia Rd North Terrace (wall-to-wall right beside Convenience Store x=180, facing South rot=0.0!)
+	_add_yj_modular_building("shophouse", Vector2(238, -142), 0.0, 1)    # 2.5F (94 slices) flush next to Convenience Store
+	_add_yj_modular_building("lobby_glass", Vector2(354, -148), 0.0, 2)  # 3.5F (118 slices) wall-to-wall glass lobby w/ 8 trapped zombies
+	_add_yj_modular_building("villa", Vector2(472, -146), 0.0, 2)        # 3.5F (128 slices) red-brick lane-house villa
 
-	_add_building(TEX_BLDG_WARM, 40, Vector2(126, 126), Vector2(38, 30))
-	_add_building(TEX_BLDG_TALL, 44, Vector2(194, 126), Vector2(40, 32))
-	_add_building(TEX_BLDG_MID, 36, Vector2(126, 194), Vector2(36, 28))
-	_add_building(TEX_BLDG_WARM, 40, Vector2(262, 126), Vector2(38, 30))
+	# SE Yongjia Rd South Terrace (wall-to-wall facing North rot=PI -> forms 1:1 Yongjia Rd Street Canyon!)
+	_add_yj_modular_building("lobby_glass", Vector2(162, 156), PI, 3)    # 4.5F (150 slices) hero glass-lobby trapped-zombie block
+	_add_yj_modular_building("shophouse", Vector2(278, 152), PI, 2)      # 3.5F (126 slices) wall-to-wall shophouse w/ awning & signage
+	_add_yj_modular_building("villa", Vector2(392, 154), PI, 1)          # 2.5F (96 slices) wall-to-wall red-tile villa
 
-	_add_building(TEX_BLDG_TALL, 44, Vector2(-126, 268), Vector2(40, 32))
-	_add_building(TEX_BLDG_MID, 36, Vector2(-280, 126), Vector2(36, 28))
+	# SW Quadrant (tight lane alley south of BarberShop, facing East rot=-PI*0.5)
+	_add_yj_modular_building("villa", Vector2(-368, 226), -PI * 0.5, 2)
 
 	# Realistic muted 1:1 residential courtyard & street trees with procedural variety (shape, size, height & rotation!)
 	var tree_pts: Array[Vector2] = [
-		Vector2(-118, 118), Vector2(-186, 124), Vector2(-124, 192),
-		Vector2(-228, 212), Vector2(-168, 240), Vector2(-248, 152),
-		Vector2(96, 98), Vector2(-74, -84), Vector2(218, 96), Vector2(-462, -104),
+		Vector2(-118, 200), Vector2(-186, 212), Vector2(-124, 246),
+		Vector2(-228, 232), Vector2(-168, 256), Vector2(-254, 220),
+		Vector2(88, 86), Vector2(-74, -84), Vector2(232, 86), Vector2(-462, -104),
 		Vector2(-438, -228), Vector2(-72, -238), Vector2(68, -118),
 	]
 	var t_rng := RandomNumberGenerator.new()
@@ -469,10 +507,10 @@ func build_district() -> void:
 		var rsz := Vector2(30.0, 4.0) if absf(rang) < 0.2 else Vector2(4.0, 30.0)
 		colliders.append(Rect2(rp - rsz * 0.5, rsz))
 
-	# 2. Iconic Shanghai Yongjia Rd red double-bay telephone booths (tucked neatly on sidewalk setback!)
+	# 2. Iconic Shanghai Yongjia Rd red double-bay telephone booths (tucked neatly on sidewalk setback, clear of shops!)
 	var booth_specs := [
 		[Vector2(76, 114), PI * 0.5],
-		[Vector2(-132, 76), 0.0],
+		[Vector2(-76, 174), PI * 0.5],
 	]
 	for bs in booth_specs:
 		var bp: Vector2 = bs[0]
@@ -609,6 +647,84 @@ func build_district() -> void:
 	chunks.register_collider(colliders.pop_back())
 	shadow_casters.append({"rect": Rect2(BarberShop.CORNER + Vector2(2, 4), BarberShop.SIZE - Vector2(4, 7)), "height": 29.75})
 
+	# Step B2-2: Enterable Yongjia Pharmacy & Old Noodle Shop (wall-to-wall with BarberShop along SW Yongjia Rd!)
+	enterable_shops.clear()
+	var pharmacy := EnterableShop.new()
+	pharmacy.setup({
+		"id": "pharmacy", "corner": Vector2(-310, 76), "size": Vector2(112, 86),
+		"door_hinge_local": Vector2(16, 5), "depth_bias": 0.2,
+		"floor_tex": TEX_PHARMACY_FLOOR, "shell_tex": TEX_PHARMACY_SHELL,
+		"roof_tex": TEX_PHARMACY_ROOF, "door_tex": TEX_PHARMACY_DOOR,
+		"occ_closed": TEX_PHARMACY_OCC, "occ_open": TEX_PHARMACY_OCC_OPEN,
+		"local_colliders": [
+			Rect2(2, 4, 3, 79), Rect2(107, 4, 3, 79), Rect2(5, 80, 102, 3),
+			Rect2(5, 4, 11, 3), Rect2(34, 4, 73, 3),
+			Rect2(36, 46, 61, 9), Rect2(36, 55, 8, 12), Rect2(7, 38, 8, 31),
+		],
+	}, colliders)
+	enterable_shops.append(pharmacy)
+	_add_searchable_container(
+		"pharmacy_baizi", "glass_display_cabinet", pharmacy.corner + Vector2(68.5, 75.5),
+		Vector2(61, 9), TEX_PHARMACY_CABINET_HOVER, TEX_PHARMACY_CABINET_HOVER, TEX_UI_DISPLAY_CABINET
+	)
+	var p_cont := searchable_containers[searchable_containers.size() - 1]
+	p_cont["baked_in_shell"] = true
+	p_cont["world_slices"] = 29
+	chunks.register_collider(colliders.pop_back())
+	shadow_casters.append({"rect": Rect2(pharmacy.corner + Vector2(2, 4), pharmacy.size - Vector2(4, 7)), "height": 29.75})
+
+	var noodle := EnterableShop.new()
+	noodle.setup({
+		"id": "noodle_shop", "corner": Vector2(-196, 76), "size": Vector2(112, 86),
+		"door_hinge_local": Vector2(76, 5), "depth_bias": 0.3,
+		"floor_tex": TEX_NOODLE_FLOOR, "shell_tex": TEX_NOODLE_SHELL,
+		"roof_tex": TEX_NOODLE_ROOF, "door_tex": TEX_NOODLE_DOOR,
+		"occ_closed": TEX_NOODLE_OCC, "occ_open": TEX_NOODLE_OCC_OPEN,
+		"local_colliders": [
+			Rect2(2, 4, 3, 79), Rect2(107, 4, 3, 79), Rect2(5, 80, 102, 3),
+			Rect2(5, 4, 71, 3), Rect2(94, 4, 13, 3),
+			Rect2(68, 54, 38, 9), Rect2(68, 63, 9, 16), Rect2(54, 12, 13, 9),
+			Rect2(10, 21, 16, 14), Rect2(40, 21, 16, 14), Rect2(10, 53, 16, 14),
+		],
+	}, colliders)
+	enterable_shops.append(noodle)
+	_add_searchable_container(
+		"noodle_freezer", "fridge", noodle.corner + Vector2(94.0, 74.5),
+		Vector2(24, 11), TEX_NOODLE_FREEZER_HOVER, TEX_NOODLE_FREEZER_HOVER, TEX_UI_FRIDGE_HD
+	)
+	var n_cont := searchable_containers[searchable_containers.size() - 1]
+	n_cont["baked_in_shell"] = true
+	n_cont["world_slices"] = 23
+	chunks.register_collider(colliders.pop_back())
+	shadow_casters.append({"rect": Rect2(noodle.corner + Vector2(2, 4), noodle.size - Vector2(4, 7)), "height": 29.75})
+
+	# Step B2-3: 2-Story Enterable Landmark — 圣恩社区门诊部 (north of Convenience Store along N-S Ave!)
+	var clinic := EnterableShop.new()
+	clinic.setup({
+		"id": "clinic", "corner": Vector2(84, -286), "size": Vector2(104, 112),
+		"door_hinge_local": Vector2(5, 46), "door_vertical": true,
+		"roof_slices": 54, "depth_bias": 0.4,
+		"floor_tex": TEX_CLINIC_FLOOR, "shell_tex": TEX_CLINIC_SHELL,
+		"roof_tex": TEX_CLINIC_ROOF, "door_tex": TEX_CLINIC_DOOR,
+		"occ_closed": TEX_CLINIC_OCC, "occ_open": TEX_CLINIC_OCC_OPEN,
+		"local_colliders": [
+			Rect2(4, 2, 98, 3), Rect2(4, 107, 98, 3), Rect2(99, 5, 3, 102),
+			Rect2(4, 5, 3, 41), Rect2(4, 64, 3, 43),
+			Rect2(26, 16, 11, 27), Rect2(22, 97, 33, 8),
+			Rect2(66, 14, 28, 15), Rect2(66, 44, 28, 15),
+		],
+	}, colliders)
+	enterable_shops.append(clinic)
+	_add_searchable_container(
+		"clinic_med_cabinet", "glass_display_cabinet", clinic.corner + Vector2(92.5, 86.5),
+		Vector2(13, 29), TEX_CLINIC_CABINET_HOVER, TEX_CLINIC_CABINET_HOVER, TEX_UI_DISPLAY_CABINET
+	)
+	var c_cont := searchable_containers[searchable_containers.size() - 1]
+	c_cont["baked_in_shell"] = true
+	c_cont["world_slices"] = 27
+	chunks.register_collider(colliders.pop_back())
+	shadow_casters.append({"rect": Rect2(clinic.corner + Vector2(4, 2), clinic.size - Vector2(6, 4)), "height": 76.0})
+
 	# 3 Collectible mineral water bottles inside the convenience store!
 	# (1 on the checkout counter, 1 in front of the cold drink fridge, 1 by the grocery aisle)
 	bottles.append({"id": 0, "pos": Vector2(102, -124), "z_offset": 12.8, "collected": false})
@@ -672,6 +788,9 @@ func collides(pos: Vector2, radius: float, road_layer: int = 0) -> bool:
 	if road_layer == 0:
 		if not barber.door_open and BarberShop.DOOR_RECT.grow(radius).has_point(pos):
 			return true
+		for sh in enterable_shops:
+			if not sh.door_open and sh.door_rect.grow(radius).has_point(pos):
+				return true
 		if chunks.hits_wall(pos, radius):
 			return true
 		if not door_open and not door_broken:
@@ -680,7 +799,8 @@ func collides(pos: Vector2, radius: float, road_layer: int = 0) -> bool:
 	return false
 
 
-func sample_lighting(hour: float) -> Dictionary:
+func sample_lighting(hour: float, rain: float = 0.0) -> Dictionary:
+	hour = fposmod(hour, 24.0)
 	var seg := 0
 	for i in LIGHTING.size() - 1:
 		if hour >= float(LIGHTING[i][0]) and hour <= float(LIGHTING[i + 1][0]):
@@ -696,7 +816,9 @@ func sample_lighting(hour: float) -> Dictionary:
 	# Continuous 180° sweeping sun arc (East low -> Noon zenith -> West low) smoothly cross-blended with moonlight
 	# Moon arc starts at 18:00 (when day_blend is still high) and cross-blends smoothly across [4.8..6.2] & [18.4..20.2] -> ZERO snap at 19:00-20:00!
 	var day_angle := clampf((hour - 5.0) / 14.2, 0.0, 1.0) * PI
-	var sun_elev := lerpf(0.20, 0.96, pow(sin(day_angle), 0.78))
+	# Smooth horizon velocity, including the clamped ends of the solar arc.
+	var altitude := maxf(0.0, sin(day_angle))
+	var sun_elev := lerpf(0.20, 0.96, altitude * (1.55 - 0.55 * altitude) * smoothstep(0.0, 0.13, altitude))
 	var day_sun_vec := Vector3(cos(day_angle) * 0.94, 0.22 + 0.30 * sin(day_angle), sun_elev).normalized()
 	var night_h := fposmod(hour - 18.0, 24.0) / 12.0
 	var moon_ang := clampf(night_h, 0.0, 1.0) * PI
@@ -708,6 +830,22 @@ func sample_lighting(hour: float) -> Dictionary:
 	var solar_power := lerpf(0.72, 0.98, sin(day_angle)) * day_blend + 0.85 * (1.0 - day_blend)
 	var sun_col := Color(a[2]).lerp(Color(b[2]), t)
 	sun_col = Color(sun_col.r * solar_power, sun_col.g * solar_power, sun_col.b * solar_power, 1.0)
+
+	# Cloud cover transfers directional energy into cool diffuse skylight.
+	var cloud := smoothstep(0.0, 1.0, rain)
+	var ambient := Color(a[1]).lerp(Color(b[1]), t)
+	var tint := Color(a[5]).lerp(Color(b[5]), t)
+	var sky := Color(0.66, 0.78, 0.92)
+	# The low sun still lights vertical walls. Keep open shadow in the street
+	# readable as the horizontal projection of sunlight falls away.
+	var oblique := (1.0 - smoothstep(0.38, 0.84, day_sun_vec.z)) * day_blend
+	ambient = ambient.lerp(ambient * Color(1.23, 1.30, 1.33), oblique)
+	sun_col = sun_col.lerp(sun_col * Color(1.27, 1.24, 1.14), oblique)
+	var fill := 0.20 * cloud * sun_col.get_luminance()
+	ambient = ambient.lerp(ambient * Color(0.84, 0.94, 1.02), cloud) + sky * fill
+	ambient.a = 1.0
+	sun_col = sun_col.lerp(sun_col * Color(0.30, 0.35, 0.43), cloud)
+	tint = tint.lerp(Color(0.76, 0.86, 0.98), cloud * 0.65)
 
 	var phase_name := "夜晚"
 	if hour >= 5.0 and hour < 6.5:
@@ -722,11 +860,12 @@ func sample_lighting(hour: float) -> Dictionary:
 		phase_name = "傍晚"
 
 	return {
-		"ambient": Color(a[1]).lerp(Color(b[1]), t),
+		"ambient": ambient,
+		"shadow_gain": (1.0 - 0.76 * cloud) * day_blend,
 		"sun": sun_col,
 		"bg": Color(a[3]).lerp(Color(b[3]), t),
 		"night_mix": lerpf(float(a[4]), float(b[4]), t),
-		"atmo_tint": Color(a[5]).lerp(Color(b[5]), t),
+		"atmo_tint": tint,
 		"sun_dir": sun_vec,
 		"sun_active": sun_active,
 		"phase_name": phase_name,
@@ -820,3 +959,79 @@ func _add_building(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2)
 	var r := Rect2(pos - col_size * 0.5, col_size)
 	colliders.append(r)
 	shadow_casters.append({"rect": r, "height": float(slices)})
+
+
+func _add_yj_modular_building(kind: String, pos: Vector2, rot: float, mid_floors: int = 1) -> void:
+	const SLICE_STEP := 0.85
+	var tex_1f: Texture2D = TEX_BLDG_YJ_VILLA_1F
+	var tex_mid: Texture2D = TEX_BLDG_YJ_VILLA_MID
+	var tex_roof: Texture2D = TEX_BLDG_YJ_VILLA_ROOF
+	var roof_slices := 28
+	var col_sz := Vector2(106.0, 86.0)
+	var col_local_off := Vector2(0.0, -5.0)
+	var door_local := Vector2(0.0, 38.0)
+	var is_glass := false
+	match kind:
+		"shophouse":
+			tex_1f = TEX_BLDG_YJ_SHOP_1F
+			tex_mid = TEX_BLDG_YJ_SHOP_MID
+			tex_roof = TEX_BLDG_YJ_SHOP_ROOF
+			roof_slices = 26
+			col_sz = Vector2(112.0, 82.0)
+			col_local_off = Vector2(0.0, -5.0)
+			door_local = Vector2(-1.0, 36.0)
+		"lobby_glass":
+			tex_1f = TEX_BLDG_YJ_LOBBY_1F
+			tex_mid = TEX_BLDG_YJ_LOBBY_MID
+			tex_roof = TEX_BLDG_YJ_LOBBY_ROOF
+			roof_slices = 18
+			col_sz = Vector2(116.0, 92.0)
+			col_local_off = Vector2(0.0, -3.0)
+			door_local = Vector2(0.0, 42.0)
+			is_glass = true
+
+	# 1F (36 slices = ~3.1m authentic commercial/lobby ceiling)
+	static_props.append(_make_item(tex_1f, 36, 1, 0, pos, rot, 2))
+	var z_slices := 36
+	# Upper residential floors (32 slices each = ~2.75m matching 5F apartment 1:1!)
+	for _f in range(maxi(1, mid_floors)):
+		var mid_item := _make_item(tex_mid, 32, 1, 0, pos, rot, 2)
+		mid_item["z_offset"] = float(z_slices) * SLICE_STEP
+		static_props.append(mid_item)
+		z_slices += 32
+	# Roof module
+	var roof_item := _make_item(tex_roof, roof_slices, 1, 0, pos, rot, 2)
+	roof_item["z_offset"] = float(z_slices) * SLICE_STEP
+	static_props.append(roof_item)
+	var total_slices := z_slices + roof_slices
+
+	var swap_axes := absf(sin(rot)) > 0.7
+	var world_sz := Vector2(col_sz.y, col_sz.x) if swap_axes else col_sz
+	var col_center := pos + col_local_off.rotated(rot)
+	var r := Rect2(col_center - world_sz * 0.5, world_sz)
+	colliders.append(r)
+	shadow_casters.append({"rect": r, "height": float(total_slices) * 0.92})
+
+	var door_pos := pos + door_local.rotated(rot)
+	var front_dir := Vector2(0.0, 1.0).rotated(rot)
+	var lobby_idx := -1
+	if is_glass:
+		lobby_idx = trapped_lobbies.size()
+		trapped_lobbies.append({
+			"pos": pos,
+			"glass_pos": pos + Vector2(0.0, 42.0).rotated(rot),
+			"zombie_pos": pos + Vector2(0.0, 36.2).rotated(rot),
+			"rot": rot,
+			"front_dir": front_dir,
+			"phase": float(lobby_idx) * 1.7 + 0.4,
+			"rattle_t": 0.0,
+		})
+	locked_doors.append({
+		"pos": door_pos,
+		"rot": rot,
+		"front_dir": front_dir,
+		"is_glass": is_glass,
+		"lobby_idx": lobby_idx,
+		"half": Vector2(27.0, 4.0) if is_glass else Vector2(12.0, 4.0),
+		"rattle_t": 0.0,
+	})

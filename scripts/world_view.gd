@@ -54,6 +54,41 @@ func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: Apar
 		_renderer: StackRenderer2D, _hovered_interact: Dictionary, _active_search: Dictionary,
 		_door_angle: float, _shop_roof_alpha: float) -> void:
 	world.barber.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact.get("kind", "") == "barber_door")
+	for sh in world.enterable_shops:
+		var sh_hov: bool = (String(_hovered_interact.get("kind", "")) == "shop_door" and _hovered_interact.get("ref") == sh)
+		sh.append_draw_items(_draw_items, _renderer.layer_spacing, sh_hov)
+
+	# Step B2-1: Trapped-zombie glass lobbies (zero AI cost 4-frame sprite stack behind depth-sorted translucent glass!)
+	var lobby_now := float(Time.get_ticks_msec()) * 0.001
+	var view_r := _renderer.view_radius() + 120.0
+	var view_r_sq := view_r * view_r
+	for l_idx in world.trapped_lobbies.size():
+		var lobby: Dictionary = world.trapped_lobbies[l_idx]
+		var lpos: Vector2 = lobby.pos
+		if lpos.distance_squared_to(_renderer.view_center) > view_r_sq:
+			continue
+		var rt := float(lobby.get("rattle_t", 0.0))
+		var fps := 8.5 if rt > 0.05 else 3.4
+		var z_row := int(floor(lobby_now * fps + float(lobby.phase))) % 4
+		var fdir: Vector2 = lobby.front_dir
+		var rattle_lean := fdir * (sin(rt * 42.0) * 1.1 * minf(1.0, rt * 2.0)) if rt > 0.01 else Vector2.ZERO
+		_draw_items.append({
+			"tex": WorldData.TEX_PROP_TRAPPED_ZOMBIES_4F,
+			"slices": 24, "rows": 4, "row": z_row,
+			"pos": Vector2(lobby.zombie_pos), "rot": float(lobby.rot), "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+			"lean_vec": rattle_lean * 0.65, "z_offset": 1.0 * _renderer.layer_spacing,
+			"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		})
+		var is_l_hov: bool = (String(_hovered_interact.get("kind", "")) == "locked_door" and int(_hovered_interact.get("ref", {}).get("lobby_idx", -2)) == l_idx)
+		_draw_items.append({
+			"tex": WorldData.TEX_BLDG_YJ_LOBBY_GLASS_FRONT,
+			"slices": 29, "rows": 1, "row": 0,
+			"pos": Vector2(lobby.glass_pos), "rot": float(lobby.rot), "scale": Vector2.ONE,
+			"spacing_mul": 1.0, "flash": 0.0, "outline": 1.0 if is_l_hov else 0.0,
+			"lean_vec": rattle_lean, "z_offset": 0.0,
+			"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		})
 
 	# Searchable containers (outer silhouette outline ONLY when hovered or actively being searched!)
 	# Containers tagged `baked_in_shell` (like RV fridge/storage & BarberShop display cabinet) are already
@@ -67,6 +102,13 @@ func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: Apar
 			if not (is_hov or is_searching_this):
 				continue
 			if BarberShop.INTERIOR.has_point(cpos) and world.barber.roof_alpha >= 0.99:
+				continue
+			var hidden_by_shop := false
+			for sh in world.enterable_shops:
+				if sh.interior.has_point(cpos) and sh.roof_alpha >= 0.99:
+					hidden_by_shop = true
+					break
+			if hidden_by_shop:
 				continue
 			_draw_items.append({
 				"tex": cont.tex_closed,

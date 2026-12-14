@@ -80,6 +80,8 @@ static func append_traffic_car(items: Array[Dictionary], car: Dictionary, spacin
 	var compression := clampf(suspension.length() * 0.022, 0.0, 0.018)
 	var stretch := Vector2(1.0 + compression, 1.0 - compression)
 	var body := WorldData._make_item(model.tex, model.slices, PAINT_ROWS, car.paint, car.pos, body_angle, 7)
+	body.painted = true
+	body.contact_size = Vector2(model.length + 10.0, model.track_half * 2.0 + 12.0)
 	body.scale = stretch
 	body.spacing_mul = TRAFFIC_SLICE_STEP
 	body.lean_vec = lean

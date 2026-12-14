@@ -21,11 +21,32 @@ const CASSETTE_INSPECT_LAYERS := 48
 const CASSETTE_INSPECT_TEXTURES := {
 	CassetteDeck.RED: preload("res://assets/sprites/ui_inspect_cassette_red.png"),
 	CassetteDeck.BLUE: preload("res://assets/sprites/ui_inspect_cassette_blue.png"),
+	CassetteDeck.HOME: preload("res://assets/sprites/ui_inspect_cassette_home.png"),
+	CassetteDeck.ASH: preload("res://assets/sprites/ui_inspect_cassette_ash.png"),
+	CassetteDeck.ELEGY: preload("res://assets/sprites/ui_inspect_cassette_elegy.png"),
+	CassetteDeck.NEON: preload("res://assets/sprites/ui_inspect_cassette_neon.png"),
+	CassetteDeck.ALLEY: preload("res://assets/sprites/ui_inspect_cassette_alley.png"),
+	CassetteDeck.MIST: preload("res://assets/sprites/ui_inspect_cassette_mist.png"),
+	CassetteDeck.FERRY: preload("res://assets/sprites/ui_inspect_cassette_ferry.png"),
+	CassetteDeck.REQUIEM: preload("res://assets/sprites/ui_inspect_cassette_requiem.png"),
+	CassetteDeck.GUOFENG: preload("res://assets/sprites/ui_inspect_cassette_guofeng.png"),
+	CassetteDeck.MANDOPOP: preload("res://assets/sprites/ui_inspect_cassette_mandopop.png"),
+	CassetteDeck.COUNTRY: preload("res://assets/sprites/ui_inspect_cassette_country.png"),
+	CassetteDeck.BLUES: preload("res://assets/sprites/ui_inspect_cassette_blues.png"),
+	CassetteDeck.JPOP: preload("res://assets/sprites/ui_inspect_cassette_jpop.png"),
+	CassetteDeck.ANIME: preload("res://assets/sprites/ui_inspect_cassette_anime.png"),
 }
 const EXTRA_INSPECT_SPECS := {
 	"turntable": {"tex": preload("res://assets/sprites/ui_inspect_turntable.png"), "slices": 28},
 	"vinyl_warm": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_warm.png"), "slices": 5},
 	"vinyl_cream": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_cream.png"), "slices": 5},
+	"vinyl_soda": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_soda.png"), "slices": 5},
+	"vinyl_jade": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_jade.png"), "slices": 5},
+	"vinyl_disco": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_disco.png"), "slices": 5},
+	"vinyl_coffee": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_coffee.png"), "slices": 5},
+	"vinyl_sunset": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_sunset.png"), "slices": 5},
+	"vinyl_kpop": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_kpop.png"), "slices": 5},
+	"vinyl_rap": {"tex": preload("res://assets/sprites/ui_inspect_vinyl_rap.png"), "slices": 5},
 }
 
 var _open_t: float = 0.0

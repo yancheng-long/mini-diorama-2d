@@ -1,5 +1,7 @@
 # 新功能扩展流程
 
+新增或修改可见、可听内容及其运行链路时，先读 [AI_CONTEXT 规则 28](AI_CONTEXT.md) 和 [街区视听基线](FIELD_AV.md)。交付前执行 [质量验收](TESTING.md) 的 `python tools/check.py --quality 新英文编号`，复核同机位截图和游戏总线录音。
+
 新增内容、扩展玩法或改变跨系统行为时，先读本文。先看 [架构与数据归属](ARCHITECTURE.md)，用 [源码索引](CODE_MAP.md) 找候选入口，再查当前实现、调用者、信号和测试。视觉与交互遵循 [FIELD GEAR](UI_CONSTITUTION.md) 和 [项目约定](AI_CONTEXT.md) 中对应条目。
 
 ## 1. 先选最小实现路径

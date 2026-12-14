@@ -76,7 +76,10 @@ func _badge_center() -> Vector2:
 	return Vector2(vp.x * 0.275, vp.y - 34.0)
 
 
-func collect_from(screen_pos: Vector2, amount: int, tex: Texture2D = null, slices: int = 10) -> void:
+func collect_from(screen_pos: Vector2, amount: int, tex: Texture2D = null, slices: int = 10, credit_now: bool = false) -> void:
+	if credit_now:
+		gold += maxi(1, amount)
+		gold_changed.emit(gold)
 	var icon_tex := tex if tex != null else ItemCatalog.hd_tex("gold_nugget_5")
 	var icon_sl := slices if tex != null else ItemCatalog.hd_slices("gold_nugget_5", 10)
 	var ctrl := (screen_pos + _badge_center()) * 0.5 + Vector2(randf_range(-38.0, 38.0), -randf_range(68.0, 118.0))
@@ -84,6 +87,7 @@ func collect_from(screen_pos: Vector2, amount: int, tex: Texture2D = null, slice
 		"start": screen_pos,
 		"ctrl": ctrl,
 		"amount": maxi(1, amount),
+		"credited": credit_now,
 		"tex": icon_tex,
 		"slices": icon_sl,
 		"t": 0.0,
@@ -121,8 +125,9 @@ func _process(delta: float) -> void:
 		fl.rot = float(fl.rot) + float(fl.spin) * dt
 		if float(fl.t) >= float(fl.dur):
 			if not bool(fl.get("no_credit", false)):
-				gold += int(fl.amount)
-				gold_changed.emit(gold)
+				if not fl.get("credited", false):
+					gold += int(fl.amount)
+					gold_changed.emit(gold)
 				_scale_t = 1.42
 				_scale_vel = -2.4
 				_flash = 1.0

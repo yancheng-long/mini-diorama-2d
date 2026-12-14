@@ -1,20 +1,25 @@
 class_name CombatSystem
 extends Node
 
+signal enemy_defeated
+signal gold_dropped(item_id: String, pos: Vector2, elevation: float)
+
 # Handles 3 weapons (revolver/carbine/shotgun), reload, pooled audio,
 # raycasts, melee punch/kick, tracers, shell casings, hitstop & camera shake.
 
 const SFX_SHOTS := [
-	preload("res://assets/audio/magnum.wav"),
-	preload("res://assets/audio/sks.wav"),
-	preload("res://assets/audio/shotty.wav"),
+	preload("res://assets/audio/mix/magnum.wav"),
+	preload("res://assets/audio/mix/sks.wav"),
+	preload("res://assets/audio/mix/shotty.wav"),
 ]
 const SFX_RELOADS := [
-	preload("res://assets/audio/reload.wav"),
-	preload("res://assets/audio/rifle-reload.wav"),
-	preload("res://assets/audio/shotgun-reload.wav"),
+	preload("res://assets/audio/mix/reload.wav"),
+	preload("res://assets/audio/mix/rifle-reload.wav"),
+	preload("res://assets/audio/mix/shotgun-reload.wav"),
 ]
-const SFX_GLASS := preload("res://assets/audio/glass_shatter.wav")
+const SFX_RUSH := preload("res://assets/audio/mix/rush.wav")
+const SFX_CLICK := preload("res://assets/audio/mix/switch.wav")
+const SFX_GLASS := preload("res://assets/audio/mix/glass_shatter.wav")
 
 const WEAPON_NAMES := ["左轮", "卡宾", "霰弹"]
 const AMMO_LIMITS := [6, 18, 5]
@@ -51,8 +56,12 @@ const AXE_HALF_RAD := deg_to_rad(60.0) # Exact 120-degree front arc
 const AXE_COS_HALF := 0.5              # cos(60°)
 const AXE_MAX_NOISE := 290.0           # Highest noise tier (matches gunshot full alert)
 
-var _sfx_pool: Array[AudioStreamPlayer] = []
-var _sfx_idx: int = 0
+var _effects := preload("res://scripts/voice_pool.gd").new()
+const TRIM_DB := {
+	"glass_shatter.wav": -2.5, "take.wav": -5.0,
+	"paper.wav": -4.0, "coin.wav": -3.0,
+	"magnum.wav": -2.0, "sks.wav": -1.0, "shotty.wav": -2.0
+}
 var _world: WorldData
 var _crowd: CrowdSystem
 var _renderer: StackRenderer2D
@@ -62,20 +71,14 @@ func setup(world_data: WorldData, crowd: CrowdSystem, renderer: StackRenderer2D)
 	_world = world_data
 	_crowd = crowd
 	_renderer = renderer
-	for _i in 8:
-		var p := AudioStreamPlayer.new()
-		p.volume_db = -4.0
-		add_child(p)
-		_sfx_pool.append(p)
+	_effects.setup(self, 16, 4)
 
 
-func play_sfx(stream: AudioStream, vol_db: float = -4.0, jitter: float = 0.04) -> void:
-	var p := _sfx_pool[_sfx_idx]
-	_sfx_idx = (_sfx_idx + 1) % _sfx_pool.size()
-	p.stream = stream
-	p.volume_db = vol_db
-	p.pitch_scale = randf_range(1.0 - jitter, 1.0 + jitter)
-	p.play()
+func play_sfx(stream: AudioStream, vol_db: float = -4.0, jitter: float = 0.04, pitch: float = 1.0) -> void:
+	if stream != null:
+		var action := stream in SFX_SHOTS or stream in SFX_RELOADS
+		var trim := float(TRIM_DB.get(stream.resource_path.get_file(), 0.0))
+		_effects.play(stream, vol_db + trim, jitter, action, pitch)
 
 
 func switch_weapon() -> void:
@@ -139,7 +142,7 @@ func fire(player_pos: Vector2, player_angle: float, aiming: bool, cone_half_rad:
 	# NO automatic reload! Dry-fire when empty — player must manually press bullets in bag or press R with hotbar ammo!
 	if ammo[selected] <= 0:
 		fire_delay = 0.22
-		play_sfx(SFX_RELOADS[0], -14.0, 0.25)
+		play_sfx(SFX_CLICK, -8.0, 0.055)
 		return {}
 
 	# Interrupt one-by-one reload immediately if player pulls the trigger in an emergency!
@@ -374,7 +377,7 @@ func release_axe(player_pos: Vector2, player_angle: float, base_z: float, has_lo
 	axe_recovery_t = 0.34 if not worn else 0.42
 	axe_swing_t = AXE_SWING_DUR
 	axe_swing_dir = dir
-	play_sfx(SFX_SHOTS[2], -11.0, 0.18)
+	play_sfx(SFX_RUSH, -4.0, 0.075)
 
 	# Subtle crisp metallic spark flecks along the strike motion (NO explicit 120° range wedge/arc!)
 	var a0 := player_angle - AXE_HALF_RAD * 0.72
@@ -494,6 +497,7 @@ func _damage_actor(actor: Dictionary, dmg: int, impulse: Vector2) -> bool:
 		actor.fall_dir = imp_dir
 		actor.fall_t = 0.0
 		if actor.infected:
+			enemy_defeated.emit()
 			actor.row = 21
 		# Unified dark crimson headshot blood fountain!
 		for _j in 22:
@@ -509,15 +513,7 @@ func _damage_actor(actor: Dictionary, dmg: int, impulse: Vector2) -> bool:
 			var roll := randf()
 			var gid := "gold_nugget_1" if roll < 0.60 else ("gold_nugget_3" if roll < 0.88 else "gold_nugget_5")
 			var drop_off := imp_dir.rotated(randf_range(-0.6, 0.6)) * randf_range(4.0, 9.0)
-			_world.misc_pickups.append({
-				"kind": gid,
-				"pos": actor.pos + drop_off,
-				"z_offset": float(actor.climb_z) + 0.5,
-				"collected": false,
-				"apt_floor": int(actor.get("apt_floor", 0)),
-				"apt_unit": int(actor.get("apt_unit", 0)),
-				"apt_room": String(actor.get("apt_room", "")),
-			})
+			gold_dropped.emit(gid, actor.pos + drop_off, float(actor.climb_z) + 0.5)
 		return true
 
 	# Non-lethal zombie dismemberment: sever arm (missing_arm) or sever leg (crawling!) with flying gib + white bone!

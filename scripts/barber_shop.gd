@@ -48,7 +48,7 @@ func door_leaf_center() -> Vector2:
 	return DOOR_HINGE + Vector2(9, 0).rotated(door_angle)
 
 func append_draw_items(items: Array[Dictionary], spacing: float, door_hovered: bool) -> void:
-	# Static interior furniture is baked into SHELL (barber_shell.png) so 360-deg occlusion matches RV & Apartment!
+	# Static interior furniture is baked into SHELL (barber_shell.png) and participates in the unified 640 Z-bucket pass!
 	var shell := WorldData._make_item(SHELL, SHELL_SLICES, 1, 0, CENTER, 0.0, 1)
 	shell.no_shadow = true
 	items.append(shell)
@@ -60,6 +60,6 @@ func append_draw_items(items: Array[Dictionary], spacing: float, door_hovered: b
 		var roof := WorldData._make_item(ROOF, 5, 1, 0, CENTER, 0.0, 0)
 		roof.opacity = roof_alpha
 		roof.z_offset = SHELL_SLICES * spacing
-		roof.depth_bias = 17.0
+		roof.depth_bias = 0.1
 		roof.no_shadow = true
 		items.append(roof)

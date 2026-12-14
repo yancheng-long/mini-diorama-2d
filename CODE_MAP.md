@@ -1,5 +1,23 @@
 # 源码索引
 
+## 2026-12-14 光影和声音入口
+
+| 功能 | 源码与查找入口 |
+|---|---|
+| 时间与天气 | [game_main](scripts/game_main.gd) 的 _simulate、_update_lighting、_rain_phase、_render_frame 和 [world_data](scripts/world_data.gd) 的 sample_lighting、shadow_proj_vec |
+| 云影与交互 | [cloud_field](scripts/cloud_field.gd) 的 advance、bind、submit、coverage 对应 [clouds](shaders/clouds.gdshaderinc) 的 cloud_cover、transmitted_sun。判定入口在 [lighting_probe](scripts/lighting_probe.gd) 的 sample_luminance |
+| 绘制顺序与投影 | [stack_renderer](scripts/stack_renderer.gd) 的 sync_and_redraw、advance_wind、_local_shadow_projection、_draw_sun_shadows、_draw_light_shadows 和 [shadow_union](shaders/shadow_union.gdshader) |
+| 材质与后处理 | [地面](shaders/ground_lighting.gdshader)、[堆叠物](shaders/stack_lighting.gdshader)、[辉光与移轴](shaders/tilt_shift.gdshader)、[雨幕](shaders/rain_screen.gdshader) |
+| 环境与动作 | [field_audio](scripts/field_audio.gd) 的 step、lightning、play_at、update_mix 和 [voice_pool](scripts/voice_pool.gd) 的 setup、play。[总线](default_bus_layout.tres) 随项目加载 |
+| 空机配乐 | [播放与让位](scripts/world_music.gd)、[基础编曲](tools/render_base_score.py)、[钢琴采样](tools/fetch_piano.py)、[切换验证](tools/verify_base_music.gd) |
+| 自适应配乐 | [情绪和混音](scripts/adaptive_score.gd) 的 ALBUMS、MIX、observe、advance，[随身听](scripts/cassette_deck.gd) 的 load_tape 与 toggle_play。[生成乐曲](tools/render_score.py) 和 [录音验证](tools/verify_score.gd)、[雨中配乐验证](tools/verify_score_rain.gd) |
+| 设备 | [背包](scripts/backpack_ui.gd) 调用 [随身听](scripts/cassette_deck.gd) 和 [唱机](scripts/turntable_deck.gd) 的 tick_inventory。唱机的 mix_with_tape 与 update_proximity_audio 分离随身听和距离对音量的影响 |
+| 工具 | [重建环境音](tools/field_audio.py)、[重制旧素材](tools/remaster_audio.py)、[云影和雨幕验证](tools/verify_sky.gd)、[混音验证](tools/verify_field.gd)、[设备验证](tools/verify_devices.gd)、[专项性能测试](tools/bench_sky.gd) |
+
+## 2026-12-13 静态快照
+
+下表行数和函数清单截至快照当日，新入口以上表及实际文件为准。
+
 由脚本声明、显式类型名和资源路径静态提取。动态调用、信号接收者和运行时创建的资源需沿调用点继续追踪。函数数包含静态函数。原版数据取自本轮开始前的源码快照。
 
 | 模块 | 原行数 | 当前行数 | 函数 | 显式引用 |

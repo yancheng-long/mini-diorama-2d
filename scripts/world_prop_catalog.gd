@@ -144,6 +144,44 @@ static func get_catalog() -> Dictionary:
 			"shadow_h": 0.0,
 			"rule": "连续 5 段 (480u 跨度, 坡度 4.9° < 20°)，接入 TerrainSystem.add_ramp(connects_overpass=true) 并驱动车辆俯仰倾角",
 		},
+
+		# === 4. 永嘉路实景模块化氛围外壳楼 (buildings — 1:1 真实层高 36+32*N+屋顶) ===
+		"bldg_yj_villa_3f": {
+			"name": "永嘉路红砖门套花园洋房(分层模块化+锁死铁门)",
+			"category": "buildings",
+			"zone": "block_frontage",
+			"tex": WorldData.TEX_BLDG_YJ_VILLA_1F,
+			"slices": 36,
+			"col_size": Vector2(106.0, 86.0),
+			"clearance_r": 58.0,
+			"min_spacing": 112.0,
+			"shadow_h": 118.0,
+			"rule": "1F 36层 + N×32层标准层 + 28层红瓦老虎窗坡顶，墙挨墙连排排布，正面(+Y)朝向道路",
+		},
+		"bldg_yj_shophouse_3f": {
+			"name": "永嘉路拉毛粉墙底商洋房(遮阳棚+中文牌匾+锁死门)",
+			"category": "buildings",
+			"zone": "block_frontage",
+			"tex": WorldData.TEX_BLDG_YJ_SHOP_1F,
+			"slices": 36,
+			"col_size": Vector2(112.0, 82.0),
+			"clearance_r": 60.0,
+			"min_spacing": 116.0,
+			"shadow_h": 116.0,
+			"rule": "1F 36层底商(条纹遮阳棚+真实中文字牌匾+卷帘门) + N×32层防盗笼/小阳台 + 26层坡顶",
+		},
+		"bldg_yj_lobby_glass_5f": {
+			"name": "80-90年代水刷石玻璃底商大楼(困尸玻璃大厅)",
+			"category": "buildings",
+			"zone": "block_frontage",
+			"tex": WorldData.TEX_BLDG_YJ_LOBBY_1F,
+			"slices": 36,
+			"col_size": Vector2(116.0, 92.0),
+			"clearance_r": 62.0,
+			"min_spacing": 120.0,
+			"shadow_h": 140.0,
+			"rule": "1F 36层内凹玻璃大厅叠加 8 只 24 层真实身高 4 帧困尸切片(0 AI开销) + N×32层 + 18层水箱太阳能平顶",
+		},
 	}
 
 

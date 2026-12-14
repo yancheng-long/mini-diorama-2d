@@ -7,6 +7,7 @@ extends Node2D
 # - Continuous, gap-free, uniform-alpha CanvasGroup projected sun & point-light shadows
 # - Frustum culling & adaptive horde LOD
 
+const SHADER_SHADOW := preload("res://shaders/shadow_union.gdshader")
 const SHADER_STACK := preload("res://shaders/stack_lighting.gdshader")
 const SHADER_OUTLINE := preload("res://shaders/stack_outline.gdshader")
 const MAX_LIGHTS := 16
@@ -29,12 +30,19 @@ var player_pos_3d: Vector3 = Vector3.ZERO
 
 var camera_rotation: float = 0.0
 var layer_spacing: float = 0.85
+var clouds := preload("res://scripts/cloud_field.gd").new()
+var wetness := 0.0
+var _sun_mat := ShaderMaterial.new()
+var _local_shadow_mat := ShaderMaterial.new()
+var _ground_ref: ShaderMaterial
+var shadow_gain := 1.0
 var sun_dir: Vector3 = Vector3(0.55, 0.35, 0.75)
 var sun_color: Color = Color(1.05, 0.88, 0.70)
 var ambient_color: Color = Color(0.36, 0.38, 0.44)
 var night_mix: float = 0.0
 var wind_time: float = 0.0
 var wind_strength: float = 1.0
+var _leaf_phase := 0.0
 var outline_color: Color = Color(0.95, 0.96, 0.98, 0.96)
 var occ_tex: Texture2D = null
 var occ_origin: Vector2 = Vector2.ZERO
@@ -51,6 +59,8 @@ var _visible_cache: Array[Dictionary] = []
 var _view_up := Vector2.UP
 var _view_right := Vector2.RIGHT
 var _z_buckets: Array = []
+var _contacts := Node2D.new()
+var _footprint := GradientTexture2D.new()
 var _blood_node := Node2D.new()
 var _sun_shadow_group := CanvasGroup.new()
 var _sun_shadow_node := Node2D.new()
@@ -87,6 +97,14 @@ var _wire_count := -1
 func _ready() -> void:
 	_stack_mat.shader = SHADER_STACK
 	material = _stack_mat
+	_sun_mat.shader = SHADER_SHADOW
+	_local_shadow_mat.shader = SHADER_SHADOW
+	clouds.bind(_stack_mat)
+	clouds.bind(_sun_mat)
+	clouds.bind(_local_shadow_mat)
+	_sun_shadow_group.material = _sun_mat
+	_shadow_group.material = _local_shadow_mat
+	_local_shadow_mat.set_shader_parameter("u_penumbra", 1.65)
 
 	_u_pos.resize(MAX_LIGHTS)
 	_u_col.resize(MAX_LIGHTS)
@@ -104,6 +122,19 @@ func _ready() -> void:
 	_z_buckets.resize(Z_BUCKETS)
 	for b in Z_BUCKETS:
 		_z_buckets[b] = []
+
+	_footprint.gradient = Gradient.new()
+	_footprint.gradient.offsets = PackedFloat32Array([0.0, 0.65, 0.82, 1.0])
+	_footprint.gradient.colors = PackedColorArray([Color.WHITE, Color.WHITE, Color(1, 1, 1, 0.58), Color(1, 1, 1, 0)])
+	_footprint.fill = GradientTexture2D.FILL_SQUARE
+	_footprint.fill_from = Vector2(0.5, 0.5)
+	_footprint.fill_to = Vector2(1, 0.5)
+	_footprint.width = 96
+	_footprint.height = 96
+	_contacts.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_contacts.z_index = -7
+	_contacts.draw.connect(_draw_contacts)
+	add_child(_contacts)
 
 	_blood_node.z_index = -8
 	_blood_node.use_parent_material = false
@@ -156,20 +187,33 @@ func _ready() -> void:
 	add_child(_static_node)
 
 
-func _static_candidate(tex: Texture2D) -> bool:
-	# Never retain replaced runtime outfit or vehicle textures in a path cache.
-	if tex is ImageTexture:
-		return false
-	if not _static_textures.has(tex):
-		var path := tex.resource_path
-		_static_textures[tex] = ("prop_yj_" in path or "env_overpass_pier" in path
-			or "lamp" in path or "building_" in path or "apt_base" in path
-			or "apt_wing" in path or "barber_shell" in path)
-	return _static_textures[tex]
+func _static_candidate(_tex: Texture2D) -> bool:
+	# Keep ALL 3D sprite stacks (buildings, enterable shops, poles, phone booths, actors, vehicles)
+	# in the SAME unified 640 Z-bucket pass (z_index = 0). Splitting tall world geometry onto
+	# _static_node (z_index = -1) breaks 360-deg Z-slice occlusion against dynamic actors, upper floors & roofs!
+	return false
 
 
 func view_radius() -> float:
 	return view_half_extents.length() + 340.0
+
+
+# One typed light buffer is shared by both lit materials and the CPU
+# shadow pass. No per-caster dictionary lookups or repeated unpacking.
+func _prepare_lights() -> int:
+	var count := mini(active_lights.size(), MAX_LIGHTS)
+	for i in count:
+		var l: Dictionary = active_lights[i]
+		var lp: Vector2 = l.pos
+		var lz: float = l.z
+		var rad: float = l.radius
+		var col: Color = l.color
+		var cone: float = l.get("cone_cos", -1.0)
+		var ldir: Vector2 = l.get("dir", Vector2.RIGHT)
+		_u_pos[i] = Vector4(lp.x, lp.y, lz, rad)
+		_u_col[i] = Vector4(col.r, col.g, col.b, cone)
+		_u_dir[i] = ldir
+	return count
 
 
 func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
@@ -189,30 +233,26 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		if absf(p.x - view_center.x) > view_rad or absf(p.y - view_center.y) > view_rad:
 			continue
 		item._depth = down_dir.dot(p) + float(item.get("depth_bias", 0.0))
+		# Godot sort_custom is unstable. Keep equal-depth props in submission
+		# order even when residents cross their depth or enter the view.
+		item._draw_order = _visible_cache.size()
 		_visible_cache.append(item)
 	_visible_cache.sort_custom(_sort_depth)
 
-	var count := mini(active_lights.size(), MAX_LIGHTS)
-	for i in count:
-		var l: Dictionary = active_lights[i]
-		var lp: Vector2 = l.pos
-		var lz: float = l.z
-		var rad: float = l.radius
-		var col: Color = l.color
-		var cone: float = l.get("cone_cos", -1.0)
-		var ldir: Vector2 = l.get("dir", Vector2.RIGHT)
-		_u_pos[i] = Vector4(lp.x, lp.y, lz, rad)
-		_u_col[i] = Vector4(col.r, col.g, col.b, cone)
-		_u_dir[i] = ldir
+	var count := _prepare_lights()
 
 	var sun_v3 := Vector3(sun_color.r, sun_color.g, sun_color.b)
 	var amb_v3 := Vector3(ambient_color.r, ambient_color.g, ambient_color.b)
 
+	clouds.submit(_stack_mat)
+	_stack_mat.set_shader_parameter("u_wetness", wetness)
+	_stack_mat.set_shader_parameter("u_night", night_mix)
 	_stack_mat.set_shader_parameter("u_sun_dir", sun_dir)
 	_stack_mat.set_shader_parameter("u_sun_color", sun_v3)
 	_stack_mat.set_shader_parameter("u_ambient_color", amb_v3)
 	_stack_mat.set_shader_parameter("u_up_dir", up_dir)
 	_stack_mat.set_shader_parameter("u_wind_strength", wind_strength)
+	_stack_mat.set_shader_parameter("u_leaf_phase", _leaf_phase)
 	_stack_mat.set_shader_parameter("u_sun_proj", WorldData.shadow_proj_vec(sun_dir))
 	_stack_mat.set_shader_parameter("u_shadow_step", layer_spacing)
 	_stack_mat.set_shader_parameter("u_light_count", count)
@@ -240,6 +280,12 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	_stack_mat.set_shader_parameter("u_dark_z_dir", _u_dark_z_dir)
 
 	if ground_mat != null:
+		if _ground_ref != ground_mat:
+			_ground_ref = ground_mat
+			_last_ground_occ_tex = null
+			clouds.bind(ground_mat)
+		clouds.submit(ground_mat)
+		ground_mat.set_shader_parameter("u_up_dir", up_dir)
 		ground_mat.set_shader_parameter("u_sun_dir", sun_dir)
 		ground_mat.set_shader_parameter("u_sun_color", sun_v3)
 		ground_mat.set_shader_parameter("u_ambient_color", amb_v3)
@@ -262,10 +308,12 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 
 	# Smooth dawn/dusk fade for directional Sun shadows (hidden completely at deep night -> zero GPU cost!)
 	var sun_strength := clampf(1.0 - night_mix * 1.15, 0.0, 1.0)
-	var sun_fade := smoothstep(0.02, 0.42, sun_strength)
+	var sun_fade := shadow_gain * smoothstep(0.02, 0.42, sun_strength)
 	_sun_shadow_group.visible = sun_fade > 0.005
 	if _sun_shadow_group.visible:
-		_sun_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, 0.36 * sun_fade)
+		clouds.submit(_sun_mat)
+		_sun_mat.set_shader_parameter("u_penumbra", 1.0 + (1.0 - sun_dir.z) * 0.9)
+		_sun_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, 0.44 * sun_fade)
 		_sun_shadow_node.queue_redraw()
 
 	# Dynamic point/spotlight shadows (hidden when no lights are active -> zero daytime cost!)
@@ -274,6 +322,7 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		_shadow_group.self_modulate = Color(1.0, 1.0, 1.0, lerpf(0.36, 0.48, night_mix))
 		_shadow_node.queue_redraw()
 
+	_contacts.queue_redraw()
 	_blood_node.queue_redraw()
 	_static_items.clear()
 	_dyn_items.clear()
@@ -313,6 +362,23 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		_wire_count = power_wires.size()
 		_wire_node.queue_redraw()
 	_fx_node.queue_redraw()
+
+
+func _draw_contacts() -> void:
+	# Ambient contact on the ground plane survives overcast weather.
+	# Roof cutaways, upper floors, passengers and bridges do not stamp the street.
+	for item in _visible_cache:
+		if item.get("no_shadow", false) or item.get("indoor_shadow", false) or item.get("z_offset", 0.0) > 1.5:
+			continue
+		if item.has("contact_size"):
+			var size: Vector2 = item.contact_size
+			_contacts.draw_set_transform(item.pos, item.rot)
+			_contacts.draw_texture_rect(_footprint, Rect2(-size * 0.5, size), false, Color(0.012, 0.019, 0.033, 0.59))
+		elif item.has("split_layer") or item.has("wind_sway"):
+			var span := 23.0 if item.has("wind_sway") else 17.0
+			_contacts.draw_set_transform(item.pos, item.rot)
+			var rect := Rect2(-0.5 * span, -0.5 * span, span, span)
+			_contacts.draw_texture_rect(LightLayer2D.GLOW_TEX, rect, false, Color(0.012, 0.019, 0.033, 0.55 * item.get("opacity", 1.0)))
 
 
 func _draw_blood_pools() -> void:
@@ -357,6 +423,14 @@ func _draw_blood_pools() -> void:
 				var sy := floorf(cy + sin(da) * dist)
 				var sz := 2.0 if (k % 3 == 0 and r > 5.0) else 1.0
 				_blood_node.draw_rect(Rect2(sx, sy, sz, 1.0), dark_col)
+
+
+func advance_wind(dt: float, time: float, gust: bool) -> void:
+	wind_time = time
+	wind_strength = lerpf(wind_strength, 1.85 if gust else 1.0, 1.0 - exp(-dt * 3.72))
+	# Integrate flutter velocity. Both shader oscillators (1 and 0.87)
+	# return to the same phase after 100 turns, even across a gust.
+	_leaf_phase = fposmod(_leaf_phase + dt * (3.2 + 1.1 * wind_strength), TAU * 100.0)
 
 
 func _tree_wind_sample(pos: Vector2, frac: float, sway: float, trunk_frac: float) -> Vector4:
@@ -448,12 +522,53 @@ func _draw_sun_shadows() -> void:
 			i += cur_stride
 
 
+# A single projected silhouette per caster. Weight the displacement itself so
+# opposing pools of light shorten the shadow continuously through the crossing.
+# Normalizing the sum would flip the shadow by 180 degrees at its midpoint.
+func _local_shadow_projection(p: Vector2, point_fade: float) -> Vector3:
+	var projected := Vector2.ZERO
+	var weight := 0.0
+	var strongest := 0.0
+	for i in mini(active_lights.size(), MAX_LIGHTS):
+		var light := _u_pos[i]
+		var offset := p - Vector2(light.x, light.y)
+		var radius := light.w
+		var d2 := offset.length_squared()
+		if d2 <= 6.25 or d2 >= radius * radius:
+			continue
+		var color := _u_col[i]
+		var cone := color.w
+		var spot := cone > -0.5
+		var visibility := 1.0 if spot else point_fade
+		if visibility <= 0.0:
+			continue
+		var d := offset.length()
+		var dir := offset / d
+		visibility *= smoothstep(2.5, 9.5, d) * (1.0 - smoothstep(radius * 0.62, radius, d))
+		if spot:
+			visibility *= smoothstep(cone - 0.10, cone + 0.16, dir.dot(_u_dir[i]))
+		var att := 1.0 - d / radius
+		var energy := att * att * maxf(color.x, maxf(color.y, color.z)) * (1.45 if spot else 1.0)
+		var fade := smoothstep(0.03, 0.24, energy) * visibility
+		if fade <= 0.0:
+			continue
+		var ratio := clampf(d / maxf(9.0, light.z), 0.55, 1.85) if spot else clampf(d / maxf(14.0, light.z), 0.35, 1.35)
+		var w := energy * fade
+		projected += dir * (w * ratio)
+		weight += w
+		strongest = maxf(strongest, fade)
+	if weight <= 0.0:
+		return Vector3.ZERO
+	projected /= weight
+	return Vector3(projected.x, projected.y, strongest)
+
+
 func _draw_light_shadows() -> void:
 	# Point-Light & Spotlight Shadows with smooth continuous distance, cone-edge & intensity fade-in/out!
 	if active_lights.is_empty():
 		return
 	var sun_strength := clampf(1.0 - night_mix * 1.15, 0.0, 1.0)
-	var point_night_fade := smoothstep(0.45, 0.02, sun_strength)
+	var point_night_fade := 1.0 - smoothstep(0.02, 0.45, sun_strength)
 
 	for item in _visible_cache:
 		var slices: int = item.slices
@@ -462,40 +577,11 @@ func _draw_light_shadows() -> void:
 		var op: float = float(item.get("opacity", 1.0))
 		if op <= 0.02:
 			continue
-		var best_fade := 0.0
-		var best_dir := Vector2.ZERO
-		var best_ratio := 0.85
 		var p: Vector2 = item.pos
-		for l in active_lights:
-			var is_spot: bool = float(l.get("cone_cos", -1.0)) > -0.5
-			var time_fade := 1.0 if is_spot else point_night_fade
-			if time_fade <= 0.01:
-				continue
-			var lp: Vector2 = l.pos
-			var rad: float = l.radius
-			var d := p.distance_to(lp)
-			if d <= 2.5 or d >= rad:
-				continue
-			# Smooth fade-in near lamppost center & smooth fade-out near light radius edge (ZERO sudden pop!)
-			var dist_fade := smoothstep(2.5, 9.5, d) * smoothstep(rad, rad * 0.62, d)
-			var cone_fade := 1.0
-			if is_spot:
-				var to_p := (p - lp) / d
-				var cone: float = l.get("cone_cos", -1.0)
-				cone_fade = smoothstep(cone - 0.10, cone + 0.16, to_p.dot(l.get("dir", Vector2.RIGHT)))
-				if cone_fade <= 0.01:
-					continue
-			var att := 1.0 - (d / rad)
-			var col: Color = l.color
-			var raw_w := att * att * maxf(col.r, maxf(col.g, col.b)) * (1.45 if is_spot else 1.0)
-			var w_fade := smoothstep(0.03, 0.24, raw_w) * dist_fade * cone_fade * time_fade
-			if w_fade > best_fade:
-				best_fade = w_fade
-				best_dir = (p - lp) / d
-				best_ratio = clampf(d / maxf(9.0, float(l.z)), 0.55, 1.85) if is_spot else clampf(d / maxf(14.0, float(l.z)), 0.35, 1.35)
-
-		if best_fade > 0.015:
-			var f_comb := clampf(best_fade * op, 0.0, 1.0)
+		var shadow := _local_shadow_projection(p, point_night_fade)
+		if shadow.z > 0.015:
+			var projection := Vector2(shadow.x, shadow.y)
+			var f_comb := clampf(shadow.z * op, 0.0, 1.0)
 			# Quadratic per-slice alpha + smooth length emergence so shadows glide in/out seamlessly with ZERO pop!
 			var slice_a := f_comb * f_comb
 			var len_scale := lerpf(0.28, 1.0, smoothstep(0.0, 0.55, f_comb))
@@ -509,7 +595,7 @@ func _draw_light_shadows() -> void:
 			var sp_mul: float = item.spacing_mul
 			var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
 			var step_h := layer_spacing * sp_mul * sc.y
-			var shadow_end := p + best_dir * (float(slices - 1) * step_h * best_ratio * len_scale)
+			var shadow_end := p + projection * (float(slices - 1) * step_h * len_scale)
 			var radius := (Vector2(sw, sh) * sc).length() * 0.5 + 3.0
 			if not _sweep_reaches_view(p, shadow_end, radius):
 				continue
@@ -528,7 +614,7 @@ func _draw_light_shadows() -> void:
 				var ang_use := u_rot if is_up else float(item.rot)
 				var src_pos := Vector2(origins[r_use * slices + i]) if use_atlas else Vector2(i * sw, r_use * sh)
 				var src := Rect2(src_pos, Vector2(sw, sh))
-				var off := best_dir * (float(i) * step_h * best_ratio * len_scale)
+				var off := projection * (float(i) * step_h * len_scale)
 				_shadow_node.draw_set_transform(p + off, ang_use, upper_scale if is_up else sc)
 				_shadow_node.draw_texture_rect_region(draw_tex, dst, src, sh_col)
 				i += 1
@@ -583,6 +669,7 @@ func _draw_static_cache() -> void:
 			"dst": Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y),
 			"pos": Vector2(item.pos), "rot": float(item.rot), "sc": sc,
 			"row": row, "slices": slices, "opacity": float(item.get("opacity", 1.0)),
+			"lamp": tex == WorldData.TEX_LAMP,
 		}
 		var i := 0
 		while i < slices:
@@ -609,7 +696,8 @@ func _draw_static_cache() -> void:
 			var a_tex: Texture2D = m.atlas_tex
 			var use_atlas := a_tex != null
 			var src_pos := Vector2(m.atlas_origins[int(m.row) * int(m.slices) + i]) + sub.position if use_atlas else Vector2(i * float(m.sw) + sub.position.x, int(m.row) * float(m.sh) + sub.position.y)
-			var enc := Color(clampf((z_h + Z_MIN_OFFSET) / 320.0, 0.0, 1.0), 0.0, 0.0, float(m.opacity))
+			var lamp_channel := 0.51 if m.lamp and i == 26 else 0.0
+			var enc := Color(clampf((z_h + Z_MIN_OFFSET) / 320.0, 0.0, 1.0), 0.0, lamp_channel, float(m.opacity))
 			_static_node.draw_set_transform(Vector2(m.pos) + up_dir * z_h, float(m.rot), Vector2(m.sc))
 			_static_node.draw_texture_rect_region(a_tex if use_atlas else m.tex, m.dst, Rect2(src_pos, sub.size), enc)
 
@@ -710,7 +798,8 @@ func _draw() -> void:
 		frame.slices = slices
 		frame.has_grade = has_grade
 		frame.grade = grade
-		frame.holo = item.get("holo", 0.0)
+		# Blue 0.50..0.52 marks the lamp, 0.84..0.85 marks painted panels.
+		frame.holo = 0.845 if item.get("painted", false) else item.get("holo", 0.0)
 		frame.dst = Rect2(-sub.size * 0.5, sub.size)
 		frame.sc = sc
 		frame.row = row
@@ -767,7 +856,7 @@ func _draw() -> void:
 	# Draw all buckets strictly from lowest Z to highest Z!
 	var sun_proj := WorldData.shadow_proj_vec(sun_dir)
 	var sun_str := clampf(1.0 - night_mix * 1.15, 0.0, 1.0)
-	var sun_fade := smoothstep(0.02, 0.42, sun_str)
+	var sun_fade := shadow_gain * smoothstep(0.02, 0.42, sun_str)
 	for b in Z_BUCKETS:
 		var bucket: Array = _z_buckets[b]
 		var b_len := bucket.size()
@@ -806,7 +895,10 @@ func _draw() -> void:
 					var s_row: int = int(m.row)
 					var src0 := Rect2(0.0, float(s_row) * float(m.sh), float(m.sw), float(m.sh))
 					var q_dst := Rect2(-38.0, -38.0, 76.0, 76.0)
-					var s_enc := Color(float(s_row) / 25.0, float(s_rows) / 25.0, 0.65, 0.36 * sun_fade * s_op)
+					# This pass uses R/G for the sprite sheet. Pack floor height into
+					# the reserved blue interval to align clouds on upper floors.
+					var floor_key := 0.54 + clampf(z_h, -10.0, 200.0) * 0.001
+					var s_enc := Color(float(s_row) / 25.0, float(s_rows) / 25.0, floor_key, 0.36 * sun_fade * s_op)
 					draw_set_transform(s_base, float(m.rot), s_sc)
 					draw_texture_rect_region(s_tex, q_dst, src0, s_enc)
 				continue
@@ -852,15 +944,25 @@ func _draw() -> void:
 			# Progressive dark fracture cracks on damaged destructible doors & movable props (zero extra textures!)
 			var c_stage: int = m.crack_stage
 			if c_stage >= 1 and (i == int(m.slices) - 1 or i == int(m.slices) / 2):
+				var basis := Transform2D(ang_use, m.upper_scale if is_up else sc, 0.0, layer_pos)
 				var cr_col := Color(0.0, 0.0, 0.80, 0.82 * opacity)
 				var hw := minf(sub.size.x, 14.0) * 0.38
 				var hh := minf(sub.size.y, 14.0) * 0.38
-				draw_line(Vector2(-hw, -hh * 0.5), Vector2(0.0, 0.2), cr_col, 1.1)
-				draw_line(Vector2(0.0, 0.2), Vector2(hw * 0.8, hh * 0.7), cr_col, 1.1)
+				_draw_crack(basis, a_tex if use_atlas else tex, Vector2(-hw, -hh * 0.5), Vector2(0.0, 0.2), cr_col, 1.1)
+				_draw_crack(basis, a_tex if use_atlas else tex, Vector2(0.0, 0.2), Vector2(hw * 0.8, hh * 0.7), cr_col, 1.1)
 				if c_stage >= 2:
-					draw_line(Vector2(hw * 0.7, -hh * 0.7), Vector2(-0.5, 0.5), cr_col, 1.2)
-					draw_line(Vector2(-0.5, 0.5), Vector2(-hw * 0.6, hh * 0.8), cr_col, 1.2)
-					draw_line(Vector2(-hw * 0.2, -hh), Vector2(hw * 0.2, hh), cr_col, 1.0)
+					_draw_crack(basis, a_tex if use_atlas else tex, Vector2(hw * 0.7, -hh * 0.7), Vector2(-0.5, 0.5), cr_col, 1.2)
+					_draw_crack(basis, a_tex if use_atlas else tex, Vector2(-0.5, 0.5), Vector2(-hw * 0.6, hh * 0.8), cr_col, 1.2)
+					_draw_crack(basis, a_tex if use_atlas else tex, Vector2(-hw * 0.2, -hh), Vector2(hw * 0.2, hh), cr_col, 1.0)
+
+
+func _draw_crack(basis: Transform2D, tex: Texture2D, a: Vector2, b: Vector2, color: Color, width: float) -> void:
+	# Use the same textured-quad pipeline as the slices. A first draw_line
+	# would compile an entire lighting primitive variant at the first impact.
+	# The shader's fracture branch ignores the sample and uses the union color.
+	var axis := (b - a).normalized()
+	draw_set_transform_matrix(basis * Transform2D(axis, -axis.orthogonal(), a))
+	draw_texture_rect_region(tex, Rect2(0.0, -width * 0.5, a.distance_to(b), width), Rect2(0, 0, 1, 1), color)
 
 
 func _draw_outlines() -> void:
@@ -1017,4 +1119,6 @@ func _draw_fx() -> void:
 
 
 func _sort_depth(a: Dictionary, b: Dictionary) -> bool:
-	return a._depth < b._depth
+	var da: float = a._depth
+	var db: float = b._depth
+	return a._draw_order < b._draw_order if da == db else da < db

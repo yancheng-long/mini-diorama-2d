@@ -1,7 +1,11 @@
 """Local regression gates. Requires Python 3.10+ and a Godot 4.7 console executable."""
 from pathlib import Path
 import argparse
+import array
+import statistics
+import wave
 import csv
+from collections import Counter
 import os
 import re
 import shutil
@@ -51,13 +55,128 @@ def run(exe, label, args, expected=None, timeout=120):
     print("\n".join(line for line in text.splitlines() if line.startswith(("PASS", "10000", "5000"))))
 
 
+def verify_av(exe, name):
+    """Run with a real viewport and audio device. Each capture gets a new prefix."""
+    if not re.fullmatch("[A-Za-z][A-Za-z0-9_]*", name):
+        sys.exit("--av needs an identifier starting with a letter.")
+    sky = name + "_sky"
+    if any((OUT / (name + suffix)).exists()
+           for suffix in ("_sky.csv", "_sky.log", "_field_mix.wav", "_devices.wav")):
+        sys.exit("Use a new --av identifier to preserve previous captures.")
+    run(exe, sky, ["--fixed-fps", "60", "--quit-after", "650",
+                   "--script", "tools/verify_sky.gd"], "PASS rain phase over 24h")
+    run(exe, "bench_" + sky, ["--fixed-fps", "60", "--quit-after", "2600",
+                              "--script", "tools/bench_sky.gd", "--", sky], "PASS interior", 300)
+    with (OUT / (sky + ".csv")).open() as f:
+        counts = Counter(row["scenario"] for row in csv.DictReader(f))
+    scenes = ("sun", "rotation", "wide", "dusk", "night", "rain", "interior")
+    if counts != Counter({scene: 240 for scene in scenes}):
+        sys.exit("Incomplete lighting benchmark")
+    for test, frames, expected in [
+        ("field", "1100", "PASS mixer, shelter, duplicate suppression"),
+        ("devices", "1300", "PASS automatic tape rewind, hold and device loss"),
+    ]:
+        run(exe, name + "_" + test, ["--max-fps", "60", "--quit-after", frames,
+                                    "--script", "tools/verify_" + test + ".gd", "--", name], expected)
+
+
+def verify_score(exe, name):
+    if not re.fullmatch("[A-Za-z][A-Za-z0-9_]*", name) or any(
+            (OUT / (name + suffix + ext)).exists()
+            for suffix in ("_score", "_base") for ext in (".log", ".wav")):
+        sys.exit("Choose a fresh score capture name.")
+    run(exe, name + "_score", ["--max-fps", "60", "--quit-after", "7200",
+        "--script", "tools/verify_score.gd", "--", name], "PASS swap, pause and eject", 185)
+    with wave.open(str(OUT / (name + "_score.wav")), "rb") as f:
+        if f.getnchannels() != 2 or f.getsampwidth() != 2 or f.getnframes() < 84 * f.getframerate():
+            sys.exit("Missing stereo score")
+        # Inspect both channels in 100 ms windows, excluding startup and stop.
+        step = f.getframerate() // 10
+        for i in range(f.getnframes() // step - 1):
+            pcm = array.array("h", f.readframes(step))
+            if sys.byteorder == "big":
+                pcm.byteswap()
+            if len(pcm) != step * 2 or max(map(abs, pcm)) >= 32767:
+                sys.exit(f"Clipped or truncated score at {i / 10}s")
+            if i > 2 and any(max(map(abs, pcm[c::2])) < 32 for c in (0, 1)):
+                sys.exit(f"Silent score at {i / 10}s")
+    print("PASS stereo score continuity")
+    run(exe, name + "_base", ["--max-fps", "60", "--quit-after", "4520",
+        "--script", "tools/verify_base_music.gd", "--", name],
+        "PASS base instruments, metal fill, tapes, eject and vinyl", 140)
+    with wave.open(str(OUT / (name + "_base.wav")), "rb") as f:
+        if (f.getnchannels(), f.getsampwidth()) != (2, 2) or f.getnframes() < 52 * f.getframerate():
+            sys.exit("Missing base music capture")
+        for _ in range(52):
+            pcm = array.array("h", f.readframes(f.getframerate()))
+            if sys.byteorder == "big":
+                pcm.byteswap()
+            if len(pcm) != f.getframerate() * 2 or not 32 < max(map(abs, pcm)) < 32767:
+                sys.exit("Unexpected silence or clipping on base music")
+
+
+def check_quality(name):
+    """Evaluate real captures. Keep inspecting other routes after a failure."""
+    failed = []
+    for suffix, scenarios in [
+        ("", "idle walk turn wide night inside bag search trade drive crowd sustain"),
+        ("_sky", "sun rotation wide dusk night rain interior"),
+    ]:
+        with (OUT / (name + suffix + ".csv")).open() as f:
+            rows = list(csv.DictReader(f))
+        expected = {s: (240 if suffix else 720 if s == "sustain" else 180)
+                    for s in scenarios.split()}
+        if Counter(row["scenario"] for row in rows) != expected:
+            sys.exit("Incomplete route " + name + suffix)
+        route = "sky" if suffix else "regular"
+        groups = {route: []}
+        for row in rows:
+            scene = row["scenario"]
+            ms = int(row["us"]) / 1000
+            if ms <= 0:
+                sys.exit("Invalid frame interval")
+            if scene not in ("crowd", "sustain"):
+                groups[route].append(ms)
+            groups.setdefault(scene, []).append(ms)
+        for label, samples in groups.items():
+            q = statistics.quantiles(samples, n=100, method="inclusive")
+            print(f"{label}: P50 {q[49]:.2f} P95 {q[94]:.2f} P99 {q[98]:.2f} "
+                  f"max {max(samples):.2f} over16.67 {sum(x > 16.67 for x in samples)}")
+            if label not in ("crowd", "sustain") and (
+                    q[98] >= 16.67 or max(samples) > 33.33 or
+                    (label in ("regular", "sky") and q[94] >= 12)):
+                failed.append(label)
+    for suffix, seconds in [("_field_mix", 9), ("_devices", 14)]:
+        with wave.open(str(OUT / (name + suffix + ".wav")), "rb") as f:
+            count = f.getnframes()
+            if (f.getnchannels(), f.getsampwidth()) != (2, 2) or count <= seconds * f.getframerate():
+                sys.exit("Invalid stereo capture " + suffix)
+            pcm = array.array("h", f.readframes(count))
+            if sys.byteorder == "big":
+                pcm.byteswap()
+            peaks = [max(map(abs, pcm[i::2]), default=0) for i in range(2)]
+            print(suffix, "PCM peaks", peaks, f.getframerate(), "Hz")
+            if len(pcm) != count * 2 or min(peaks) < 32 or max(peaks) >= 32767:
+                failed.append(suffix)
+    if failed:
+        sys.exit("Quality gate failed: " + ", ".join(failed))
+    print("PASS quality metrics. Compare matching views and listen to both mixes.")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--godot")
     parser.add_argument("--import-assets", action="store_true")
     parser.add_argument("--bench", help="New capture name. Never overwrites an existing CSV.")
     parser.add_argument("--soak", action="store_true")
+    parser.add_argument("--av", help="Run lighting and audio checks under a new capture prefix.")
+    parser.add_argument("--quality", help="Run full benchmark and AV quality gates with a fresh name.")
+    parser.add_argument("--score", help="Verify both cassettes and the automatic world score.")
     opt = parser.parse_args()
+    if opt.quality is not None:
+        if opt.bench or opt.av or opt.score or not re.fullmatch("[A-Za-z][A-Za-z0-9_]*", opt.quality):
+            parser.error("--quality takes a fresh identifier and replaces --bench, --av and --score")
+        opt.bench = opt.av = opt.score = opt.quality
     exe = opt.godot or locate()
     OUT.mkdir(exist_ok=True)
     (OUT / ".gdignore").touch()
@@ -81,6 +200,12 @@ def main():
     if opt.bench:
         run(exe, "viewport_"+name, ["--fixed-fps", "60", "--quit-after", "700",
             "--script", "tools/render_time.gd"], "crowd viewport", 180)
+    if opt.av:
+        verify_av(exe, opt.av)
+    if opt.score:
+        verify_score(exe, opt.score)
+    if opt.quality:
+        check_quality(opt.quality)
     if opt.soak:
         run(exe, "soak_latest", ["--fixed-fps", "60", "--quit-after", "11000",
             "--script", "tools/soak.gd"], "PASS soak", 600)

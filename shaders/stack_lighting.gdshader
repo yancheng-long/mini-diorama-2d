@@ -7,6 +7,11 @@ shader_type canvas_item;
 //   * Soft indirect diffuse sky/window bounce (never flat black!)
 //   * Real-time wall-occluded flashlight & spotlight shadow-casting everywhere (street, shop, RV, apartments!)
 
+#include "res://shaders/clouds.gdshaderinc"
+uniform float u_wetness = 0.0;
+uniform float u_night = 0.0;
+const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+
 const int MAX_LIGHTS = 16;
 const int MAX_DARK_Z = 8;
 
@@ -15,6 +20,7 @@ uniform vec3 u_sun_color = vec3(1.10, 0.92, 0.74);
 uniform vec3 u_ambient_color = vec3(0.38, 0.40, 0.46);
 uniform vec2 u_up_dir = vec2(0.0, -1.0);
 uniform float u_wind_strength = 1.0;
+uniform float u_leaf_phase = 0.0;
 uniform vec2 u_sun_proj = vec2(0.5, 0.3);
 uniform float u_shadow_step = 0.85;
 uniform vec3 u_player_pos = vec3(0.0, 0.0, 0.0);
@@ -39,7 +45,7 @@ uniform vec4 u_occ_params = vec4(0.0, 0.0, 2.0, 0.0); // x=floor_z, y=ceil_z, z=
 varying vec2 v_world_pos;
 varying vec2 v_axis_x;
 varying vec2 v_axis_y;
-varying vec4 v_custom; // r = height_z / 256.0, g = hit_flash (0..1), b = holo_pass (0 or 1), a = opacity
+varying vec4 v_custom; // standard slice: (z + 32) / 320, hit flash, material key, opacity
 
 float sample_occ(vec2 world_xy) {
 	vec2 rel = world_xy - u_occ_origin;
@@ -86,7 +92,9 @@ void fragment() {
 		if (!hit || v_custom.a < 0.01) {
 			discard;
 		}
-		COLOR = vec4(0.02, 0.03, 0.05, v_custom.a);
+		float receiver_z = (v_custom.b - 0.54) * 1000.0;
+		vec2 floor_ray = v_world_pos + (u_sun_proj - u_up_dir) * receiver_z;
+		COLOR = vec4(0.02, 0.03, 0.05, v_custom.a * (1.0 - cloud_cover(floor_ray) * 0.76));
 	} else {
 	vec2 sample_uv = UV;
 	bool is_foliage = (v_custom.b > 0.01 && v_custom.b < 0.5);
@@ -94,7 +102,7 @@ void fragment() {
 	if (is_foliage) {
 		// Level 2 GPU Micro Leaf Flutter: gentle natural leaf-only rustle with ZERO whole-tree wobble!
 		vec2 cell = floor(UV / (TEXTURE_PIXEL_SIZE * 3.0));
-		float f_phase = TIME * (3.2 + u_wind_strength * 1.1) + dot(cell, vec2(12.7, 31.3)) + v_custom.r * 95.0;
+		float f_phase = u_leaf_phase + dot(cell, vec2(12.7, 31.3)) + v_custom.r * 95.0;
 		vec2 flutter = vec2(sin(f_phase), cos(f_phase * 0.87 + 1.3)) * (TEXTURE_PIXEL_SIZE * 0.42 * leaf_w * clamp(u_wind_strength, 0.5, 1.6));
 		sample_uv += flutter;
 	}
@@ -112,15 +120,20 @@ void fragment() {
 	} else {
 		// 1. Reconstruct true 3D surface normal from slice alpha gradient + sprite rotation
 		vec2 px = TEXTURE_PIXEL_SIZE;
-		float a_r = texture(TEXTURE, sample_uv + vec2(px.x, 0.0)).a;
-		float a_l = texture(TEXTURE, sample_uv - vec2(px.x, 0.0)).a;
-		float a_d = texture(TEXTURE, sample_uv + vec2(0.0, px.y)).a;
-		float a_u = texture(TEXTURE, sample_uv - vec2(0.0, px.y)).a;
-
-		vec2 grad_local = vec2(a_l - a_r, a_u - a_d);
+		vec4 right = texture(TEXTURE, sample_uv + vec2(px.x, 0.0));
+		vec4 left = texture(TEXTURE, sample_uv - vec2(px.x, 0.0));
+		vec4 down = texture(TEXTURE, sample_uv + vec2(0.0, px.y));
+		vec4 up = texture(TEXTURE, sample_uv - vec2(0.0, px.y));
+		vec2 grad_local = vec2(left.a - right.a, up.a - down.a);
 		float edge_mag = length(grad_local);
-		vec2 n_xy = grad_local.x * v_axis_x + grad_local.y * v_axis_y;
-		vec3 normal = normalize(vec3(n_xy * 2.5, mix(1.0, 0.28, clamp(edge_mag * 1.45, 0.0, 1.0))));
+		// Reuse the silhouette taps for a shallow bevel on adjacent opaque texels.
+		vec2 relief = vec2(dot(left.rgb - right.rgb, LUMA), dot(up.rgb - down.rgb, LUMA));
+		float continuous = min(min(left.a, right.a), min(up.a, down.a));
+		vec2 slope = grad_local * 2.3 + clamp(relief, vec2(-0.15), vec2(0.15)) * continuous * 1.45;
+		vec2 n_xy = slope.x * v_axis_x + slope.y * v_axis_y;
+		vec3 normal = normalize(vec3(n_xy, mix(1.0, 0.40, clamp(edge_mag * 1.45, 0.0, 1.0))));
+		float inset = max(0.0, dot((left.rgb + right.rgb + up.rgb + down.rgb) * 0.25 - tex.rgb, LUMA));
+		float ao = 1.0 - min(inset * continuous * 1.35, 0.22);
 
 		float world_z = v_custom.r * 320.0 - 32.0;
 		vec2 base_xy = v_world_pos - u_up_dir * world_z;
@@ -129,7 +142,10 @@ void fragment() {
 		// 2. Real 3D Directional Sunlight + Unified Occupancy-Map Indoor Direct & Diffuse Bounce!
 		vec3 sun_d = normalize(u_sun_dir);
 		float ndl = dot(normal, sun_d);
-		float sun_lit = smoothstep(-0.18, 0.85, ndl);
+		float sun_lit = smoothstep(-0.16, 0.92, ndl);
+		float cloud = cloud_cover(base_xy + u_sun_proj * world_z);
+		vec3 direct = transmitted_sun(u_sun_color, cloud);
+		float through_window = 1.0;
 		float occ_active = u_occ_params.w;
 		float floor_z = u_occ_params.x;
 		float ceil_z = u_occ_params.y;
@@ -140,7 +156,9 @@ void fragment() {
 
 		bool occ_vol = (occ_active > 0.5 && world_z >= floor_z - 1.5 && world_z < ceil_z - 0.6);
 		bool is_indoor = false;
-		vec3 total_light = u_ambient_color * height_ao + u_sun_color * sun_lit;
+		// Upward faces see cool sky, vertical faces see a little warm ground bounce.
+		vec3 hemi = mix(vec3(0.86, 0.82, 0.76), vec3(1.0), normal.z);
+		vec3 total_light = u_ambient_color * height_ao * hemi + direct * sun_lit;
 
 		if (occ_vol) {
 			float occ = sample_occ(base_xy);
@@ -222,7 +240,8 @@ void fragment() {
 				// Nighttime: deep moody shadow requiring flashlight!
 				vec3 base_fill = u_ambient_color * mix(0.18, 0.62, day_k) * height_ao;
 				vec3 indirect_bounce = (u_sun_color * 0.45 + u_ambient_color * 0.55) * bounce * mix(0.18, 0.86, day_k);
-				vec3 direct_shaft = u_sun_color * (sun_lit * 0.78 + 0.22) * sun_vis * mix(0.45, 0.96, day_k);
+				through_window = sun_vis;
+				vec3 direct_shaft = direct * (sun_lit * 0.78 + 0.22) * sun_vis * mix(0.45, 0.96, day_k);
 				total_light = base_fill + indirect_bounce + direct_shaft;
 			}
 		}
@@ -231,21 +250,21 @@ void fragment() {
 		// Keeps the player & immediate 1-2m surroundings readable in pitch darkness while preserving horror & flashlight need!
 		float p_dist = length(base_xy - u_player_pos.xy);
 		if (p_dist < 28.0 && abs(world_z - u_player_pos.z) < 26.0) {
-			float dark_need = smoothstep(0.62, 0.14, dot(total_light, vec3(0.30, 0.55, 0.15)));
+			float dark_need = (1.0 - smoothstep(0.14, 0.62, dot(total_light, vec3(0.30, 0.55, 0.15))));
 			if (dark_need > 0.01) {
 				float wall_ok = (!occ_vol || p_dist < 7.0 || sample_occ(mix(base_xy, u_player_pos.xy, 0.5)) < 0.85) ? 1.0 : 0.0;
-				float adapt = smoothstep(28.0, 5.0, p_dist) * wall_ok * dark_need;
+				float adapt = (1.0 - smoothstep(5.0, 28.0, p_dist)) * wall_ok * dark_need;
 				// Subtle smartwatch/dark-adaptation near-field fill + crisp cool rim on player & close-up zombies
 				total_light += vec3(0.13, 0.16, 0.22) * adapt;
 				float rim_k = smoothstep(0.18, 0.85, edge_mag) * wall_ok * dark_need;
-				float self_boost = smoothstep(9.0, 4.0, p_dist);
+				float self_boost = (1.0 - smoothstep(4.0, 9.0, p_dist));
 				total_light += vec3(0.18, 0.24, 0.34) * rim_k * mix(adapt * 0.85, 1.15, self_boost);
 			}
 		}
 
 		// Dark-Environment Zombie Directional Green Glow + Self Outer-Contour Rim (identical zero-cost pattern as player!):
 		if (u_dark_z_count > 0) {
-			float z_dark_need = smoothstep(0.56, 0.14, dot(total_light, vec3(0.30, 0.55, 0.15)));
+			float z_dark_need = (1.0 - smoothstep(0.14, 0.56, dot(total_light, vec3(0.30, 0.55, 0.15))));
 			if (z_dark_need > 0.01) {
 				for (int zi = 0; zi < MAX_DARK_Z; zi++) {
 					if (zi >= u_dark_z_count) {
@@ -260,8 +279,8 @@ void fragment() {
 							float z_a = zp.w * z_dark_need;
 							float fwd_dot = (z_dist > 1.0) ? dot(d_xy / z_dist, u_dark_z_dir[zi]) : 1.0;
 							float cone = smoothstep(0.18, 0.80, fwd_dot);
-							float self_zone = smoothstep(8.0, 3.2, z_dist);
-							float dir_glow = smoothstep(28.0, 4.0, z_dist) * max(cone, self_zone * 0.45) * z_a;
+							float self_zone = (1.0 - smoothstep(3.2, 8.0, z_dist));
+							float dir_glow = (1.0 - smoothstep(4.0, 28.0, z_dist)) * max(cone, self_zone * 0.45) * z_a;
 							total_light += vec3(0.08, 0.26, 0.11) * dir_glow;
 							if (self_zone > 0.01) {
 								float z_rim = smoothstep(0.18, 0.85, edge_mag) * self_zone * z_a;
@@ -274,13 +293,16 @@ void fragment() {
 		}
 
 		bool is_glass = (tex.a > 0.06 && tex.a < 0.72);
+		bool painted = v_custom.b > 0.84 && v_custom.b < 0.85;
+		bool bulb = v_custom.b > 0.50 && v_custom.b < 0.52;
+		float film = is_indoor ? 0.0 : u_wetness * (0.22 + normal.z * 0.78);
 		vec3 view_dir = normalize(vec3(-u_up_dir.x * 0.55, -u_up_dir.y * 0.55, 0.84));
 		vec3 spec_accum = vec3(0.0);
-		if (is_glass) {
-			vec3 h_sun = normalize(sun_d + view_dir);
-			float s_spec = pow(max(dot(normal, h_sun), 0.0), 16.0);
-			spec_accum += u_sun_color * (s_spec * 0.95);
-		}
+		float gloss = is_glass ? 0.54 : ((painted ? 0.105 : 0.018) + film * 0.07);
+		float gloss_power = is_glass ? 30.0 : (painted ? 18.0 : 9.0);
+		vec3 h_sun = normalize(sun_d + view_dir);
+		float s_spec = pow(max(dot(normal, h_sun), 0.0), gloss_power);
+		spec_accum += direct * (s_spec * gloss * through_window);
 
 		// 3. Real Dynamic 3D Point & Spot Lights (with unified Nyquist-safe wall occlusion EVERYWHERE!)
 		for (int i = 0; i < MAX_LIGHTS; i++) {
@@ -300,7 +322,7 @@ void fragment() {
 					float d_len = length(d_xy);
 					vec2 to_px_xy = d_xy / max(d_len, 0.0001);
 					float spot_dot = dot(to_px_xy, u_light_dir[i]);
-					float eff_cone = mix(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len));
+					float eff_cone = mix(cone_cos, -0.25, (1.0 - smoothstep(5.0, 24.0, d_len)));
 					cone_weight = smoothstep(eff_cone, eff_cone + 0.28, spot_dot);
 					if (cone_weight == 0.0) {
 						continue;
@@ -330,30 +352,40 @@ void fragment() {
 					att *= cone_weight;
 					float l_ndl = max(dot(normal, ldir), 0.0);
 					total_light += u_light_col[i].rgb * att * l_vis * (l_ndl * 0.88 + 0.12);
-					if (is_glass) {
+					if (is_glass || painted || film > 0.1) {
 						vec3 h_l = normalize(ldir + view_dir);
-						float l_spec = pow(max(dot(normal, h_l), 0.0), 14.0);
-						spec_accum += u_light_col[i].rgb * (l_spec * att * l_vis * 1.15);
+						float l_spec = pow(max(dot(normal, h_l), 0.0), gloss_power);
+						spec_accum += u_light_col[i].rgb * (l_spec * att * l_vis * gloss * 1.7);
 					}
 				}
 			}
 		}
 
-		vec3 lit = tex.rgb * total_light + spec_accum;
+		vec3 lit = tex.rgb * total_light * ao * (1.0 - 0.10 * film) + spec_accum;
+		if (bulb && tex.r > 0.60) {
+			lit += vec3(2.9, 1.52, 0.44) * u_night;
+		}
 		if (is_foliage && tex.g > tex.b * 1.08 && tex.g > tex.r * 0.82) {
 			// Subtle natural sunlit leaf rim (restrained filmic warmth, never over-bright!)
 			float sun_up = smoothstep(0.08, 0.72, sun_d.z);
 			float leaf_sss = leaf_w * sun_up * (0.06 + 0.10 * smoothstep(-0.1, 0.85, ndl));
-			lit += tex.rgb * u_sun_color * vec3(0.28, 0.34, 0.12) * leaf_sss;
+			lit += tex.rgb * direct * vec3(0.28, 0.34, 0.12) * leaf_sss;
 		}
 		if (is_glass) {
-			float fres = pow(1.0 - max(dot(normal, view_dir), 0.0), 2.5);
-			lit += mix(u_ambient_color, u_sun_color, 0.45) * (0.28 + fres * 0.55);
+			// A reflection samples sky in the reflected viewing direction rather
+			// than reusing the patch that casts a shadow at the pane.
+			vec3 reflected = reflect(-view_dir, normal);
+			float sky = cloud_cover(base_xy + reflected.xy * 94.0);
+			float fres = pow(1.0 - clamp(dot(normal, view_dir), 0.0, 1.0), 2.5);
+			vec3 sky_color = mix(u_ambient_color * vec3(0.65, 0.94, 1.24), vec3(0.77, 0.82, 0.86), sky);
+			lit += sky_color * (0.14 + 0.18 * fres) * through_window;
+			lit += mix(u_ambient_color, direct * through_window, 0.45) * (0.16 + fres * 0.43);
 			out_alpha = clamp(out_alpha + fres * 0.18, 0.0, 0.92);
 		}
 
 		// Soft filmic highlight shoulder: prevents noon sunlight white-out while keeping shadows & night untouched!
-		lit = lit / (vec3(1.0) + max(lit - vec3(0.70), vec3(0.0)) * 0.90);
+		vec3 excess = max(lit - vec3(0.68), vec3(0.0));
+		lit = min(lit, vec3(0.68)) + excess / (1.0 + excess * 3.125);
 		lit = mix(lit, vec3(1.0, 0.96, 0.90), clamp(v_custom.g, 0.0, 1.0));
 		COLOR = vec4(lit, out_alpha);
 	}

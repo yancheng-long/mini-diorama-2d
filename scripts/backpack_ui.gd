@@ -30,8 +30,8 @@ var is_sell_trade_cb: Callable = Callable()
 const MAX_CAPACITY := 10
 const TEX_UI_BACKPACK_CANVAS_HD := preload("res://assets/sprites/ui_backpack_canvas_hd.png")
 const TEX_UI_BACKPACK_LID_HD := preload("res://assets/sprites/ui_backpack_lid_hd.png")
-const SFX_ZIP_OPEN := preload("res://assets/audio/zipper_open.wav")
-const SFX_ZIP_CLOSE := preload("res://assets/audio/zipper_close.wav")
+const SFX_ZIP_OPEN := preload("res://assets/audio/mix/zipper_open.wav")
+const SFX_ZIP_CLOSE := preload("res://assets/audio/mix/zipper_close.wav")
 const BELT_SLOT := 44.0
 const BELT_GAP := 6.0
 const SHADER_CONT_FADE := preload("res://shaders/container_viewport_fade.gdshader")
@@ -47,17 +47,15 @@ var _zip_t: float = 0.0
 var _lid_open_t: float = 0.0
 var _zip_open_played: bool = false
 var _zip_close_played: bool = false
-var _zip_sfx: AudioStreamPlayer = null
+var _zip_sfx := preload("res://scripts/voice_pool.gd").new()
 
 
-func _play_zip_sfx(stream: AudioStream, vol_db: float = -3.0) -> void:
-	if _zip_sfx == null:
-		_zip_sfx = AudioStreamPlayer.new()
-		_zip_sfx.bus = "Master"
-		add_child(_zip_sfx)
-	_zip_sfx.stream = stream
-	_zip_sfx.volume_db = vol_db
-	_zip_sfx.play()
+func _play_zip_sfx(stream: AudioStream, vol_db: float) -> void:
+	if _zip_sfx.voices.is_empty():
+		_zip_sfx.setup(self, 3)
+	_zip_sfx.play(stream, vol_db, 0.035)
+
+
 var _last_char_feet: Vector2 = Vector2.ZERO
 var _last_char_zoom: float = 1.0
 
@@ -583,6 +581,7 @@ func _process(delta: float) -> void:
 	var vinyl_drag := String(_dragging.item.id) if not _dragging.is_empty() and TurntableDeck.is_vinyl(String(_dragging.item.id)) else ""
 	turntable_deck.tick_inventory(delta, is_open, count_item_total(TurntableDeck.PLAYER) > 0,
 		vinyl_drag, _mouse_pos, get_viewport_rect().size, not active_container.is_empty())
+	turntable_deck.mix_with_tape(delta, cassette_deck.playing and cassette_deck.score.presence > .1)
 
 	var dt := minf(delta, 0.05)
 	_anim_clock += dt
@@ -615,7 +614,7 @@ func _process(delta: float) -> void:
 		elif _open_t > 0.65:
 			if not _zip_open_played:
 				_zip_open_played = true
-				_play_zip_sfx(SFX_ZIP_OPEN, -16.5)
+				_play_zip_sfx(SFX_ZIP_OPEN, -9.5)
 			_zip_t = move_toward(_zip_t, 1.0, dt * 2.55)
 			# Coupled pull-and-peel: the lid flips downward simultaneously as the twin zippers travel!
 			_lid_open_t = _zip_t
@@ -627,7 +626,7 @@ func _process(delta: float) -> void:
 		else:
 			if _zip_t > 0.05 and not _zip_close_played:
 				_zip_close_played = true
-				_play_zip_sfx(SFX_ZIP_CLOSE, -16.0)
+				_play_zip_sfx(SFX_ZIP_CLOSE, -10.0)
 			_zip_t = move_toward(_zip_t, 0.0, dt * 2.95)
 			# Reverse coupled pull: zippers lift the lid straight back up as they close!
 			_lid_open_t = _zip_t

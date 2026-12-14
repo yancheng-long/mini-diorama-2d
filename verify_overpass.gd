@@ -54,4 +54,9 @@ func run() -> void:
 		push_error("Overpass route verification failed")
 	else:
 		print("PASS overpass routes and cutaway recovery")
+	# Allow the mixer to finish deferred voice releases, as in verify.gd.
+	unload_current_scene()
+	for frame in 20:
+		await process_frame
+		OS.delay_msec(10)
 	quit(int(failed))

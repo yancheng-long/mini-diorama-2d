@@ -150,10 +150,14 @@ func setup() -> void:
 		})
 		var fridge: Dictionary = inner_containers[0]
 		var media_z := maxi(10, int(fridge.next_z))
-		var media_ids := [CassetteDeck.PLAYER, CassetteDeck.RED, CassetteDeck.BLUE]
+		var media_ids := [CassetteDeck.PLAYER, CassetteDeck.RED, CassetteDeck.BLUE, CassetteDeck.HOME, CassetteDeck.ASH, CassetteDeck.ELEGY, CassetteDeck.NEON, CassetteDeck.ALLEY, CassetteDeck.MIST, CassetteDeck.FERRY, CassetteDeck.REQUIEM]
+		var top_shelf := [CassetteDeck.ASH, CassetteDeck.ELEGY, CassetteDeck.NEON, CassetteDeck.ALLEY, CassetteDeck.MIST, CassetteDeck.FERRY, CassetteDeck.REQUIEM]
 		for i in media_ids.size():
+			var mid_id: String = media_ids[i]
+			var top_i := top_shelf.find(mid_id)
+			var m_pos := Vector2(-56.0 + top_i * 19.0, -11.0) if top_i >= 0 else Vector2((i - 1.5) * 32.0, 31.0)
 			fridge.zones[1].items.append({
-				"id": media_ids[i], "count": 1, "pos": Vector2((i - 1) * 38.0, 31.0),
+				"id": mid_id, "count": 1, "pos": m_pos,
 				"vel": Vector2.ZERO, "rot": randf_range(-0.12, 0.12), "vrot": 0.0,
 				"lift": 0.0, "sx": 1.0, "sy": 1.0, "vsx": 0.0, "vsy": 0.0, "z_order": media_z + i,
 			})
@@ -185,6 +189,19 @@ func setup() -> void:
 		[TurntableDeck.PLAYER, Vector2(-42, 4)],
 		[TurntableDeck.WARM, Vector2(18, -8)],
 		[TurntableDeck.CREAM, Vector2(52, 10)],
+		[TurntableDeck.SODA, Vector2(-56, 28)],
+		[TurntableDeck.JADE, Vector2(-36, 28)],
+		[TurntableDeck.DISCO, Vector2(-16, 28)],
+		[TurntableDeck.COFFEE, Vector2(4, 28)],
+		[TurntableDeck.SUNSET, Vector2(24, 28)],
+		[TurntableDeck.KPOP, Vector2(44, 28)],
+		[TurntableDeck.RAP, Vector2(64, 28)],
+		[CassetteDeck.GUOFENG, Vector2(-54, -24)],
+		[CassetteDeck.MANDOPOP, Vector2(-32, -24)],
+		[CassetteDeck.COUNTRY, Vector2(-10, -24)],
+		[CassetteDeck.BLUES, Vector2(12, -24)],
+		[CassetteDeck.JPOP, Vector2(34, -24)],
+		[CassetteDeck.ANIME, Vector2(56, -24)],
 	]
 	for ti in tt_items:
 		tt_zone.items.append({
@@ -532,7 +549,7 @@ static func pickup_visual(kind: String) -> Dictionary:
 	if not ItemCatalog.SPECS.has(cid):
 		cid = "battery"
 	var colors := {
-		"cassette_player": Color("#c2c6ad"), "cassette_red": Color("#c2c6ad"), "cassette_blue": Color("#c2c6ad"),
+		"cassette_player": Color("#c2c6ad"), "cassette_red": Color("#c2c6ad"), "cassette_ash": Color("#88b8a7"), "cassette_home": Color("#d59c46"), "cassette_elegy": Color("#b88246"), "cassette_neon": Color("#8d5cc9"), "cassette_alley": Color("#8ab5a4"), "cassette_mist": Color("#7c93a3"), "cassette_ferry": Color("#3d628c"), "cassette_requiem": Color("#b84735"), "cassette_guofeng": Color("#497a71"), "cassette_mandopop": Color("#b5653a"), "cassette_country": Color("#b38246"), "cassette_blues": Color("#345082"), "cassette_jpop": Color("#c9698b"), "cassette_anime": Color("#3b7ec2"), "cassette_blue": Color("#c2c6ad"),
 		"water": Color("8cd8f8"), "ammo": Color("f0ce68"), "ammo_box": Color("f0ce68"),
 		"flashlight": Color("b8d8f0"), "revolver": Color("f6d878"), "blueprint_rain": Color("68b8f8"),
 		"scrap": Color("c89872"), "pcb": Color("62d288"), "moutai": Color("f64646"),
@@ -577,7 +594,8 @@ func append_draw_items(
 
 	# 1. ONE single 3D-printer-baked RV hull + ALL static furniture (zero inter-furniture sorting bugs!)
 	draw_items.append({
-		"tex": _body_tex, "slices": 48, "rows": 1, "row": 0,
+		"contact_size": Vector2(114.0, 56.0),
+		"tex": _body_tex, "painted": true, "slices": 48, "rows": 1, "row": 0,
 		"pos": pos, "rot": draw_ang, "scale": squash * RV_SCALE,
 		"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 0.0,
 		"lean_vec": draw_lean, "z_offset": terrain_z, "shadow_slice": 2, "lod_step": 1, "_depth": 0.0,
@@ -594,7 +612,7 @@ func append_draw_items(
 	var door_local := door_hinge + Vector2(6.0, 0.0).rotated(door_angle)
 	var door_hov := (String(hovered_interact.get("kind", "")) == "rv_door")
 	draw_items.append({
-		"tex": WorldData.TEX_RV_DOOR, "slices": 40, "rows": 1, "row": 0,
+		"tex": WorldData.TEX_RV_DOOR, "painted": true, "slices": 40, "rows": 1, "row": 0,
 		"pos": to_world(door_local), "rot": draw_ang + door_angle, "scale": squash * RV_SCALE,
 		"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 1.0 if door_hov else 0.0,
 		"lean_vec": draw_lean * (40.0 / 48.0), "z_offset": terrain_z, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
@@ -647,7 +665,7 @@ func append_draw_items(
 	# Anchors base to body top's exact suspension_lean offset (suspension_lean * 5.0) & flush z=47 so body+roof move as ONE rigid piece!
 	if roof_alpha > 0.004:
 		draw_items.append({
-			"tex": WorldData.TEX_RV_ROOF, "slices": 18, "rows": 1, "row": 0,
+			"tex": WorldData.TEX_RV_ROOF, "painted": true, "slices": 18, "rows": 1, "row": 0,
 			"pos": pos + draw_lean * 5.0, "rot": draw_ang, "scale": squash * RV_SCALE,
 			"spacing_mul": RV_SP_MUL, "flash": 0.0, "outline": 0.0,
 			"lean_vec": draw_lean * (18.0 / 48.0), "shadow_slice": 0, "lod_step": 1,

@@ -5,6 +5,10 @@ shader_type canvas_item;
 // - Standing puddles ONLY: delicate concentric water ripples + glossy sky/streetlight/headlight sheen!
 // - Zero extra draw calls, zero CPU overhead.
 
+#include "res://shaders/clouds.gdshaderinc"
+uniform vec2 u_up_dir = vec2(0.0, -1.0);
+const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+
 const int MAX_LIGHTS = 16;
 const int MAX_DARK_Z = 8;
 
@@ -21,6 +25,7 @@ uniform int u_dark_z_count = 0;
 uniform vec4 u_dark_z_pos[MAX_DARK_Z];
 uniform vec2 u_dark_z_dir[MAX_DARK_Z];
 
+uniform float u_weather_time = 0.0;
 uniform float u_rain_intensity = 0.0;
 uniform float u_wetness = 0.0;
 uniform vec4 u_shop_rect = vec4(88.0, -165.0, 88.0, 60.0); // Indoor shop floor stays dry!
@@ -31,8 +36,8 @@ uniform vec2 u_occ_origin = vec2(0.0, 0.0);
 uniform vec2 u_occ_ax = vec2(1.0, 0.0);
 uniform vec2 u_occ_ay = vec2(0.0, 1.0);
 uniform vec2 u_occ_size = vec2(1.0, 1.0);
-uniform vec4 u_occ_params = vec4(0.0, 0.0, 2.0, 0.0);
-uniform vec3 u_player_pos = vec3(0.0, 0.0, 0.0); // x=floor_z, y=ceil_z, z=step_len, w=active(0/1)
+uniform vec4 u_occ_params = vec4(0.0, 0.0, 2.0, 0.0); // floor, ceiling, step, active
+uniform vec3 u_player_pos = vec3(0.0);
 
 varying vec2 v_world_pos;
 
@@ -78,7 +83,7 @@ float rain_dark_dots(vec2 wp, float t, float scale) {
 	float d = length(f - center);
 	// Small crisp wet dot (radius ~0.13..0.22 of cell) that spreads slightly then slowly evaporates/fades back to light!
 	float rad = 0.11 + smoothstep(0.0, 0.18, phase) * 0.08;
-	float spot = smoothstep(rad, rad * 0.35, d);
+	float spot = 1.0 - smoothstep(rad * 0.35, rad, d);
 	float appear = smoothstep(0.0, 0.05, phase);
 	float fade_back = pow(1.0 - phase, 1.75);
 	return spot * appear * fade_back;
@@ -99,8 +104,8 @@ float puddle_ripples(vec2 wp, float t, float scale) {
 	float d = length(f - center);
 	float rad = phase * 0.40;
 	// Delicate thin meniscus ring (never oversized cartoon circles)
-	float ring = smoothstep(0.036, 0.0, abs(d - rad));
-	float ring2 = smoothstep(0.026, 0.0, abs(d - rad * 0.58)) * 0.42;
+	float ring = (1.0 - smoothstep(0.0, 0.036, abs(d - rad)));
+	float ring2 = (1.0 - smoothstep(0.0, 0.026, abs(d - rad * 0.58))) * 0.42;
 	float fade = (1.0 - phase) * (1.0 - phase) * smoothstep(0.0, 0.07, phase);
 	return (ring + ring2) * fade;
 }
@@ -111,7 +116,16 @@ void vertex() {
 
 void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
-	vec3 normal = vec3(0.0, 0.0, 1.0);
+	// Low relief follows adjacent pavement texels, not screen derivatives.
+	vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.0);
+	vec2 dy = vec2(0.0, TEXTURE_PIXEL_SIZE.y);
+	float h_l = dot(texture(TEXTURE, UV - dx).rgb, LUMA);
+	float h_r = dot(texture(TEXTURE, UV + dx).rgb, LUMA);
+	float h_u = dot(texture(TEXTURE, UV - dy).rgb, LUMA);
+	float h_d = dot(texture(TEXTURE, UV + dy).rgb, LUMA);
+	float cavity = max(0.0, 0.25 * (h_l + h_r + h_u + h_d) - dot(tex.rgb, LUMA));
+	vec2 bevel = clamp(vec2(h_l - h_r, h_u - h_d), vec2(-0.11), vec2(0.11));
+	vec3 normal = normalize(vec3(bevel * 2.1, 1.0));
 	vec3 pos_3d = vec3(v_world_pos, 0.0);
 
 	// Keep convenience store & RV indoor floors completely dry!
@@ -140,15 +154,15 @@ void fragment() {
 
 		if (rain > 0.02) {
 			// A) Non-puddle porous ground -> dark wet raindrop dots that gradually lighten back!
-			float d1 = rain_dark_dots(v_world_pos, TIME, 9.5);
-			float d2 = rain_dark_dots(v_world_pos + vec2(4.7, 2.9), TIME * 1.12, 14.0);
+			float d1 = rain_dark_dots(v_world_pos, u_weather_time, 9.5);
+			float d2 = rain_dark_dots(v_world_pos + vec2(4.7, 2.9), u_weather_time * 1.12, 14.0);
 			dark_dot = clamp(d1 + d2 * 0.78, 0.0, 1.0) * rain * (1.0 - smoothstep(0.15, 0.45, puddle));
 
 			// B) Standing puddles ONLY -> fine delicate concentric ripples!
 			float puddle_mask = smoothstep(0.22, 0.48, puddle);
 			if (puddle_mask > 0.01) {
-				float r1 = puddle_ripples(v_world_pos, TIME, 14.0);
-				float r2 = puddle_ripples(v_world_pos + vec2(6.5, 3.8), TIME * 1.15, 9.5);
+				float r1 = puddle_ripples(v_world_pos, u_weather_time, 14.0);
+				float r2 = puddle_ripples(v_world_pos + vec2(6.5, 3.8), u_weather_time * 1.15, 9.5);
 				ripple_val = (r1 + r2 * 0.60) * rain * puddle_mask;
 			}
 		}
@@ -156,7 +170,9 @@ void fragment() {
 
 	vec3 sun_d = normalize(u_sun_dir);
 	float sun_ndl = max(dot(normal, sun_d), 0.0);
-	vec3 total_light = u_ambient_color + u_sun_color * sun_ndl;
+	float cloud = cloud_cover(v_world_pos);
+	vec3 direct = transmitted_sun(u_sun_color, cloud);
+	vec3 total_light = u_ambient_color + direct * sun_ndl;
 	if (g_indoor) {
 		float is_portal = step(0.42, g_occ) * step(g_occ, 0.72);
 		float sun_vis = is_portal;
@@ -201,21 +217,21 @@ void fragment() {
 		float day_k = smoothstep(0.18, 0.78, day_lum);
 		vec3 base_fill = u_ambient_color * mix(0.18, 0.62, day_k);
 		vec3 indirect_bounce = (u_sun_color * 0.45 + u_ambient_color * 0.55) * bounce * mix(0.18, 0.86, day_k);
-		vec3 direct_shaft = u_sun_color * (sun_ndl * 0.78 + 0.22) * sun_vis * mix(0.45, 0.96, day_k);
+		vec3 direct_shaft = direct * (sun_ndl * 0.78 + 0.22) * sun_vis * mix(0.45, 0.96, day_k);
 		total_light = base_fill + indirect_bounce + direct_shaft;
 	}
 	// Human-Eye Dark Adaptation near-field floor visibility (< 26u around player, blocked by walls!)
 	float gp_dist = length(v_world_pos - u_player_pos.xy);
 	if (gp_dist < 26.0 && u_player_pos.z < 6.0) {
-		float g_dark = smoothstep(0.55, 0.14, dot(total_light, vec3(0.30, 0.55, 0.15)));
+		float g_dark = (1.0 - smoothstep(0.14, 0.55, dot(total_light, vec3(0.30, 0.55, 0.15))));
 		if (g_dark > 0.01) {
 			float g_wall_ok = (u_occ_params.w < 0.5 || gp_dist < 7.0 || sample_occ(mix(v_world_pos, u_player_pos.xy, 0.5)) < 0.85) ? 1.0 : 0.0;
-			total_light += vec3(0.11, 0.14, 0.19) * smoothstep(26.0, 5.0, gp_dist) * g_wall_ok * g_dark;
+			total_light += vec3(0.11, 0.14, 0.19) * (1.0 - smoothstep(5.0, 26.0, gp_dist)) * g_wall_ok * g_dark;
 		}
 	}
 	// Dark-Environment Zombie Directional Green Floor Glow (ground-level zombies only, blocked by walls!)
 	if (u_dark_z_count > 0) {
-		float gz_dark = smoothstep(0.55, 0.14, dot(total_light, vec3(0.30, 0.55, 0.15)));
+		float gz_dark = (1.0 - smoothstep(0.14, 0.55, dot(total_light, vec3(0.30, 0.55, 0.15))));
 		if (gz_dark > 0.01) {
 			for (int zi = 0; zi < MAX_DARK_Z; zi++) {
 				if (zi >= u_dark_z_count) {
@@ -230,15 +246,22 @@ void fragment() {
 						if (gz_wall > 0.5) {
 							float fwd_dot = (z_dist > 1.0) ? dot(d_xy / z_dist, u_dark_z_dir[zi]) : 1.0;
 							float cone = smoothstep(0.18, 0.80, fwd_dot);
-							float self_z = smoothstep(8.0, 3.2, z_dist);
-							total_light += vec3(0.07, 0.22, 0.10) * smoothstep(26.0, 4.0, z_dist) * max(cone, self_z * 0.40) * zp.w * gz_dark;
+							float self_z = (1.0 - smoothstep(3.2, 8.0, z_dist));
+							total_light += vec3(0.07, 0.22, 0.10) * (1.0 - smoothstep(4.0, 26.0, z_dist)) * max(cone, self_z * 0.40) * zp.w * gz_dark;
 						}
 					}
 				}
 			}
 		}
 	}
+	// The reflected light moves along the view axis on wet asphalt.
+	vec3 eye = vec3(-u_up_dir * 0.62, 0.785);
 	vec3 wet_spec_light = vec3(0.0);
+	if (outdoor > 0.0) {
+		float facing = max(0.0, dot(normal, normalize(sun_d + eye)));
+		float lobe = pow(facing, 12.0);
+		wet_spec_light += direct * lobe * (0.018 + 0.048 * wet + 0.09 * puddle);
+	}
 
 	for (int i = 0; i < MAX_LIGHTS; i++) {
 		if (i >= u_light_count) {
@@ -257,7 +280,7 @@ void fragment() {
 				float d_len = length(d_xy);
 				vec2 to_px_xy = d_xy / max(d_len, 0.0001);
 				float spot_dot = dot(to_px_xy, u_light_dir[i]);
-				float eff_cone = mix(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len));
+				float eff_cone = mix(cone_cos, -0.25, (1.0 - smoothstep(5.0, 24.0, d_len)));
 				cone_weight = smoothstep(eff_cone, eff_cone + 0.28, spot_dot);
 				if (cone_weight == 0.0) {
 					continue;
@@ -291,19 +314,24 @@ void fragment() {
 				total_light += contrib;
 				// Glossy mirror sheen on puddles & wet road reflecting streetlights/headlights!
 				if (wet > 0.01) {
-					float sheen = (0.16 * wet + 0.92 * puddle) * (1.0 + ripple_val * 1.2);
-					wet_spec_light += u_light_col[i].rgb * (att * att) * l_vis * sheen * 0.72;
+					vec3 H = normalize(ldir + eye);
+					float spark = pow(max(dot(H, normal), 0.0), 40.0);
+					float film = 0.14 * wet + 0.60 * puddle;
+					float streak = spark * (0.38 * wet + 1.24 * puddle);
+					wet_spec_light += u_light_col[i].rgb * att * l_vis * (film * att + streak) * (1.0 + ripple_val);
 				}
 			}
 		}
 	}
 
 	// Base wet albedo darkening + dark raindrop impact spots fading back to lighter pavement!
-	vec3 base_rgb = tex.rgb;
+	vec3 base_rgb = tex.rgb * (1.0 - min(0.19, 1.65 * cavity));
 	if (wet > 0.01) {
 		base_rgb *= mix(1.0, 0.78, wet * 0.80);
-		vec3 sky_refl = (u_ambient_color * 1.40 + vec3(0.05, 0.09, 0.14));
-		base_rgb = mix(base_rgb, base_rgb * 0.52 + sky_refl * 0.44, puddle * 0.64);
+		vec3 sky_refl = u_ambient_color * 1.12 + vec3(0.025, 0.05, 0.085);
+		// Reflected sky is incident radiance, not material albedo.
+		base_rgb *= 1.0 - 0.29 * puddle;
+		wet_spec_light += sky_refl * (0.145 * puddle + 0.024 * wet);
 	}
 	if (dark_dot > 0.005) {
 		// Dark wet raindrop spot on porous ground, gradually recovering to lighter tone!
@@ -311,12 +339,23 @@ void fragment() {
 	}
 
 	vec3 final_rgb = base_rgb * total_light + wet_spec_light;
+	// Thin low-angle airlight. Sample two points along the view ray projected
+	// through the same cloud field, so shafts move with gaps in the cloud.
+	float grazing = (1.0 - smoothstep(0.36, 0.86, sun_d.z)) * u_cloud_strength * outdoor;
+	if (grazing > 0.005) {
+		vec2 sweep = -u_up_dir * 0.70 - sun_d.xy / max(0.38, sun_d.z);
+		float mid = cloud_cover(v_world_pos + sweep * 8.0);
+		float high = cloud_cover(v_world_pos + sweep * 19.0);
+		float shaft = 1.0 - (cloud + 2.0 * mid + high) * 0.25;
+		final_rgb += grazing * shaft * u_sun_color * vec3(0.072, 0.069, 0.065);
+	}
 	// Subtle specular highlight strictly on standing puddle ripples!
 	if (ripple_val > 0.005) {
 		vec3 rip_col = mix(vec3(0.56, 0.72, 0.86), vec3(0.90, 0.95, 1.0), clamp(length(total_light) * 0.55, 0.0, 1.0));
 		final_rgb += rip_col * ripple_val * 0.28;
 	}
 
-	final_rgb = final_rgb / (vec3(1.0) + max(final_rgb - vec3(0.70), vec3(0.0)) * 0.90);
+	vec3 excess = max(final_rgb - vec3(0.68), vec3(0.0));
+	final_rgb = min(final_rgb, vec3(0.68)) + excess / (1.0 + excess * 3.125);
 	COLOR = vec4(final_rgb, tex.a);
 }
