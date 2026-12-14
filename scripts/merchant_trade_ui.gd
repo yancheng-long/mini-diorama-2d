@@ -8,7 +8,10 @@ extends Control
 
 signal trade_confirmed(deal_btn_pos: Vector2, payout: int)
 signal trade_cancelled
-signal celebration_finished
+var settled := false
+var collecting := false
+var _happy_at := 0.0
+var _reward_at := 0.0
 signal cancel_animation_finished
 
 const GOLD_ICON_ID := "gold_nugget_3"
@@ -52,9 +55,25 @@ var _merchant_snapshot: Array[Dictionary] = []
 var _mouse_pos: Vector2 = Vector2.ZERO
 var _deal_rect: Rect2 = Rect2()
 var _cancel_rect: Rect2 = Rect2()
+const QUIP_UNWANTED := [
+	"不要这个。", "不收。", "拿错了。", "用不上。", "换一个。",
+	"没兴趣。", "这不要。", "看清楚。", "拿回去。", "别乱放。",
+]
+const QUIP_ANGRY := ["说了不要！", "烦不烦！", "别捣乱！", "看清再放！", "没完啦？！"]
+const QUIP_SATISFIED := ["不错！", "就要这个。", "好货！", "行，收下。", "正合适。"]
+const QUIP_HAPPY := ["漂亮！", "齐活！", "够爽快！", "太棒了！"]
+const QUIP_DEAL := ["谢啦！", "合作愉快！", "钱货两清！", "慢走啊！", "下次再来！"]
+const QUIP_DURATION := 2.0
+
 var _deal_btn_st := StackedButtonHelper.make_state()
 var _cancel_btn_st := StackedButtonHelper.make_state()
 var _font: Font
+var _reject_streak: int = 0
+var _last_rule_met: bool = false
+var _deal_quip_said: bool = false
+var _quip_text: String = ""
+var _quip_t: float = 0.0
+var _quip_sb := StyleBoxFlat.new()
 
 
 func _ready() -> void:
@@ -68,10 +87,84 @@ func _ready() -> void:
 	_bubble_sb.set_corner_radius_all(12)
 	_bubble_sh_sb.bg_color = Color(0.02, 0.02, 0.03, 0.36)
 	_bubble_sh_sb.set_corner_radius_all(12)
+	_quip_sb.set_corner_radius_all(8)
+	_quip_sb.set_border_width_all(2)
+
+
+func _say_quip(lines: Array) -> void:
+	_quip_text = String(lines.pick_random())
+	_quip_t = QUIP_DURATION
+
+
+func _reset_reactions() -> void:
+	_reject_streak = 0
+	_last_staged_count = 0
+	_last_rule_met = false
+	_deal_quip_said = false
+	_quip_text = ""
+	_quip_t = 0.0
+	_head_shake_t = 0.0
+	_nod_t = 0.0
+
+
+func _has_pending_reject() -> bool:
+	for fi in _fly_items:
+		if String(fi.get("mode", "")) == "reject" and not bool(fi.get("landed", false)):
+			return true
+	return false
+
+
+func _should_reject(it: Dictionary, accepted: Dictionary) -> bool:
+	var iid := String(it.get("id", ""))
+	var contract := merchant.order
+	if contract != null:
+		if contract.is_complete():
+			return false
+		if contract.is_pickup():
+			return _is_player_owned_item(it)
+		# DELIVERY: 1 original ticket + exact requested quantities (wrong/excess bounce back!)
+		var limit := 1 if iid == contract.ticket else int(contract.needs.get(iid, 0))
+		var count := int(it.get("count", 1))
+		var used := int(accepted.get(iid, 0))
+		if limit <= 0 or count <= 0 or used + count > limit:
+			return true
+		accepted[iid] = used + count
+		return false
+	if is_sell_mode():
+		return _is_player_owned_item(it)
+	return not merchant.want_tag.is_empty() and not ItemCatalog.spec(iid).get("tags", []).has(merchant.want_tag)
 
 
 func bind_backpack(bp: BackpackUI) -> void:
 	_backpack = bp
+	if _backpack != null and not _backpack.settled_drop_rejected.is_connected(_on_settled_drop_rejected):
+		_backpack.settled_drop_rejected.connect(_on_settled_drop_rejected)
+
+
+func _on_settled_drop_rejected(it: Dictionary, drop_pos: Vector2) -> void:
+	if not is_open or merchant == null or _cancelling:
+		return
+	var iid := String(it.get("id", ""))
+	var dest := _backpack.get_bag_rect().get_center() if _backpack != null else (drop_pos + Vector2(-280.0, 20.0))
+	_fly_items.append({
+		"id": iid,
+		"mode": "reject",
+		"item_raw": it.duplicate(true),
+		"start": drop_pos,
+		"end": dest,
+		"ctrl": (drop_pos + dest) * 0.5 + Vector2(0.0, -90.0),
+		"delay": 0.0,
+		"t": 0.0,
+		"dur": 0.36,
+		"rot": float(it.get("rot", 0.0)),
+		"landed": false,
+	})
+	_head_shake_t = 1.0
+	_reject_streak += 1
+	if _reject_streak >= 3:
+		_say_quip(QUIP_ANGRY)
+	elif randf() < 0.30:
+		_say_quip(QUIP_UNWANTED)
 
 
 func bind_gold_hud(gh: GoldHudUI) -> void:
@@ -80,6 +173,15 @@ func bind_gold_hud(gh: GoldHudUI) -> void:
 
 func is_sell_mode() -> bool:
 	return merchant != null and merchant.mode == MerchantNpc.TradeMode.SELL
+
+
+func _is_player_owned_item(it: Dictionary) -> bool:
+	if bool(it.get("_owner_player", false)):
+		return true
+	var uid := int(it.get("uid", -1))
+	if uid >= 0:
+		return _player_orig_uids.has(uid)
+	return bool(it.get("from_player", false))
 
 
 func _taken_items_in_sell() -> Array:
@@ -96,6 +198,9 @@ func _taken_items_in_sell() -> Array:
 
 
 func _evaluate_active_offer() -> Dictionary:
+	if merchant != null and merchant.order != null:
+		var taken := _taken_items_in_sell() if is_sell_mode() else []
+		return merchant.order.evaluate(merchant.id, get_staged_items(), taken)
 	if merchant == null:
 		return {"payout": 0, "cost": 0, "rule_met": false, "bonus_delta": 0, "rule_text": ""}
 	if is_sell_mode():
@@ -106,6 +211,17 @@ func _evaluate_active_offer() -> Dictionary:
 func open_trade(m: MerchantNpc, cont: Dictionary) -> void:
 	merchant = m
 	trade_container = cont
+	if _backpack != null:
+		_backpack.order_submit = _submit_delivery if m.order != null else Callable()
+	if m.order != null and _backpack != null and not _backpack.active_container.is_empty():
+		# Display, transaction snapshots and settlement must all use the live basket.
+		trade_container = _backpack.active_container
+		trade_container["order_issuer"] = m.id
+		trade_container["delivery_ticket"] = "" if m.order.is_pickup() else m.order.ticket
+	settled = not m.rewards.is_empty()
+	collecting = settled
+	if collecting:
+		_show_rewards()
 	is_open = true
 	visible = true
 	# Transactional ownership snapshots: cancel ALWAYS restores BOTH containers bidirectionally!
@@ -132,18 +248,44 @@ func open_trade(m: MerchantNpc, cont: Dictionary) -> void:
 	_cancelling = false
 	_cancel_t = 0.0
 	_port_pop = 0.0
-	_head_shake_t = 0.0
 	_fly_items.clear()
 	_dust_pool.clear()
 	_strike_t = 0.0
 	_strike_vel = 0.0
-	_last_staged_count = 0
+	_reset_reactions()
 	_deal_btn_st = StackedButtonHelper.make_state()
 	_cancel_btn_st = StackedButtonHelper.make_state()
 	queue_redraw()
 
 
+func begin_receipt(payout: int) -> void:
+	settled = true
+	_backpack.order_submit = Callable()
+	trade_container["delivery_ticket"] = ""
+	trade_container["settled"] = true
+	_happy_at = 0.0
+	for fi in _fly_items:
+		_happy_at = maxf(_happy_at, float(fi.delay) + float(fi.dur))
+	_reward_at = _happy_at + 0.38
+	merchant.prepare_rewards(maxi(0, payout))
+	collecting = not merchant.rewards.is_empty()
+	if collecting:
+		_celebrate_dur = _reward_at + 0.40 + (merchant.rewards.size() - 1) * 0.06
+
+
+func _show_rewards() -> void:
+	trade_container["settled"] = true
+	trade_container["delivery_ticket"] = ""
+	trade_container.zones[0].items = merchant.rewards
+	_backpack.order_submit = Callable()
+	_backpack._redraw_all()
+
+
 func restore_snapshots() -> void:
+	if settled:
+		return
+	if _backpack != null and not _backpack._order_hand.drag.is_empty():
+		_backpack._cancel_drag()
 	# Restores BOTH player's backpack & merchant's suitcase to their exact pre-trade ownership state.
 	if _backpack != null:
 		_backpack.restore_trade_items(_player_snapshot)
@@ -157,6 +299,10 @@ func restore_snapshots() -> void:
 
 
 func close_trade() -> void:
+	settled = false
+	collecting = false
+	if _backpack != null:
+		_backpack.order_submit = Callable()
 	is_open = false
 	visible = false
 	_open_t = 0.0
@@ -171,6 +317,7 @@ func close_trade() -> void:
 	_dust_pool.clear()
 	_player_snapshot.clear()
 	_merchant_snapshot.clear()
+	_reset_reactions()
 	merchant = null
 	trade_container = {}
 	queue_redraw()
@@ -185,6 +332,8 @@ func is_cancelling() -> bool:
 
 
 func start_cancel_rollback() -> bool:
+	if settled:
+		return false
 	if _cancelling or _celebrating or not is_open:
 		return false
 	var ar := _anchor_rect()
@@ -272,11 +421,15 @@ func _anchor_rect() -> Rect2:
 func _update_buttons(ar: Rect2) -> void:
 	var selling := is_sell_mode()
 	var active_items := _taken_items_in_sell() if selling else get_staged_items()
-	var has_items := not active_items.is_empty() and not _celebrating
+	var has_items := not settled and not active_items.is_empty() and not _celebrating
+	if selling and merchant != null and merchant.order != null:
+		has_items = false
 	var btn_y := ar.end.y + 18.0
 	if has_items:
 		var offer := _evaluate_active_offer()
 		var main_txt := ("支付 %d" % int(offer.get("cost", 0))) if selling else ("成交 %d" % int(offer.get("payout", 0)))
+		if merchant != null and merchant.order != null:
+			main_txt = merchant.order.action_label()
 		var ms := _font.get_string_size(main_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 		var gap := 12.0
 		var cw := 78.0
@@ -292,10 +445,22 @@ func _update_buttons(ar: Rect2) -> void:
 func _input(event: InputEvent) -> void:
 	if not is_open:
 		return
+	if settled:
+		if event is InputEventMouseMotion:
+			_mouse_pos = event.position
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not _celebrating and _cancel_rect.has_point(event.position):
+			get_viewport().set_input_as_handled()
+			trade_cancelled.emit()
+		return
+	# Commit the whole hand before the generic one-item GUI drop can reject it.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		if _release_delivery(event.position):
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseMotion:
 		_mouse_pos = event.position
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		if _cancelling or _celebrating:
+		if _cancelling or _celebrating or _has_pending_reject():
 			return
 		var ar := _anchor_rect()
 		_update_buttons(ar)
@@ -305,6 +470,15 @@ func _input(event: InputEvent) -> void:
 			if not start_cancel_rollback():
 				trade_cancelled.emit()
 		elif not ( _taken_items_in_sell() if is_sell_mode() else get_staged_items() ).is_empty() and _deal_rect.has_point(event.position):
+			if merchant != null and merchant.order != null:
+				get_viewport().set_input_as_handled()
+				_confirm_order()
+				return
+			for entry in get_staged_items():
+				if ItemCatalog.spec(String(entry.get("id", ""))).has("issuer"):
+					get_viewport().set_input_as_handled()
+					_head_shake_t = 1.0
+					return
 			var offer := _evaluate_active_offer()
 			var selling := is_sell_mode()
 			if selling:
@@ -378,6 +552,7 @@ func _input(event: InputEvent) -> void:
 				})
 			_celebrating = true
 			_celebrate_t = 0.0
+			_deal_quip_said = false
 			_celebrate_dur = 0.42 + 0.34 + maxf(0.0, float(staged.size() - 1) * 0.06)
 			_nod_t = 1.0
 			if merchant != null:
@@ -385,7 +560,36 @@ func _input(event: InputEvent) -> void:
 			trade_confirmed.emit(btn_c, payout)
 
 
+func _release_delivery(pointer: Vector2) -> bool:
+	if merchant == null or merchant.order == null or merchant.order.is_pickup() or merchant.order.is_complete():
+		return false
+	if not merchant.alive or _cancelling or _celebrating or _backpack == null or not _backpack.is_open:
+		return false
+	if _backpack.active_container.get("order_issuer", "") != merchant.id:
+		return false
+	_backpack._update_order_follow(0.0)
+	if _backpack._order_hand.drag.is_empty():
+		return false
+	return _backpack._release_order_hand(pointer, _anchor_rect())
+
+
+func _sync_order_transfer() -> void:
+	if merchant == null or merchant.order == null or not merchant.alive or _backpack == null:
+		return
+	if not _backpack.is_open or _backpack.active_container.get("order_issuer", "") != merchant.id:
+		return
+	var contract := merchant.order
+	var basket := get_staged_items()
+	if contract.is_pickup():
+		# Accept only after a successful native drop. A ticket still in hand is not owned.
+		if basket.is_empty() and _backpack._dragging.is_empty() and _evaluate_active_offer().rule_met:
+			_confirm_order()
+		return
+
+
 func _process(delta: float) -> void:
+	if is_open and not settled and not _celebrating and not _cancelling:
+		_sync_order_transfer()
 	var dt := minf(delta, 0.05)
 	if not is_open and _open_t <= 0.01:
 		if visible:
@@ -404,47 +608,38 @@ func _process(delta: float) -> void:
 	_nod_t = maxf(0.0, _nod_t - dt * 3.6)
 	_port_pop = maxf(0.0, _port_pop - dt * 4.5)
 	_head_shake_t = maxf(0.0, _head_shake_t - dt * 2.2)
+	_quip_t = maxf(0.0, _quip_t - delta)
 	UiStackDraw.tick_dust(_dust_pool, dt)
-	# Reject unwanted items:
-	# - BUY mode : missing merchant.want_tag -> shake head & throw back to player's bag!
-	# - SELL mode: player's own item tossed into seller's box -> shake head & throw back!
-	if is_open and (not _celebrating) and merchant != null and (is_sell_mode() or not merchant.want_tag.is_empty()):
-		var selling_now := is_sell_mode()
+	# Unified smooth reject bounce-back for ALL merchants (BUY, SELL, and ORDER!)
+	var rejected_count := 0
+	if is_open and not settled and not _celebrating and not _cancelling and merchant != null:
 		var z_items: Array = get_staged_items()
-		var ri := z_items.size() - 1
-		while ri >= 0:
+		var accepted := {}
+		var ri := 0
+		while ri < z_items.size():
 			var it: Dictionary = z_items[ri]
+			if not _should_reject(it, accepted):
+				ri += 1
+				continue
 			var iid := String(it.get("id", ""))
-			var rejected := false
-			if selling_now:
-				rejected = bool(it.get("from_player", false))
-			else:
-				var tgs: Array = ItemCatalog.spec(iid).get("tags", [])
-				rejected = true
-				for tg in tgs:
-					if String(tg) == merchant.want_tag:
-						rejected = false
-						break
-			if rejected:
-				var ac := ar.get_center()
-				var lp := Vector2(it.get("pos", Vector2.ZERO))
-				var dest := _backpack.get_bag_rect().get_center() if _backpack != null else (ac + Vector2(-280.0, 20.0))
-				_fly_items.append({
-					"id": iid,
-					"mode": "reject",
-					"item_raw": it.duplicate(true),
-					"start": ac + lp,
-					"end": dest,
-					"ctrl": (ac + lp + dest) * 0.5 + Vector2(0.0, -90.0),
-					"delay": 0.0,
-					"t": 0.0,
-					"dur": 0.36,
-					"rot": float(it.get("rot", 0.0)),
-					"landed": false,
-				})
-				z_items.remove_at(ri)
-				_head_shake_t = 1.0
-			ri -= 1
+			var ac := ar.get_center()
+			var lp := Vector2(it.get("pos", Vector2.ZERO))
+			var dest := _backpack.get_bag_rect().get_center() if _backpack != null else (ac + Vector2(-280.0, 20.0))
+			_fly_items.append({
+				"id": iid,
+				"mode": "reject",
+				"item_raw": it.duplicate(true),
+				"start": ac + lp,
+				"end": dest,
+				"ctrl": (ac + lp + dest) * 0.5 + Vector2(0.0, -90.0),
+				"delay": 0.0,
+				"t": 0.0,
+				"dur": 0.36,
+				"rot": float(it.get("rot", 0.0)),
+				"landed": false,
+			})
+			z_items.remove_at(ri)
+			rejected_count += 1
 	# Advance ALL flying items (celebrate arcs into portrait + reject/return arcs back to original owner!)
 	var fi_i := _fly_items.size() - 1
 	while fi_i >= 0:
@@ -508,17 +703,47 @@ func _process(delta: float) -> void:
 			cancel_animation_finished.emit()
 	if _celebrating:
 		_celebrate_t += dt
+		if not _deal_quip_said and _celebrate_t >= _happy_at:
+			_deal_quip_said = true
+			_say_quip(QUIP_DEAL)
 		if _celebrate_t >= _celebrate_dur:
 			_celebrating = false
 			_fly_items.clear()
-			celebration_finished.emit()
+			if collecting:
+				_show_rewards()
+				UiStackDraw.spawn_dust(_dust_pool, ar.get_center(), 9)
+	if is_open and settled and collecting and not _celebrating and not _cancelling and merchant != null:
+		if merchant.rewards.is_empty() and (_backpack == null or (_backpack._dragging.is_empty() and _backpack._scoop_items.is_empty())):
+			trade_cancelled.emit()
+			return
 	var selling := is_sell_mode()
 	var active_items := _taken_items_in_sell() if selling else get_staged_items()
 	var cur_cnt := active_items.size()
-	if cur_cnt != _last_staged_count and not _celebrating:
-		_last_staged_count = cur_cnt
-		_nod_t = 1.0
 	var offer := _evaluate_active_offer()
+	var added := cur_cnt > _last_staged_count
+	var met_now := cur_cnt > 0 and bool(offer.get("rule_met", false))
+	var newly_met := met_now and not _last_rule_met
+	var can_react := is_open and merchant != null and not settled and not _celebrating and not _cancelling
+	if can_react:
+		var contract := merchant.order
+		var accepts_goods := (contract == null or contract.phase == contract.Phase.DELIVERY)
+		if added and accepts_goods:
+			_reject_streak = 0
+			_nod_t = 1.0
+		if rejected_count > 0:
+			_head_shake_t = 1.0
+			_reject_streak += 1
+			if _reject_streak >= 3:
+				_say_quip(QUIP_ANGRY)
+			elif randf() < 0.30:
+				_say_quip(QUIP_UNWANTED)
+		elif accepts_goods and newly_met:
+			_nod_t = 1.0
+			_say_quip(QUIP_HAPPY)
+		elif accepts_goods and added and randf() < 0.30:
+			_say_quip(QUIP_SATISFIED)
+	_last_staged_count = cur_cnt
+	_last_rule_met = met_now
 	var strike_goal := 1.0 if (bool(offer.get("rule_met", false)) and cur_cnt > 0) or _celebrating else 0.0
 	_strike_vel = UiSpring.step_velocity(_strike_t, _strike_vel, strike_goal, 260.0, 20.0, dt)
 	_strike_t = clampf(_strike_t + _strike_vel * dt, 0.0, 1.15)
@@ -535,6 +760,130 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func _submit_delivery(slip: Dictionary, in_hand: bool) -> String:
+	if not is_open or merchant == null or merchant.order == null or not merchant.alive or merchant.has_traded:
+		return "请找到签发订单的商人"
+	var order := merchant.order
+	if order.ticket != slip.get("id", "") or order.issuer != merchant.id or order.is_pickup():
+		return "这不是我的订单"
+	if _celebrating or _cancelling or not _backpack.is_open or _backpack.active_container.get("order_issuer", "") != merchant.id:
+		return "暂时无法交付"
+	if _has_pending_reject():
+		return "请稍等"
+	var basket := get_staged_items()
+	var parts: Array[Dictionary] = []
+	var pouch: Array = _backpack.pouch_items
+	if in_hand:
+		parts = _backpack._order_follow
+	else:
+		if not pouch.has(slip) or not _backpack._dragging.is_empty() or not _backpack._order_hand.drag.is_empty():
+			return "请先放下物品"
+		parts = BackpackUI.OrderSheet.select_goods(order.needs, pouch)
+	var delivery: Array = [slip]
+	var starts: Array[Vector2] = []
+	var center := _backpack._pouch_rect.get_center()
+	var pieces: Array = _backpack._order_hand.pieces
+	starts.append(Vector2(pieces.back().pos) if not pieces.is_empty() else center + Vector2(slip.get("pos", Vector2.ZERO)))
+	var piece_index := 0
+	for part in parts:
+		var it: Dictionary = part.held if in_hand else part.item
+		var entry := it.duplicate(true)
+		entry["count"] = int(part.amount)
+		delivery.append(entry)
+		starts.append(Vector2(pieces[piece_index].pos) if piece_index < pieces.size() else center + Vector2(it.get("pos", Vector2.ZERO)))
+		piece_index += int(part.amount)
+	if not order.evaluate(merchant.id, basket + delivery, []).rule_met:
+		return "物品不足" if basket.is_empty() else "请取回多余物品后再交付"
+	# No one-item drop or deferred staging. Only change ownership after the exact match.
+	if in_hand:
+		_backpack._reset_order_drag()
+		_backpack._dragging = {}
+	else:
+		for part in parts:
+			var left := int(part.item.get("count", 1)) - int(part.amount)
+			if left > 0:
+				part.item["count"] = left
+			else:
+				pouch.erase(part.item)
+		pouch.erase(slip)
+	for i in range(basket.size() - 1, -1, -1):
+		starts.push_front(_anchor_rect().get_center() + Vector2(basket[i].get("pos", Vector2.ZERO)))
+	basket.append_array(delivery)
+	_confirm_order(starts)
+	_backpack._redraw_all()
+	return ""
+
+
+func _confirm_order(starts: Array[Vector2] = []) -> void:
+	if not merchant.alive or merchant.has_traded or _has_pending_reject() or _backpack == null or not _backpack._dragging.is_empty() or not _backpack._order_hand.drag.is_empty():
+		return
+	if not _backpack.is_open or _backpack.active_container.get("order_issuer", "") != merchant.id:
+		return
+	var taken := _taken_items_in_sell() if is_sell_mode() else []
+	var basket := get_staged_items()
+	var payout := int(_evaluate_active_offer().payout)
+	var was_offer := (merchant.order.phase == merchant.order.Phase.OFFER)
+	var delivery := not merchant.order.is_pickup()
+	if not merchant.order.confirm(merchant.id, basket, taken):
+		_head_shake_t = 1.0
+		StackedButtonHelper.trigger(_deal_btn_st, 0.5)
+		return
+	if was_offer:
+		# Immediately transition OFFER -> DELIVERY in the same open trade window!
+		merchant.sync_order_stock()
+		trade_container["settled"] = false
+		trade_container["delivery_ticket"] = merchant.order.ticket
+		_player_snapshot.clear()
+		_player_orig_uids.clear()
+		for it in _backpack.pouch_items:
+			_player_snapshot.append(it.duplicate(true))
+			var uid := int(it.get("uid", -1))
+			if uid >= 0:
+				_player_orig_uids[uid] = true
+		_merchant_snapshot.clear()
+		_reset_reactions()
+		_nod_t = 1.0
+		_port_pop = 1.0
+		queue_redraw()
+		return
+	if delivery and not _last_rule_met:
+		_reject_streak = 0
+		_last_rule_met = true
+		_say_quip(QUIP_HAPPY)
+	merchant.has_traded = merchant.order.is_complete()
+	StackedButtonHelper.trigger(_deal_btn_st, 1.15)
+	_fly_items.clear()
+	_celebrating = true
+	_celebrate_t = 0.0
+	_deal_quip_said = false
+	_celebrate_dur = 0.65
+	if delivery:
+		for i in basket.size():
+			var it: Dictionary = basket[i]
+			var start := starts[i] if i < starts.size() else _anchor_rect().get_center() + Vector2(it.get("pos", Vector2.ZERO))
+			_fly_items.append({
+				"id": String(it.id), "start": start, "ctrl": (start + _last_port_c) * 0.5 + Vector2(0, -64),
+				"delay": i * 0.055, "t": 0.0, "dur": 0.34, "rot": float(it.get("rot", 0.0)), "landed": false,
+			})
+		_celebrate_dur = 0.76 + basket.size() * 0.055
+	_nod_t = 1.0
+	trade_confirmed.emit(_deal_rect.get_center(), payout)
+
+
+func _draw_rewards(ar: Rect2, alpha: float) -> void:
+	# Pending rewards remain on the NPC until the last arc finishes.
+	for i in merchant.rewards.size():
+		var u := clampf((_celebrate_t - _reward_at - 0.06 * i) / 0.40, 0.0, 1.0)
+		if u <= 0.0:
+			continue
+		var it := merchant.rewards[i]
+		var end := _backpack.basket_center(ar) + Vector2(it.pos)
+		var t := smoothstep(0.0, 1.0, u)
+		var pos := _last_port_c.lerp(end, t) + Vector2(24.0 * sin(i + 1.0), -52.0) * sin(PI * t)
+		UiStackDraw.draw_icon_fitted(self, ItemCatalog.hd_tex(it.id), ItemCatalog.hd_slices(it.id),
+			pos, lerpf(17.0, 39.0, t), TAU * t + float(it.rot), Color(1, 1, 1, alpha))
+
+
 func _draw() -> void:
 	var a := clampf(_open_t, 0.0, 1.0)
 	if a <= 0.01 or merchant == null:
@@ -546,17 +895,39 @@ func _draw() -> void:
 	var offer := _evaluate_active_offer()
 	var rule_met_now := bool(offer.rule_met) and not active_items.is_empty()
 
+	if merchant.order != null:
+		offer.rule_text = "希望能24小时内给我。"
+		if merchant.order.phase == merchant.order.Phase.DELIVERY:
+			offer.rule_text = "把订单拖进篮子就好。"
+			if not active_items.is_empty() and not rule_met_now:
+				offer.rule_text = "请核对订单和物品数量。"
+		elif merchant.order.phase == merchant.order.Phase.REWARD:
+			offer.rule_text = "直接拿走就好。"
+	if settled:
+		rule_met_now = false
+		offer.bonus_delta = 0
+		offer.rule_text = "谢谢你！"
+		if collecting and not merchant.rewards.is_empty():
+			if _celebrating:
+				offer.rule_text = "我来清点一下。" if _celebrate_t < _happy_at else "这是你的报酬！"
+			else:
+				offer.rule_text = "悬停收取碎金" if ItemCatalog.spec(merchant.rewards[0].id).has("currency_value") else "把报酬拖进背包吧。"
 	_draw_portrait_bubble_header(ar, offer, rule_met_now, a)
+	if collecting and _celebrating:
+		_draw_rewards(ar, a)
 
 	# ── 2. BOTH Universal 3D Mechanical Switch Buttons placed neatly BELOW the suitcase! ──
 	if not _celebrating:
 		StackedButtonHelper.draw_button(
-			self, _font, _cancel_rect, "取消",
+			self, _font, _cancel_rect, "关闭" if settled else "取消",
 			_cancel_btn_st, true, Color(0.92, 0.46, 0.42), a, _tilt_x, 12
 		)
 
-		if not active_items.is_empty():
-			if selling:
+		if not settled and not active_items.is_empty() and not (selling and merchant.order != null):
+			if merchant.order != null:
+				StackedButtonHelper.draw_button(self, _font, _deal_rect, "交付",
+					_deal_btn_st, rule_met_now, Color(0.98, 0.86, 0.46), a, _tilt_x, 12)
+			elif selling:
 				var cost := int(offer.get("cost", 0))
 				var can_pay := (_gold_hud == null or _gold_hud.can_spend(cost))
 				StackedButtonHelper.draw_button(
@@ -592,6 +963,31 @@ func _draw() -> void:
 	UiStackDraw.draw_dust(self, _dust_pool, a)
 
 
+func _draw_reaction_quip(pr: Rect2, a: float) -> void:
+	if _quip_t <= 0.0 or _quip_text.is_empty() or _cancelling:
+		return
+	var age := QUIP_DURATION - _quip_t
+	var fade_in := clampf(age / 0.12, 0.0, 1.0)
+	var fade_out := clampf(_quip_t / 0.25, 0.0, 1.0)
+	var alpha := a * fade_in * fade_out
+	var fs := 14
+	var ts := _font.get_string_size(_quip_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	var sz := Vector2(ceilf(ts.x) + 22.0, 30.0)
+	var cx := pr.get_center().x
+	var y := pr.position.y - sz.y - 10.0 + (1.0 - fade_in) * 6.0
+	var r := Rect2(cx - sz.x * 0.5, maxf(4.0, y), sz.x, sz.y)
+	_quip_sb.bg_color = Color(0.98, 0.94, 0.83, 0.98 * alpha)
+	_quip_sb.border_color = Color(0.25, 0.18, 0.12, alpha)
+	draw_style_box(_quip_sb, r)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(cx - 5, r.end.y - 2),
+		Vector2(cx + 5, r.end.y - 2),
+		Vector2(cx, r.end.y + 5),
+	]), _quip_sb.bg_color)
+	var baseline := r.get_center().y + (_font.get_ascent(fs) - _font.get_descent(fs)) * 0.5
+	draw_string(_font, Vector2(cx - ts.x * 0.5, baseline), _quip_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.22, 0.15, 0.10, alpha))
+
+
 func _draw_portrait_bubble_header(ar: Rect2, offer: Dictionary, rule_met_now: bool, a: float) -> void:
 	# Measure exact content widths so the speech bubble fits snugly for ANY future rule/tag text!
 	var port_sz := 62.0
@@ -602,6 +998,28 @@ func _draw_portrait_bubble_header(ar: Rect2, offer: Dictionary, rule_met_now: bo
 	var l1_pre := "要买点" if selling else "需要"
 	var l1_post := "不？" if selling else "物品"
 	var tag_str := merchant.want_tag if not merchant.want_tag.is_empty() else "任意"
+	if merchant.order != null:
+		l1_pre = "可以接受"
+		tag_str = "订单"
+		l1_post = "吗？"
+		if merchant.order.phase == merchant.order.Phase.DELIVERY:
+			l1_pre = "带来"
+			l1_post = "了吗？"
+		elif merchant.order.phase == merchant.order.Phase.REWARD:
+			l1_pre = "请收下"
+			tag_str = "报酬"
+			l1_post = "。"
+	if settled:
+		l1_pre = ""
+		l1_post = "！"
+		tag_str = "成交"
+		if collecting:
+			tag_str = "请收下报酬" if not merchant.rewards.is_empty() else "报酬已领"
+			if _celebrating:
+				tag_str = "稍等" if _celebrate_t < _happy_at else "多谢了"
+		elif merchant.order != null:
+			tag_str = "已接单"
+			offer.rule_text = "希望能24小时内给我。"
 	var nar_f := GameFonts.narrative()
 	var w_need := nar_f.get_string_size(l1_pre, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	var w_tag := _font.get_string_size(tag_str, HORIZONTAL_ALIGNMENT_LEFT, -1, ItemPriceTagUI.FONT_TAG).x + 14.0
@@ -643,24 +1061,26 @@ func _draw_portrait_bubble_header(ar: Rect2, offer: Dictionary, rule_met_now: bo
 	# REAL sprite-stacked merchant upper body & head (slices 10..23):
 	# Row 13 = happy hands raised high during celebration montage; Row 0 = normal idle gaze / head shake!
 	var m_tex: Texture2D = merchant.tex if merchant.tex != null else WorldData.TEX_OUTFITS[merchant.outfit_idx]
-	var pose_row := 13 if _celebrating else 0
-	var happy_hop := -absf(sin(_celebrate_t * 14.0)) * 5.0 if _celebrating else 0.0
+	var happy := _celebrating and _celebrate_t >= _happy_at
+	var pose_row := 13 if happy else 0
+	var happy_hop := -absf(sin(_celebrate_t * 14.0)) * 5.0 if happy else 0.0
 	var shake_x := sin(_head_shake_t * 28.0) * 6.5 * _head_shake_t
 	var shake_rot := sin(_head_shake_t * 28.0) * 0.28 * _head_shake_t
 	var bust_pos := pc + Vector2(shake_x, 46.0 + nod_y * 0.7 + happy_hop)
-	var bust_ang := (PI * 0.5 + sin(_celebrate_t * 12.0) * 0.10) if _celebrating else (_gaze_ang + shake_rot)
+	var bust_ang := (PI * 0.5 + sin(_celebrate_t * 12.0) * 0.10) if happy else (_gaze_ang + shake_rot)
 	UiStackDraw.draw_slices(self, m_tex, 24, 15, pose_row, 10, 23, bust_pos, Vector2(4.8 * port_sc, 4.8 * port_sc), bust_ang, Vector2(0.0, -2.7 * port_sc), Color(1.0, 1.0, 1.0, a))
 	draw_circle(Vector2(pc.x, pr.position.y + 1.0), 3.0, Color(0.84, 0.68, 0.30, a))
+	_draw_reaction_quip(pr, a)
 
 	# Below portrait: BUY shows merchant max_budget; SELL shows remaining stock count!
 	var by_t := pr.end.y + 17.0
-	if selling:
+	if selling and not settled and merchant.order == null:
 		var stk_txt := "剩余 %d 件" % get_staged_items().size()
 		var ssz := _font.get_string_size(stk_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 		var sx_s := pc.x - ssz.x * 0.5
 		draw_string(_font, Vector2(sx_s + 1.0, by_t + 1.0), stk_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.04, 0.03, 0.02, 0.85 * a))
 		draw_string(_font, Vector2(sx_s, by_t), stk_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.90, 0.78, a))
-	else:
+	elif not settled and merchant.order == null:
 		var max_txt := "%d" % merchant.max_budget
 		var msz := _font.get_string_size(max_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 		var b_tot_w := 16.0 + msz.x
@@ -715,7 +1135,7 @@ func _draw_portrait_bubble_header(ar: Rect2, offer: Dictionary, rule_met_now: bo
 	# Line 2: 最好是 5 件以上 -> snappy left-to-right strikethrough + popped "+xx [碎金]" when met!
 	var l2_x := lr.position.x + pad_x
 	var l2_y := lr.position.y + 43.0
-	var strike_p := clampf(_strike_t, 0.0, 1.0)
+	var strike_p := 0.0 if settled else clampf(_strike_t, 0.0, 1.0)
 	var r_col := Color(0.28, 0.23, 0.18, b_a).lerp(Color(0.54, 0.50, 0.45, 0.72 * b_a), strike_p)
 	draw_string(nar_f, Vector2(l2_x, l2_y), rule_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, r_col)
 	if strike_p > 0.01:

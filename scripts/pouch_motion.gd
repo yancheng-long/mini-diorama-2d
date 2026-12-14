@@ -49,7 +49,7 @@ func tick(dt: float, pouch_items: Array[Dictionary], _pouch_rect: Rect2,
 						other.vsy = float(other.vsy) - 3.2
 						bounce += 1.6
 	else:
-		hand = Vector2(sin(_anim_clock * 1.4) * 0.16, cos(_anim_clock * 1.9) * 0.10)
+		hand = Vector2.ZERO
 
 	# 2. Integrate item motion + Q-elastic squash-stretch springs
 	for it in pouch_items:

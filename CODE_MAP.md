@@ -6,6 +6,7 @@
 |---|---:|---:|---:|---|
 | [ammo_cylinder_ui](scripts/ammo_cylinder_ui.gd) | 140 | 140 | 5 | game_fonts, ui_spring, world_data |
 | [apartment_system](scripts/apartment_system.gd) | 1210 | 1210 | 30 | searchable_container, world_data |
+| [axe_pose](scripts/axe_pose.gd) | — | 53 | 3 | combat_system |
 | [backpack_ui](scripts/backpack_ui.gd) | 3810 | 3666 | 95 | cassette_deck, container_viewport_fade, equipment_panel_ui, equipment_system, game_fonts, item_price_tag_ui, player_inventory, pouch_motion, searchable_container, stacked_button_helper, stacked_hotbar, turntable_deck, ui_spring, ui_stack_draw, world_data |
 | [barber_shop](scripts/barber_shop.gd) | 65 | 65 | 4 | world_data |
 | [blueprint_build_ui](scripts/blueprint_build_ui.gd) | 321 | 321 | 11 | backpack_ui, game_fonts, rv_system, stacked_button_helper, ui_spring, world_data |
@@ -17,7 +18,7 @@
 | [equipment_system](scripts/equipment_system.gd) | 224 | 224 | 13 |  |
 | [flashlight_battery_ui](scripts/flashlight_battery_ui.gd) | 105 | 105 | 4 | game_fonts, ui_spring |
 | [game_fonts](scripts/game_fonts.gd) | 75 | 75 | 5 |  |
-| [game_main](scripts/game_main.gd) | 3201 | 2918 | 84 | aim_cone_mask, apartment_system, barber_shop, cassette_deck, combat_system, crowd_system, equipment_system, ground_lighting, hud_controller, light_layer, lighting_probe, little_girl_npc, merchant_npc, npc_manager, rain_screen, rv_system, searchable_container, stack_renderer, tilt_shift, turntable_deck, vehicle_visuals, world_chunk_manager, world_chunk_store, world_data, world_view |
+| [game_main](scripts/game_main.gd) | 3201 | 3056 | 86 | aim_cone_mask, apartment_system, axe_pose, barber_shop, cassette_deck, combat_system, crowd_system, equipment_system, ground_lighting, hud_controller, light_layer, lighting_probe, little_girl_npc, locomotion_pose, merchant_npc, npc_manager, rain_screen, rv_system, searchable_container, stack_renderer, tilt_shift, turntable_deck, vehicle_visuals, world_chunk_manager, world_chunk_store, world_data, world_view |
 | [gold_hud](scripts/gold_hud.gd) | 206 | 206 | 10 | game_fonts, stacked_hotbar, ui_spring, ui_stack_draw |
 | [hand_cursor_ui](scripts/hand_cursor_ui.gd) | 237 | 237 | 5 | ui_stack_draw, world_data |
 | [hud_controller](scripts/hud_controller.gd) | 236 | 236 | 8 | ammo_cylinder_ui, backpack_ui, blueprint_build_ui, day_night_dial_ui, flashlight_battery_ui, game_fonts, gold_hud, hand_cursor_ui, item_inspect_ui, item_price_tag_ui, lockpick_ui, manual_paper_ui, merchant_trade_ui, quick_wheel_ui, radio_menu_ui, search_ring_ui, smartwatch_ui, stacked_hotbar, water_tank_ui, world_chunk_store, world_data |
@@ -29,6 +30,7 @@
 | [little_girl_npc](scripts/little_girl_npc.gd) | 47 | 47 | 1 | barber_shop, npc_base, world_data |
 | [lockpick_ui](scripts/lockpick_ui.gd) | 324 | 324 | 11 | game_fonts, ui_spring, world_data |
 | [manual_paper_ui](scripts/manual_paper_ui.gd) | 639 | 639 | 13 | game_fonts, rv_system, ui_spring, world_data |
+| [locomotion_pose](scripts/locomotion_pose.gd) | — | 69 | 2 | — |
 | [merchant_npc](scripts/merchant_npc.gd) | 200 | 200 | 6 | npc_base, world_data |
 | [merchant_trade_ui](scripts/merchant_trade_ui.gd) | 736 | 734 | 20 | backpack_ui, game_fonts, gold_hud, item_price_tag_ui, merchant_npc, stacked_button_helper, ui_spring, ui_stack_draw, world_data |
 | [npc_base](scripts/npc_base.gd) | 481 | 481 | 9 | world_data |
@@ -41,7 +43,7 @@
 | [search_ring_ui](scripts/search_ring_ui.gd) | 67 | 67 | 4 | game_fonts |
 | [searchable_container](scripts/searchable_container.gd) | 277 | 277 | 4 |  |
 | [smartwatch_ui](scripts/smartwatch_ui.gd) | 321 | 327 | 13 | game_fonts, ui_spring, world_data |
-| [stack_renderer](scripts/stack_renderer.gd) | 926 | 1014 | 16 | stack_lighting, stack_outline, stack_texture_atlas, world_data |
+| [stack_renderer](scripts/stack_renderer.gd) | 926 | 1020 | 16 | stack_lighting, stack_outline, stack_texture_atlas, world_data |
 | [stack_texture_atlas](scripts/stack_texture_atlas.gd) | 132 | 144 | 6 |  |
 | [stacked_button_helper](scripts/stacked_button_helper.gd) | 95 | 95 | 5 | ui_stack_draw, world_data |
 | [stacked_hotbar](scripts/stacked_hotbar.gd) | 648 | 648 | 35 | game_fonts, ui_spring, ui_stack_draw, world_data |

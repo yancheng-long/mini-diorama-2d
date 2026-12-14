@@ -63,6 +63,7 @@ var _static_textures: Dictionary = {}
 
 
 var power_wires: Array[Array] = []
+var axe_charge_arc: Dictionary = {}
 var _dyn_items: Array[Dictionary] = []
 var _outline_group := CanvasGroup.new()
 var _outline_node := Node2D.new()
@@ -411,6 +412,7 @@ func _draw_sun_shadows() -> void:
 
 		var split_l: int = item.get("split_layer", -1)
 		var u_rot: float = item.get("upper_rot", item.rot)
+		var upper_scale: Vector2 = item.get("upper_scale", sc) if split_l >= 0 else sc
 		var u_row: int = item.get("upper_row", row)
 		var wind_sway := float(item.get("wind_sway", 0.0))
 		var trunk_frac := float(item.get("wind_trunk_frac", 0.34))
@@ -441,7 +443,7 @@ func _draw_sun_shadows() -> void:
 					off += Vector2(ws.x, ws.y)
 					ang_use += ws.z
 					cur_stride = 3
-			_sun_shadow_node.draw_set_transform(p + off, ang_use, sc)
+			_sun_shadow_node.draw_set_transform(p + off, ang_use, upper_scale if is_up else sc)
 			_sun_shadow_node.draw_texture_rect_region(draw_tex, dst, src, sh_col)
 			i += cur_stride
 
@@ -513,6 +515,7 @@ func _draw_light_shadows() -> void:
 				continue
 			var split_l: int = item.get("split_layer", -1)
 			var u_rot: float = item.get("upper_rot", item.rot)
+			var upper_scale: Vector2 = item.get("upper_scale", sc) if split_l >= 0 else sc
 			var u_row: int = item.get("upper_row", row)
 			var ae := _atlas.lookup(tex, slices, rows)
 			var use_atlas := not ae.is_empty()
@@ -526,7 +529,7 @@ func _draw_light_shadows() -> void:
 				var src_pos := Vector2(origins[r_use * slices + i]) if use_atlas else Vector2(i * sw, r_use * sh)
 				var src := Rect2(src_pos, Vector2(sw, sh))
 				var off := best_dir * (float(i) * step_h * best_ratio * len_scale)
-				_shadow_node.draw_set_transform(p + off, ang_use, sc)
+				_shadow_node.draw_set_transform(p + off, ang_use, upper_scale if is_up else sc)
 				_shadow_node.draw_texture_rect_region(draw_tex, dst, src, sh_col)
 				i += 1
 
@@ -627,6 +630,7 @@ class StackFrame:
 	var holo: float
 	var dst: Rect2
 	var sc: Vector2
+	var upper_scale: Vector2
 	var row: int
 	var flash: float
 	var crack_stage: int
@@ -715,6 +719,7 @@ func _draw() -> void:
 		frame.lean_vec = lean
 		frame.opacity = item.get("opacity", 1.0)
 		frame.split_l = item.get("split_layer", -1)
+		frame.upper_scale = item.get("upper_scale", sc) if frame.split_l >= 0 else sc
 		frame.u_rot = item.get("upper_rot", item.rot)
 		frame.u_row = item.get("upper_row", row)
 		frame.row_start = row * slices
@@ -782,7 +787,7 @@ func _draw() -> void:
 				var upper := m.split_l >= 0 and i >= m.split_l
 				var origin: Vector2 = m.atlas_origins[(m.upper_start if upper else m.row_start) + i]
 				var pos := m.pos + up_dir * z_h + m.lean_vec * (float(i) * m.inv_max * 5.0)
-				draw_set_transform(pos, m.u_rot if upper else m.rot, m.sc)
+				draw_set_transform(pos, m.u_rot if upper else m.rot, m.upper_scale if upper else m.sc)
 				draw_texture_rect_region(m.atlas_tex, m.dst, Rect2(origin + m.sub.position, m.sub.size),
 					Color(clampf((z_h + Z_MIN_OFFSET) / 320.0, 0.0, 1.0), m.flash, m.holo, m.opacity))
 				continue
@@ -842,7 +847,7 @@ func _draw() -> void:
 				var slope_axis := Vector2.RIGHT + up_dir * float(m.grade)
 				draw_set_transform_matrix(Transform2D(slope_axis * sc.x, Vector2.DOWN * sc.y, layer_pos))
 			else:
-				draw_set_transform(layer_pos, ang_use, sc)
+				draw_set_transform(layer_pos, ang_use, m.upper_scale if is_up else sc)
 			draw_texture_rect_region(a_tex if use_atlas else tex, dst, src, enc)
 			# Progressive dark fracture cracks on damaged destructible doors & movable props (zero extra textures!)
 			var c_stage: int = m.crack_stage
@@ -882,6 +887,7 @@ func _draw_outlines() -> void:
 		var inv_max := 1.0 / float(maxi(1, slices - 1))
 		var split_l: int = item.get("split_layer", -1)
 		var u_rot: float = item.get("upper_rot", item.rot)
+		var upper_scale: Vector2 = item.get("upper_scale", sc) if split_l >= 0 else sc
 		var u_row: int = item.get("upper_row", row)
 		var i := 0
 		while i < slices:
@@ -892,7 +898,7 @@ func _draw_outlines() -> void:
 			var z_h := base_z + float(i) * step
 			var layer_pos: Vector2 = item.pos + up_dir * z_h + lean_vec * (frac * 5.0)
 			var src := Rect2(i * sw + sub.position.x, r_use * sh + sub.position.y, sub.size.x, sub.size.y)
-			_outline_node.draw_set_transform(layer_pos, ang_use, sc)
+			_outline_node.draw_set_transform(layer_pos, ang_use, upper_scale if is_up else sc)
 			_outline_node.draw_texture_rect_region(tex, dst, src, sil_col)
 			i += 1
 
@@ -993,7 +999,7 @@ func _draw_fx() -> void:
 		_fx_node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	for sl in slashes:
-		_fx_node.draw_arc(sl.pos + up_dir * float(sl.z), sl.radius, sl.a0, sl.a1, 10, sl.col, sl.width)
+		_fx_node.draw_arc(sl.pos + up_dir * float(sl.z), sl.radius, sl.a0, sl.a1, 14, sl.col, sl.width)
 
 	# 3. Darkness Auditory Sound-Wave Ripples (zero-cost subtle concentric rings when unseen zombies make noise!)
 	for sr in sound_ripples:

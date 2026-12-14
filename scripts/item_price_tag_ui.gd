@@ -33,12 +33,13 @@ var _shimmer_t: float = 0.0
 var _tag_clock: float = 0.0
 
 var _cur_id: String = ""
+var _cur_durability: int = -1
 var _anchor: Vector2 = Vector2.ZERO
 var _viewport: Vector2 = Vector2(1280.0, 720.0)
 var _cached_item: Dictionary = {}
 
 
-func tick(delta: float, item_id: String, item_name: String, anchor_pos: Vector2, viewport: Vector2) -> void:
+func tick(delta: float, item_id: String, item_name: String, anchor_pos: Vector2, viewport: Vector2, durability: int = -1) -> void:
 	var dt := minf(delta, 0.04)
 	_shimmer_t = fmod(_shimmer_t + dt * 0.45, 1.0)
 	_tag_clock += dt
@@ -47,9 +48,10 @@ func tick(delta: float, item_id: String, item_name: String, anchor_pos: Vector2,
 	var active := not item_id.is_empty()
 	if active:
 		_anchor = anchor_pos
-		if item_id != _cur_id:
+		if item_id != _cur_id or durability != _cur_durability:
 			_cur_id = item_id
-			_cached_item = _build_view_data(item_id, item_name)
+			_cur_durability = durability
+			_cached_item = _build_view_data(item_id, item_name, durability)
 			# Single crisp appear wobble -> settles dead still almost immediately!
 			_open_t = minf(_open_t, 0.25)
 			_open_vel = 5.6
@@ -65,6 +67,7 @@ func tick(delta: float, item_id: String, item_name: String, anchor_pos: Vector2,
 		_open_t = 0.0
 		_open_vel = 0.0
 		_cur_id = ""
+		_cur_durability = -1
 
 	# Rapidly damped one-shot wobble settling to 0.0 (zero continuous swaying!)
 	_swing_vel = UiSpring.step_velocity(_swing, _swing_vel, 0.0, 220.0, 19.0, dt)
@@ -74,7 +77,7 @@ func tick(delta: float, item_id: String, item_name: String, anchor_pos: Vector2,
 		_swing_vel = 0.0
 
 
-func _build_view_data(item_id: String, fallback_name: String) -> Dictionary:
+func _build_view_data(item_id: String, fallback_name: String, inst_durability: int = -1) -> Dictionary:
 	var sp := ItemCatalog.spec(item_id)
 	var rarity := String(sp.get("rarity", "green"))
 	var rdef: Dictionary = WorldData.RARITY_DEFS.get(rarity, WorldData.RARITY_DEFS["green"])
@@ -84,12 +87,24 @@ func _build_view_data(item_id: String, fallback_name: String) -> Dictionary:
 	var vol_txt := String(sp.get("vol_label", "%d格" % int(sp.get("vol", 1))))
 	var tags: Array = sp.get("tags", [])
 	var desc := String(sp.get("desc", "旧城中寻得的物品。"))
+	var dur_txt := ""
+	var dur_broken := false
+	if sp.has("max_durability"):
+		var max_d := int(sp.get("max_durability", 0))
+		if max_d <= 0:
+			dur_txt = "损坏"
+			dur_broken = true
+		else:
+			var cur_d := inst_durability if inst_durability >= 0 else max_d
+			dur_txt = "%d/%d" % [clampi(cur_d, 0, max_d), max_d]
 	return {
 		"name": String(sp.get("name", fallback_name)),
 		"rarity": rarity,
 		"r_col": rdef.col,
 		"val_num": ("—" if val <= 0 else str(val)),
 		"high_tier": rarity in ["purple", "gold", "red"],
+		"dur_txt": dur_txt,
+		"dur_broken": dur_broken,
 		"weight_txt": w_txt,
 		"vol_txt": vol_txt,
 		"tags": tags,
@@ -274,7 +289,42 @@ static func draw_tag_pill(canvas: CanvasItem, font: Font, pos: Vector2, t_str: S
 	return tw
 
 
-func draw_tag(canvas: CanvasItem, global_alpha: float) -> void:
+func _draw_order_rows(cv: CanvasItem, xf: Transform2D, spec: Dictionary, pouch: Array, a: float) -> void:
+	var needs: Dictionary = spec.order_needs
+	var rows := needs.keys()
+	var gold := int(spec.get("order_gold", 0))
+	rows.append("gold_nugget_3" if gold > 0 else spec.order_reward)
+	var x := -CARD_W * 0.5 + PAD_X
+	var ink := Color(0.24, 0.17, 0.11, a)
+	var green := Color(0.08, 0.39, 0.25, a)
+	for i in rows.size():
+		var id := String(rows[i])
+		var reward := i == needs.size()
+		var y := HEADER_H + 39.0 + 28.0 * i
+		var have := 0
+		if not reward:
+			for it in pouch:
+				if it.id == id:
+					have += int(it.get("count", 1))
+		var need := maxi(1, gold) if reward else int(needs[id])
+		var done := not reward and have >= need
+		var color := green if done or reward else ink
+		var name := String(ItemCatalog.spec(id).name)
+		var qty := "×%d" % need if reward else "(%d/%d)" % [have, need]
+		UiStackDraw.draw_icon_fitted(cv, ItemCatalog.hd_tex(id), ItemCatalog.hd_slices(id, 1),
+			xf * Vector2(x + 11, y), 22.0 * xf.x.length(), 0.0, Color(1, 1, 1, a))
+		cv.draw_set_transform_matrix(xf)
+		if reward:
+			cv.draw_line(Vector2(x, y - 14), Vector2(-x, y - 14), ink, 1.0)
+			name = "报酬  " + name
+		cv.draw_string(GameFonts.ui(), Vector2(x + 29, y + 5), name, HORIZONTAL_ALIGNMENT_LEFT, 102, 13, color)
+		cv.draw_string(GameFonts.ui(), Vector2(-x - 69, y + 5), qty, HORIZONTAL_ALIGNMENT_RIGHT, 50, 13, color)
+		if done:
+			cv.draw_line(Vector2(-x - 14, y), Vector2(-x - 10, y + 4), green, 2)
+			cv.draw_line(Vector2(-x - 10, y + 4), Vector2(-x - 2, y - 5), green, 2)
+
+
+func draw_tag(canvas: CanvasItem, global_alpha: float, pouch: Array = [], basket: Rect2 = Rect2()) -> void:
 	if _open_t <= 0.015 or _cached_item.is_empty():
 		return
 	var a := clampf(_open_t * 1.25, 0.0, 1.0) * global_alpha
@@ -285,16 +335,23 @@ func draw_tag(canvas: CanvasItem, global_alpha: float) -> void:
 	var title_font := GameFonts.title()
 	var desc_font := GameFonts.narrative()
 	var inner_w := CARD_W - PAD_X * 2.0
-	var desc_lines := _wrap_text(desc_font, String(_cached_item.desc), FONT_DESC, inner_w)
+	var spec := ItemCatalog.spec(_cur_id)
+	var order := spec.has("order_needs")
+	var desc_lines: Array = [] if order else _wrap_text(desc_font, String(_cached_item.desc), FONT_DESC, inner_w)
 	var tags: Array = _cached_item.tags
 	var desc_h := maxf(LINE_H_DESC, float(desc_lines.size()) * LINE_H_DESC)
 	var body_h := 28.0 + desc_h + 12.0
+	if order:
+		body_h = 35.0 + 28.0 * (1 + spec.order_needs.size())
 	var total_h := HEADER_H + body_h
 
 	# Position directly ABOVE the hovered item, clamped cleanly inside viewport!
 	var lift := lerpf(24.0, 62.0, clampf(_open_t, 0.0, 1.10))
 	var top_center := _anchor + Vector2(0.0, -lift - total_h)
 	top_center.x = clampf(top_center.x, CARD_W * 0.5 + 48.0, _viewport.x - CARD_W * 0.5 - 24.0)
+	# Keep the trading portrait and its speech bubble clear of the item details.
+	if basket.has_area() and top_center.x + CARD_W * 0.5 > basket.position.x - 22.0:
+		top_center.x = maxf(CARD_W * 0.5 + 16.0, basket.position.x - CARD_W * 0.5 - 24.0)
 	if top_center.y < TAB_H + TAB_GAP + 18.0:
 		top_center.y = TAB_H + TAB_GAP + 18.0
 
@@ -334,9 +391,23 @@ func draw_tag(canvas: CanvasItem, global_alpha: float) -> void:
 	canvas.draw_line(br + Vector2(-10, 0), br + Vector2(0, -10), border_dark * Color(1, 1, 1, 0.55), 1.0)
 	canvas.draw_rect(lower_rect, border_dark, false, 1.6)
 
-	# Crisp inline icons replacing "重量 / 体积" text: mini iron weight (砝码) + mini backpack (背包)
+	# Crisp inline icons: [Durability] (when applicable) BEFORE [Weight] (砝码) + [Volume] (背包)
 	var mx := left + PAD_X
 	var my := HEADER_H + 13.0
+	var dur_str := String(_cached_item.get("dur_txt", ""))
+	if not dur_str.is_empty():
+		var d_col := Color(0.68, 0.22, 0.20, a) if bool(_cached_item.get("dur_broken", false)) else ink_soft
+		# Mini shield/wrench durability badge icon
+		var sh_pts := PackedVector2Array([
+			Vector2(mx + 1.5, my - 4.0), Vector2(mx + 9.5, my - 4.0),
+			Vector2(mx + 9.5, my + 0.5), Vector2(mx + 5.5, my + 4.8),
+			Vector2(mx + 1.5, my + 0.5),
+		])
+		canvas.draw_colored_polygon(sh_pts, d_col)
+		canvas.draw_line(Vector2(mx + 3.2, my - 1.5), Vector2(mx + 7.8, my - 1.5), Color(0.92, 0.88, 0.78, 0.45 * a), 1.0)
+		mx += 13.0
+		canvas.draw_string(font, Vector2(mx, HEADER_H + 17.0), dur_str, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_META, d_col)
+		mx += font.get_string_size(dur_str, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_META).x + 14.0
 	# 1) Mini iron calibration weight / kettlebell icon (砝码)
 	canvas.draw_arc(Vector2(mx + 5.5, my - 3.5), 2.5, PI, TAU, 10, ink_soft, 1.3)
 	var w_body := PackedVector2Array([
@@ -356,6 +427,8 @@ func draw_tag(canvas: CanvasItem, global_alpha: float) -> void:
 	canvas.draw_rect(Rect2(mx + 2.8, my + 1.2, 5.4, 2.8), Color(0.92, 0.88, 0.78, 0.40 * a))
 	mx += 14.0
 	canvas.draw_string(font, Vector2(mx, HEADER_H + 17.0), String(_cached_item.vol_txt), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_META, ink_soft)
+	if order:
+		_draw_order_rows(canvas, base_xf, spec, pouch, a)
 	for li in desc_lines.size():
 		canvas.draw_string(
 			desc_font,
@@ -383,6 +456,7 @@ func draw_tag(canvas: CanvasItem, global_alpha: float) -> void:
 	_draw_rarity_fastener(canvas, Vector2(right - 22.0, 2.0), rarity, r_col, a)
 
 	# ── 5. IMAGE-3-STYLE AMBER PRICE TAG HANGING DIRECTLY BELOW BOTTOM-LEFT EYELET ──
-	var tag_hole_local := Vector2(left + 12.0, total_h - 6.0)
-	_draw_hanging_price_tag(canvas, base_xf * tag_hole_local, String(_cached_item.val_num), high_tier, a, font)
+	if not order:
+		var tag_hole_local := Vector2(left + 12.0, total_h - 6.0)
+		_draw_hanging_price_tag(canvas, base_xf * tag_hole_local, String(_cached_item.val_num), high_tier, a, font)
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

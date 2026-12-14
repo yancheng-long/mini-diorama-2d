@@ -9,12 +9,15 @@ func run() -> void:
 	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	var g = current_scene
+	test_locomotion()
+	test_rummage_pose(g.hud.backpack.get_player_tex())
 	test_world(g.world)
 	test_chunks()
 	test_store()
 	await test_bag(g.hud.backpack)
 	test_full_storage(g)
 	test_trade(g)
+	test_order_merchants(g)
 	print("PASS storage rollback, trade cancellation, spatial, shade, persistence, inventory and drag")
 	# Drain deferred audio frees in real time even when --fixed-fps is used.
 	unload_current_scene()
@@ -22,6 +25,268 @@ func run() -> void:
 		await process_frame
 		OS.delay_msec(10)
 	quit()
+
+
+func test_rummage_pose(outfit: Texture2D) -> void:
+	var pose := preload("res://scripts/rummage_pose.gd").new()
+	pose.start(outfit, true)
+	var shared := pose.texture
+	var brace := pose.support
+	var idle := pose.hand
+	for target in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		pose.update(outfit, true, target, "water", 0.0, 0.0, 0.0, 0.5)
+		assert(pose.texture == shared and pose.support == brace)
+		assert(pose.item_id.is_empty())
+		if target.x != 0.0:
+			assert((idle.y - pose.hand.y) * target.x > 0.0)
+		else:
+			assert((idle.z - pose.hand.z) * target.y > 0.0)
+	pose.update(outfit, true, Vector2.ZERO, "water", 1.0, 0.0, 0.0, 0.5)
+	assert(pose.item_id == "water" and pose.hand.z > idle.z)
+	pose.start(outfit, false)
+	assert(pose.item_id.is_empty() and pose.support != brace)
+	pose.start(outfit, true)
+	assert(pose.hand == idle and pose.support == brace)
+	print("PASS shared rummage pose, hand tracking and reset")
+
+
+func test_order_merchants(g) -> void:
+	var needs := {"water": 2, "sponge": 1}
+	var loose := [{"id": "water", "count": 1}, {"id": "water", "count": 3}, {"id": "scrap"}]
+	assert(BackpackUI.OrderSheet.select_goods(needs, loose).is_empty())
+	loose.append({"id": "sponge"})
+	var parts_to_drag := BackpackUI.OrderSheet.select_goods(needs, loose)
+	assert(parts_to_drag.size() == 3)
+	assert(parts_to_drag[0].amount == 1 and parts_to_drag[1].amount == 1)
+	assert(parts_to_drag[2].item.id == "sponge")
+	assert(loose[1].count == 3 and loose.size() == 4)
+	assert(needs.water == 2 and needs.sponge == 1)
+	var supply := g.npc_manager.get_target("order_vendor_supply") as MerchantNpc
+	var repair := g.npc_manager.get_target("order_vendor_repair") as MerchantNpc
+	assert(supply != null and repair != null and supply != repair)
+	# Cancelling before acceptance must reopen the same offer, without a payout.
+	g._open_merchant_trade_now(supply)
+	assert(g.hud.merchant_trade.is_open and g.hud.merchant_trade.is_sell_mode())
+	assert(g.hud.merchant_trade.get_staged_items().size() == 1)
+	assert(g.hud.merchant_trade.get_staged_items()[0].id == supply.order.ticket)
+	g._on_merchant_trade_cancelled()
+	assert(not g.hud.merchant_trade.is_open and supply.order.pickup_id() == supply.order.ticket)
+	assert(not supply.has_traded)
+	for vendor in [supply, repair]:
+		var m := vendor as MerchantNpc
+		assert(m.mode == MerchantNpc.TradeMode.SELL and m.stock_items.size() == 1)
+		var ticket := m.order.ticket
+		var issue := [{"id": ticket, "count": 1}]
+		assert(not m.order.confirm(m.id, [], []))
+		assert(m.order.evaluate(m.id, [], issue).rule_met)
+		assert(m.order.pickup_id() == ticket)
+		assert(m.order.confirm(m.id, [], issue))
+		m.sync_order_stock()
+		assert(m.mode == MerchantNpc.TradeMode.BUY and m.stock_items.is_empty())
+		assert(not m.order.confirm(m.id, [], issue))
+	var test_vendor := MerchantNpc.make_order_vendor("order_supply", Vector2.ZERO, 1)
+	assert(test_vendor.order.confirm(test_vendor.id, [], [{"id": test_vendor.order.ticket}]))
+	test_vendor.sync_order_stock()
+	test_order_drag(g, test_vendor)
+	var basket := [{"id": "water", "count": 2}, {"id": "sponge"}]
+	assert(not supply.order.confirm(supply.id, basket, []))
+	basket.append({"id": repair.order.ticket})
+	assert(not supply.order.confirm(supply.id, basket, []))
+	basket[2].id = supply.order.ticket
+	assert(not supply.order.confirm(repair.id, basket, []))
+	for qty in [0, 1, 3]:
+		basket[0].count = qty
+		assert(not supply.order.confirm(supply.id, basket, []))
+	basket[0].count = 2
+	assert(not supply.order.confirm(supply.id, basket + [{"id": "scrap"}], []))
+	assert(not supply.order.confirm(supply.id, basket + [basket[2]], []))
+	assert(supply.order.evaluate(supply.id, basket, []).payout == 18)
+	assert(supply.order.confirm(supply.id, basket, []))
+	assert(not supply.order.confirm(supply.id, basket, []))
+	assert(supply.order.evaluate(supply.id, basket, []).payout == 0)
+	var parts := [{"id": repair.order.ticket}, {"id": "scrap"}, {"id": "water"}, {"id": "scrap"}]
+	assert(repair.order.confirm(repair.id, parts, []))
+	repair.sync_order_stock()
+	assert(repair.stock_items.size() == 1 and repair.stock_items[0] == "pcb")
+	assert(not repair.order.confirm(repair.id, [], []))
+	assert(not repair.order.confirm(repair.id, [], [{"id": "water"}]))
+	assert(repair.order.confirm(repair.id, [], [{"id": "pcb"}]))
+	assert(not repair.order.confirm(repair.id, [], [{"id": "pcb"}]))
+	repair.sync_order_stock()
+	assert(repair.has_traded and repair.stock_items.is_empty())
+	print("PASS order issuer, exact basket, deferred reward and single payment")
+
+
+func test_order_drag(g, supply: MerchantNpc) -> void:
+	var bp: BackpackUI = g.hud.backpack
+	var ui: MerchantTradeUI = g.hud.merchant_trade
+	g._open_merchant_trade_now(supply)
+	assert(ui.is_open and not ui.is_sell_mode())
+	var original := bp.pouch_items.duplicate(true)
+	var slip := {"id": supply.order.ticket, "uid": 81000, "pos": Vector2.ZERO}
+	var water := {"id": "water", "radius": 20, "vel": Vector2.ZERO, "vrot": 0.0, "vsx": 0.0, "vsy": 0.0, "uid": 81001, "pos": Vector2.ZERO, "count": 3}
+	var sponge := {"id": "sponge", "uid": 81002, "pos": Vector2.ZERO}
+	bp.pouch_items.clear()
+	bp.pouch_items.append(water)
+	bp.pouch_items.append(sponge)
+	bp._dragging = {"source": "pouch", "item": slip}
+	bp._update_order_follow(0.016)
+	assert(bp.pouch_items.size() == 1 and water.count == 1)
+	assert(bp._order_follow.size() == 2 and is_same(bp._order_follow[1].held, sponge))
+	assert(bp._dragging.is_empty() and is_same(bp._order_hand.drag.item, slip))
+	assert(bp._order_hand.pieces.size() == 4)
+	var mouse := Vector2(660, 310)
+	var screen := Vector2(1280, 720)
+	bp._order_hand.tick(1.0 / 60.0, mouse, screen)
+	assert(Vector2(bp._order_hand.pieces[0].vel).length() > 0.0)
+	for frame in 90:
+		bp._order_hand.tick(1.0 / 60.0, mouse, screen)
+	for piece in bp._order_hand.pieces:
+		assert(Vector2(piece.pos).distance_to(mouse + Vector2(piece.offset)) < 0.5)
+		assert(absf(float(piece.lift) - 1.08) < 0.01)
+	bp._clear_order_follow()
+	assert(bp.pouch_items.size() == 2 and water.count == 3 and bp.pouch_items[1].uid == 81002)
+	# Drop within one tick, without waiting for the follow animation to finish.
+	assert(ui._release_delivery(ui._anchor_rect().get_center()))
+	assert(bp._dragging.is_empty() and bp._order_follow.is_empty())
+	assert(bp.pouch_items.size() == 1 and water.count == 1)
+	assert(ui.get_staged_items().is_empty() and supply.order.is_complete())
+	assert(ui.is_celebrating() and ui._fly_items.size() == 3)
+	assert(bp._order_hand.drag.is_empty() and bp._order_hand.pieces.is_empty())
+	assert(not ui._release_delivery(ui._anchor_rect().get_center()))
+	var wallet: int = g.hud.gold_hud.gold
+	assert(ui.settled and ui.collecting and supply.rewards.size() == 4)
+	for frame in 15:
+		ui._process(0.05)
+	assert(ui.is_celebrating() and ui.get_staged_items().is_empty())
+	for frame in 20:
+		ui._process(0.05)
+	assert(ui.is_open and not ui.is_celebrating() and g.hud.gold_hud.gold == wallet)
+	assert(is_same(ui.get_staged_items(), supply.rewards))
+	hover_reward(bp, supply)
+	bp.close_bag()
+	assert(not supply.has_traded and supply.rewards.size() == 3)
+	g._open_merchant_trade_now(supply)
+	assert(ui.collecting and ui.get_staged_items().size() == 3)
+	for n in 3:
+		hover_reward(bp, supply)
+	bp._tick_item_focus(0.016)
+	for frame in 60:
+		g.hud.gold_hud._process(0.05)
+	assert(g.hud.gold_hud.gold == wallet + 18)
+	bp.close_bag()
+	assert(supply.has_traded)
+	g._open_merchant_trade_now(supply)
+	assert(not ui.is_open)
+	test_item_reward(g)
+	test_buyer_reward(g)
+	bp.pouch_items.clear()
+	bp.pouch_items.assign(original)
+
+
+func test_buyer_reward(g) -> void:
+	var m := MerchantNpc.new()
+	var ui: MerchantTradeUI = g.hud.merchant_trade
+	var bp: BackpackUI = g.hud.backpack
+	var wallet: int = g.hud.gold_hud.gold
+	g._open_merchant_trade_now(m)
+	ui.get_staged_items().append({"id": "scrap", "pos": Vector2.ZERO})
+	ui._process(0.016)
+	var payout := int(ui._evaluate_active_offer().payout)
+	assert(payout > 0)
+	ui._update_buttons(ui._anchor_rect())
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = ui._deal_rect.get_center()
+	ui._input(click)
+	assert(ui.settled and ui.get_staged_items().is_empty() and not m.rewards.is_empty())
+	for frame in 60:
+		ui._process(0.05)
+	assert(ui.is_open and g.hud.gold_hud.gold == wallet)
+	for n in m.rewards.size():
+		hover_reward(bp, m)
+	for frame in 60:
+		g.hud.gold_hud._process(0.05)
+	assert(g.hud.gold_hud.gold == wallet + payout)
+	bp.close_bag()
+	assert(m.has_traded)
+
+
+func hover_reward(bp: BackpackUI, vendor: MerchantNpc) -> void:
+	var count := vendor.rewards.size()
+	bp._container_zone_rects.assign([Rect2(800, 200, 240, 150)])
+	bp._container_rect = bp._container_zone_rects[0]
+	bp._mouse_pos = bp._container_zone_rects[0].get_center() + Vector2(vendor.rewards[0].pos)
+	bp._tick_item_focus(0.016)
+	assert(vendor.rewards.size() == count - 1)
+
+
+func test_item_reward(g) -> void:
+	var bp: BackpackUI = g.hud.backpack
+	var ui: MerchantTradeUI = g.hud.merchant_trade
+	var m := MerchantNpc.make_order_vendor("order_repair", Vector2.ZERO, 1)
+	assert(m.order.confirm(m.id, [], [{"id": m.order.ticket}]))
+	g._open_merchant_trade_now(m)
+	bp.pouch_items.clear()
+	var ticket := {"id": m.order.ticket, "uid": 91000, "pos": Vector2.ZERO}
+	bp.pouch_items.append(ticket)
+	assert(ui._submit_delivery(ticket, false) != "" and not ui.settled)
+	bp.pouch_items.append({"id":"scrap", "uid":91001, "count":2, "pos":Vector2.ZERO})
+	bp.pouch_items.append({"id":"water", "uid":91002, "pos":Vector2.ZERO})
+	assert(ui._submit_delivery(ticket, false) == "")
+	assert(m.rewards.size() == 1 and m.rewards[0].id == "pcb")
+	for attempt in 2:
+		for frame in 40:
+			ui._process(0.05)
+		bp._container_zone_rects.assign([Rect2(800, 200, 240, 150)])
+		bp._container_rect = bp._container_zone_rects[0]
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = bp._container_rect.get_center()
+		bp._gui_input(click)
+		assert(bp.is_dragging() and m.rewards.is_empty())
+		if attempt == 0:
+			bp.close_bag()
+			assert(m.rewards.size() == 1 and not m.has_traded)
+			g._open_merchant_trade_now(m)
+		else:
+			click.pressed = false
+			click.position = bp._pouch_rect.get_center()
+			bp._gui_input(click)
+			assert(bp.pouch_items.size() == 1 and bp.pouch_items[0].id == "pcb")
+			bp.close_bag()
+			assert(m.has_traded and m.order.is_complete() and m.rewards.is_empty())
+
+
+func test_locomotion() -> void:
+	for fps in [30, 60, 120]:
+		var gait := preload("res://scripts/locomotion_pose.gd").new()
+		var dt := 1.0 / float(fps)
+		var previous_lift := -1.0
+		for mode in 3:
+			var peak := 0.0
+			var rows := {}
+			var contacts := 0
+			for i in fps * 2:
+				var speed := float([74.0, 102.0, 142.8][mode])
+				var phase := gait.phase
+				gait.advance(dt, Vector2.RIGHT * speed * dt, mode > 0, mode == 2, false)
+				assert(fposmod(gait.phase - phase, 1.0) <= 2.66 * dt)
+				rows[gait.row] = true
+				if gait.landed:
+					contacts += 1
+				peak = maxf(peak, gait.lift)
+			assert(rows.size() == 8 and not rows.has(0))
+			assert(contacts >= 6 and contacts <= 10)
+			assert(peak > previous_lift)
+			previous_lift = peak
+		for i in fps:
+			gait.advance(dt, Vector2.ZERO, true, true, false)
+			assert(gait.row == 0 and not gait.landed)
+		assert(gait.lean == Vector2.ZERO and gait.lift == 0.0 and gait.stride_scale == 1.0)
+	print("PASS locomotion at 30, 60 and 120 FPS")
 
 
 func test_world(world: WorldData) -> void:

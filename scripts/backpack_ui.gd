@@ -16,6 +16,7 @@ signal container_item_taken(item_id: String, count: int)
 signal container_item_stored(item_id: String, count: int)
 signal container_zone_revealed
 signal collectible_revealed(rarity: String)
+signal settled_drop_rejected(item: Dictionary, drop_pos: Vector2)
 signal item_inspect_requested(item_info: Dictionary)
 signal currency_collected(screen_pos: Vector2, amount: int, tex: Texture2D, slices: int)
 
@@ -85,8 +86,6 @@ var _fresh_gleams: Array[Dictionary] = []  # One-shot brand-new gleaming sparkle
 # Live player, revolver & flashlight status fed from game_main
 var player_health: int = 100
 var player_outfit_idx: int = 0
-var live_lower_row: int = 0
-var live_upper_row: int = 14
 var player_has_revolver: bool = false
 var revolver_ammo: int = 6
 var revolver_max: int = 6
@@ -157,14 +156,21 @@ var _fl_vkick: float = 0.0
 var _insert_bat_t: float = 0.0
 var _fl_showcase_rect: Rect2 = Rect2()
 
-# Bongo-Cat full-body rummaging + mouse-follow 3D backpack tilt state
-var _char_hand_norm: Vector2 = Vector2(0.0, 0.0)   # (-1..1, -1..1) tracks dragged item inside bag!
-var _char_hand_cur: Vector2 = Vector2(0.0, 0.0)
+var rummage := preload("res://scripts/rummage_pose.gd").new()
+var portrait_facing := PI * 0.5
+const OrderSheet = preload("res://scripts/order_sheet.gd")
+var _order_follow: Array[Dictionary] = []
+var _order_hand := preload("res://scripts/order_hand.gd").new()
+var order_submit: Callable
+var _order_menu_item: Dictionary = {}
+var _order_button := Rect2()
+var _order_button_state := StackedButtonHelper.make_state()
+var _order_message := ""
+var _order_until := 0
+var _order_drag_id := ""
 var _char_bounce: float = 0.0
 var _char_vbounce: float = 0.0
-var _char_toss_t: float = 0.0
 var _char_toss_kick: float = 0.0
-var _char_rummage_e: float = 0.0
 var _char_r_hand_pos: Vector2 = Vector2.ZERO
 var _toss_fx: Array[Dictionary] = []               # Low-poly tossed items arcing out of the character's hand!
 var _bag_tilt: Vector2 = Vector2.ZERO              # Smooth mouse-follow 2.5D parallax tilt!
@@ -243,6 +249,8 @@ func open_bag() -> void:
 	if is_open:
 		return
 	is_open = true
+	_char_toss_kick = 0.0
+	rummage.start(get_player_tex(), has_backpack_equipped())
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_dragging = {}
@@ -310,6 +318,10 @@ func close_bag() -> void:
 	_cancel_drag()
 	_cancel_scoop()
 	is_open = false
+	_order_menu_item = {}
+	_order_until = 0
+	_clear_order_follow()
+	rummage.start(get_player_tex(), has_backpack_equipped())
 	turntable_deck.world_mode = false
 	equip_panel.close()
 	active_container = {}
@@ -348,6 +360,10 @@ func get_watch_dock_pos() -> Vector2:
 	if _left_rect.size.x > 10.0:
 		return Vector2(_left_rect.position.x - 42.0, _left_rect.get_center().y + 18.0)
 	return Vector2.ZERO
+
+
+func basket_center(fallback: Rect2) -> Vector2:
+	return fallback.get_center() if _container_zone_rects.is_empty() else _container_zone_rects[0].get_center()
 
 
 func get_container_rect() -> Rect2:
@@ -449,7 +465,7 @@ func add_pouch_item(item_id: String, item_name: String, tex: Texture2D, slices: 
 	var spawn_p := drop_local
 	if spawn_p == Vector2.INF:
 		spawn_p = Vector2(randf_range(-52.0, 52.0), randf_range(-40.0, 44.0))
-	pouch_items.append({
+	var item_dict := {
 		"uid": inventory.next_uid, "id": item_id, "name": item_name,
 		"tex": tex, "slices": slices,
 		"hd_tex": _hd_tex_for(item_id, tex), "hd_slices": int(spec.hd_slices),
@@ -459,7 +475,12 @@ func add_pouch_item(item_id: String, item_name: String, tex: Texture2D, slices: 
 		"sx": 1.24, "sy": 0.78, "vsx": 0.0, "vsy": 0.0, "lift_z": 0.0,
 		"clicks_left": 3 if item_id == "ammo_box" else 0,
 		"is_fake": bool(extra_meta.get("is_fake", false)),
-	})
+	}
+	if extra_meta.has("durability"):
+		item_dict["durability"] = int(extra_meta.get("durability", 0))
+	elif spec.has("max_durability"):
+		item_dict["durability"] = int(spec.get("max_durability", 0))
+	pouch_items.append(item_dict)
 	return true
 
 
@@ -515,6 +536,7 @@ func count_item_total(item_id: String) -> int:
 
 
 func _cancel_drag() -> void:
+	_clear_order_follow()
 	if _dragging.is_empty():
 		return
 	var it: Dictionary = _dragging.item
@@ -524,10 +546,13 @@ func _cancel_drag() -> void:
 	elif String(_dragging.source) == "belt" and _hotbar != null:
 		var idx: int = int(_dragging.orig_slot)
 		if idx >= 0 and idx < _hotbar.slots.size():
-			_hotbar.slots[idx] = {
+			var restore_slot := {
 				"id": String(it.id), "name": String(it.name),
 				"tex": it.tex, "slices": int(it.slices), "count": int(_dragging.get("orig_count", 1)),
 			}
+			if it.has("durability"):
+				restore_slot["durability"] = int(it.get("durability", 0))
+			_hotbar.slots[idx] = restore_slot
 			_hotbar.queue_redraw()
 	elif String(_dragging.source) == "container" and not active_container.is_empty():
 		var zi: int = int(_dragging.get("orig_zone", -1))
@@ -620,11 +645,6 @@ func _process(delta: float) -> void:
 	# Bongo-Cat portrait spring physics!
 	_char_vbounce = UiSpring.step_velocity(_char_bounce, _char_vbounce, 0.0, 210.0, 14.0, dt)
 	_char_bounce += _char_vbounce * dt
-	_char_hand_cur = _char_hand_cur.lerp(_char_hand_norm, minf(1.0, dt * 18.0))
-	var hand_spd := (_char_hand_norm - _char_hand_cur).length()
-	_char_rummage_e = lerpf(_char_rummage_e, clampf(hand_spd * 3.8 + (0.65 if not _dragging.is_empty() else 0.0), 0.15, 1.4), minf(1.0, dt * 10.0))
-	var dragging_out := (not _dragging.is_empty()) and (not _bag_rect.grow(16.0).has_point(_mouse_pos)) and (_find_belt_slot_at(_mouse_pos) < 0) and (active_container.is_empty() or not _container_rect.grow(10.0).has_point(_mouse_pos))
-	_char_toss_t = lerpf(_char_toss_t, 1.0 if dragging_out else 0.0, minf(1.0, dt * 12.0))
 	_char_toss_kick = maxf(0.0, _char_toss_kick - dt * 3.8)
 	for i in range(_toss_fx.size() - 1, -1, -1):
 		var tf: Dictionary = _toss_fx[i]
@@ -716,20 +736,46 @@ func _process(delta: float) -> void:
 			sk.col.a = clampf(float(sk.life) / float(sk.max_life), 0.0, 1.0)
 
 	if is_open:
-		_tick_drag_and_scoop(dt)
-		_motion.tick(dt, pouch_items, _pouch_rect, _dragging, _mouse_pos, _anim_clock)
-		_char_hand_norm = _motion.hand
+		if _order_hand.drag.is_empty():
+			_update_order_follow(0.0)
+		if _order_hand.drag.is_empty():
+			_tick_drag_and_scoop(dt)
+		else:
+			_mouse_pos = get_local_mouse_position()
+			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+				_release_order_hand(_mouse_pos)
+			else:
+				_order_hand.tick(dt, _mouse_pos, get_viewport_rect().size)
+		var motion_drag := _dragging if _order_hand.drag.is_empty() else _order_hand.drag
+		_motion.tick(dt, pouch_items, _pouch_rect, motion_drag, _mouse_pos, _anim_clock)
 		_char_vbounce += _motion.bounce
+		var dragging_out := (not _dragging.is_empty()) and (not _bag_rect.grow(16.0).has_point(_mouse_pos)) and (_find_belt_slot_at(_mouse_pos) < 0) and (active_container.is_empty() or not _container_rect.grow(10.0).has_point(_mouse_pos))
+		var dragged := "" if _dragging.is_empty() else String(_dragging.item.id)
+		rummage.update(get_player_tex(), has_backpack_equipped(), _motion.hand, dragged, float(dragging_out), _char_toss_kick, _char_bounce, dt)
 
 	_tick_item_focus(dt)
 	if visible:
 		_redraw_all()
 
 
+func _sync_order_item_textures() -> void:
+	for it in pouch_items:
+		var sp := ItemCatalog.spec(String(it.get("id", "")))
+		if not sp.has("order_needs"):
+			continue
+		var ok := not OrderSheet.select_goods(sp.order_needs, pouch_items).is_empty()
+		var want_tex: Texture2D = sp.hd_done_tex if (ok and sp.has("hd_done_tex")) else sp.hd_tex
+		if it.get("hd_tex") != want_tex:
+			it["hd_tex"] = want_tex
+			it.sx = 1.18
+			it.sy = 0.84
+
+
 func _tick_item_focus(dt: float) -> void:
+	_sync_order_item_textures()
 	_focused_pouch_index = -1
 	_focused_container_hit = {}
-	if is_open and not input_blocked and _ctx_menu.is_empty() and _dragging.is_empty() and not _scoop_hold_active and _scoop_items.is_empty():
+	if is_open and not input_blocked and _order_hand.drag.is_empty() and _ctx_menu.is_empty() and _dragging.is_empty() and not _scoop_hold_active and _scoop_items.is_empty():
 		_focused_pouch_index = _find_pouch_item_at(_mouse_pos)
 		if _focused_pouch_index < 0 and not active_container.is_empty():
 			_focused_container_hit = _find_container_item_at(_mouse_pos)
@@ -748,6 +794,7 @@ func _tick_item_focus(dt: float) -> void:
 	var hov_id := ""
 	var hov_name := ""
 	var hov_anchor := _mouse_pos
+	var hov_dur := -1
 	if _focused_pouch_index >= 0 and _focused_pouch_index < pouch_items.size():
 		var pit: Dictionary = pouch_items[_focused_pouch_index]
 		hov_id = String(pit.id)
@@ -762,6 +809,7 @@ func _tick_item_focus(dt: float) -> void:
 		else:
 			hov_name = String(pit.get("name", hov_id))
 			hov_anchor = _pouch_rect.get_center() + Vector2(pit.pos)
+			hov_dur = int(pit.get("durability", -1))
 	elif not _focused_container_hit.is_empty():
 		var cz_idx := int(_focused_container_hit.get("zone_idx", -1))
 		var ci_idx := int(_focused_container_hit.get("item_idx", -1))
@@ -780,6 +828,7 @@ func _tick_item_focus(dt: float) -> void:
 				else:
 					hov_name = String(cit.get("name", hov_id))
 					hov_anchor = _mouse_pos
+					hov_dur = int(cit.get("durability", -1))
 	else:
 		# Rule 23: Also show ItemPriceTagUI when hovering equipment slots OR bottom hotbar slots!
 		var eq_hov := equip_panel.hovered_item_info(_mouse_pos)
@@ -795,15 +844,26 @@ func _tick_item_focus(dt: float) -> void:
 					hov_id = String(bs.id)
 					hov_name = String(bs.get("name", hov_id))
 					hov_anchor = _belt_rects[bi].get_center() if bi < _belt_rects.size() else _mouse_pos
+					hov_dur = int(bs.get("durability", -1))
 	if not hov_id.is_empty() and bool(ItemCatalog.spec(hov_id).get("no_detail_tag", false)):
 		hov_id = ""
-	price_tag.tick(dt, hov_id, hov_name, hov_anchor, get_viewport_rect().size)
+	price_tag.tick(dt, hov_id, hov_name, hov_anchor, get_viewport_rect().size, hov_dur)
 
 
 func _tick_focus_items(items: Array, focused: int, blend: float) -> void:
 	var hl_tag := String(highlight_tag_cb.call()) if highlight_tag_cb.is_valid() else ""
+	var order_needs: Dictionary = {}
+	if focused >= 0 and focused < items.size():
+		var f_id := String(items[focused].get("id", ""))
+		var f_sp := ItemCatalog.spec(f_id)
+		if f_sp.has("order_needs"):
+			order_needs = f_sp.order_needs
 	for index in items.size():
 		var target := FOCUS_ITEM_SCALE if index == focused else 1.0
+		if target <= 1.0 and not order_needs.is_empty():
+			var o_iid := String(items[index].get("id", ""))
+			if order_needs.has(o_iid):
+				target = 1.34 + sin(_anim_clock * 7.0) * 0.06
 		if target <= 1.0 and not hl_tag.is_empty():
 			var iid := String(items[index].get("id", ""))
 			var tgs: Array = ItemCatalog.spec(iid).get("tags", [])
@@ -923,6 +983,55 @@ func _tick_drag_and_scoop(dt: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if is_open and not input_blocked and active_container.get("settled", false) and event is InputEventMouseButton:
+		# After settlement, allow dragging inside the player's own backpack and pulling merchant rewards out,
+		# while preventing dropping anything back into the settled merchant container.
+		_mouse_pos = event.position
+		if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and not _dragging.is_empty():
+			if _bag_rect.grow(10.0).has_point(_mouse_pos):
+				_try_release()
+			elif _container_rect.grow(10.0).has_point(_mouse_pos):
+				if String(_dragging.get("source", "")) == "container":
+					_try_release()
+				elif settled_drop_rejected.get_connections().size() > 0:
+					var rej_it: Dictionary = _dragging.item
+					_dragging = {}
+					settled_drop_rejected.emit(rej_it, _mouse_pos)
+				else:
+					_cancel_drag()
+			else:
+				_cancel_drag()
+			_redraw_all()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_cancel_drag()
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed and _dragging.is_empty():
+			var hit := _find_container_item_at(_mouse_pos)
+			if not hit.is_empty():
+				var it: Dictionary = active_container.zones[hit.zone_idx].items[hit.item_idx]
+				if not ItemCatalog.spec(it.id).has("currency_value"):
+					_try_grab()
+					_drag_pos = _mouse_pos
+					_drag_vel = Vector2.ZERO
+			elif _bag_rect.grow(10.0).has_point(_mouse_pos):
+				_try_grab()
+				_drag_pos = _mouse_pos
+				_drag_vel = Vector2.ZERO
+			elif not _container_rect.grow(24).has_point(_mouse_pos) and not _bag_rect.grow(18).has_point(_mouse_pos):
+				close_bag()
+		accept_event()
+		return
+	if is_open and event is InputEventMouseButton and event.pressed and _order_hand.drag.is_empty() and _dragging.is_empty():
+		if _order_menu_click(event):
+			accept_event()
+			return
+	if is_open and not _order_hand.drag.is_empty():
+		if event is InputEventMouseButton:
+			if event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+				_release_order_hand(event.position)
+			elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+				_cancel_drag()
+		accept_event()
+		return
 	if not is_open or input_blocked:
 		return
 
@@ -1147,6 +1256,8 @@ func _try_grab() -> void:
 			"sx": 1.15, "sy": 0.88, "vsx": 3.0, "vsy": -3.0, "lift_z": 12.0,
 			"clicks_left": 3 if iid == "ammo_box" else 0,
 		}
+		if sl.has("durability"):
+			it["durability"] = int(sl.get("durability", 0))
 		_char_vbounce += 4.0
 		_dragging = {"source": "belt", "orig_slot": bi, "orig_count": orig_cnt, "item": it, "prev_mouse": _mouse_pos, "start_mouse": _mouse_pos}
 		return
@@ -1341,7 +1452,11 @@ func _try_release_scoop() -> void:
 				var spread := Vector2(cos(float(idx) * 2.1), sin(float(idx) * 2.1)) * (6.0 * minf(3.0, float(idx)))
 				var lp := (_mouse_pos - zrect.get_center() + spread).clamp(Vector2(-lim_x, -lim_y), Vector2(lim_x, lim_y))
 				z.items.append({
-					"id": String(it.id), "count": 1, "from_player": (String(entry.source) != "container"), "pos": lp,
+					"id": String(it.id), "count": 1,
+					"uid": int(it.get("uid", -1)),
+					"_owner_player": bool(it.get("_owner_player", false)),
+					"from_player": (String(entry.source) != "container"),
+					"pos": lp,
 					"vel": release_vel + spread * 4.0, "rot": randf_range(-0.35, 0.35),
 					"vrot": randf_range(-4.0, 4.0), "lift": 0.0,
 					"sx": 1.24, "sy": 0.78, "vsx": 0.0, "vsy": 0.0,
@@ -1372,7 +1487,7 @@ func _try_release_scoop() -> void:
 				if String(entry.source) == "container":
 					taken_cnt += 1
 					taken_id = String(it.id)
-			elif String(dst.id) == String(it.id) and String(it.id) != "revolver":
+			elif String(dst.id) == String(it.id) and ItemCatalog.is_stackable(String(it.id)):
 				dst.count = int(dst.count) + 1
 				if String(entry.source) == "container":
 					taken_cnt += 1
@@ -1657,10 +1772,13 @@ func _try_release() -> void:
 		var dst: Dictionary = _hotbar.slots[bi]
 		var from_cont := (String(_dragging.source) == "container")
 		if String(dst.id) == "":
-			_hotbar.slots[bi] = {
+			var new_slot := {
 				"id": String(it.id), "name": String(it.name),
 				"tex": it.tex, "slices": int(it.slices), "count": 1,
 			}
+			if it.has("durability"):
+				new_slot["durability"] = int(it.get("durability", 0))
+			_hotbar.slots[bi] = new_slot
 			_dragging = {}
 			_hotbar.trigger_slot_lock(bi)
 			hotbar_modified.emit()
@@ -1668,7 +1786,7 @@ func _try_release() -> void:
 				container_item_taken.emit(String(it.id), 1)
 			_char_vbounce += 3.5
 			return
-		elif String(dst.id) == String(it.id) and String(it.id) != "revolver":
+		elif String(dst.id) == String(it.id) and ItemCatalog.is_stackable(String(it.id)):
 			dst.count = int(dst.count) + 1
 			_dragging = {}
 			_hotbar.trigger_slot_lock(bi)
@@ -1695,6 +1813,8 @@ func _try_release() -> void:
 				z.items.append({
 					"id": String(it.id),
 					"count": 1,
+					"uid": int(it.get("uid", -1)),
+					"_owner_player": bool(it.get("_owner_player", false)),
 					"from_player": from_player,
 					"pos": local_p,
 					"focus_scale": float(it.get("focus_scale", 1.0)),
@@ -1875,7 +1995,10 @@ func _on_overlay_canvas_draw() -> void:
 	var cv := _overlay_canvas
 	UiStackDraw.draw_dust(cv, _dust_puffs, alpha)
 	equip_panel.draw_panel(cv, alpha, _last_char_feet, _last_char_zoom, _mouse_pos)
-	price_tag.draw_tag(cv, alpha)
+	if not _order_hand.drag.is_empty():
+		_order_hand.draw(cv, alpha)
+	elif not _draw_order_menu(cv, alpha):
+		price_tag.draw_tag(cv, alpha, pouch_items, _container_rect if active_container.get("type", "") == "merchant_suitcase" else Rect2())
 
 	# === 4-WAY DIRECTIONAL VIEWPORT NAVIGATION ARROWS + CONTAINER TITLE (always crisp above fade!) ===
 	if not active_container.is_empty() and _container_rect.size.x > 10.0:
@@ -2075,82 +2198,179 @@ func get_hand_cursor_info() -> Dictionary:
 	return {"pose": 0, "snap_pos": Vector2.ZERO, "has_snap": false}
 
 
+func _clear_order_follow() -> void:
+	if not _order_hand.drag.is_empty():
+		_dragging = _order_hand.drag
+	# An uncommitted group still belongs to the player. Preserve each UID and
+	# all item-specific state, including the remainder of a split stack.
+	for part in _order_follow:
+		var source: Dictionary = part.item
+		if part.split:
+			source["count"] = int(source.get("count", 0)) + int(part.amount)
+		else:
+			pouch_items.insert(mini(int(part.index), pouch_items.size()), source)
+	_reset_order_drag()
+
+
+func _reset_order_drag() -> void:
+	_order_follow.clear()
+	_order_hand.clear()
+	_order_drag_id = ""
+
+
+func _update_order_follow(_dt: float) -> void:
+	if not _order_hand.drag.is_empty():
+		return
+	if _dragging.is_empty() or _dragging.get("source", "") != "pouch":
+		if not _order_drag_id.is_empty():
+			_clear_order_follow()
+		return
+	var id := String(_dragging.item.id)
+	if id != _order_drag_id:
+		_clear_order_follow()
+		_order_drag_id = id
+		var spec := ItemCatalog.spec(id)
+		if spec.has("order_needs") and active_container.get("delivery_ticket", "") == id:
+			var remaining: Dictionary = spec.order_needs.duplicate()
+			var zones: Array = active_container.get("zones", [])
+			if zones.is_empty():
+				return
+			for entry in zones[0].get("items", []):
+				var staged_id := String(entry.get("id", ""))
+				if not remaining.has(staged_id):
+					return
+				var missing := int(remaining[staged_id]) - int(entry.get("count", 1))
+				if missing < 0:
+					return
+				if missing == 0:
+					remaining.erase(staged_id)
+				else:
+					remaining[staged_id] = missing
+			var selected := OrderSheet.select_goods(remaining, pouch_items)
+			for part in selected:
+				var source: Dictionary = part.item
+				part["split"] = int(source.get("count", 1)) > int(part.amount)
+				part["origin"] = _pouch_rect.get_center() + Vector2(source.get("pos", Vector2.ZERO))
+			# Remove from the end so that insertion in original order restores the pouch.
+			for i in range(selected.size() - 1, -1, -1):
+				var part: Dictionary = selected[i]
+				var source: Dictionary = part.item
+				if part.split:
+					source["count"] = int(source.count) - int(part.amount)
+					var split_item := source.duplicate(true)
+					split_item.erase("uid")
+					split_item["count"] = int(part.amount)
+					part["held"] = split_item
+				else:
+					part["held"] = source
+					pouch_items.remove_at(int(part.index))
+			_order_follow = selected
+			if not selected.is_empty() or remaining.is_empty():
+				_order_hand.begin(_dragging, selected, _mouse_pos)
+				_dragging = {}
+				_scoop_hold_active = false
+				_scoop_hold_t = 0.0
+
+
+func _order_menu_click(event: InputEventMouseButton) -> bool:
+	if not _order_menu_item.is_empty():
+		var slip := _order_menu_item
+		_order_menu_item = {}
+		if event.button_index == MOUSE_BUTTON_LEFT and _order_button.has_point(event.position):
+			_try_order(slip, false)
+			return true
+	if event.button_index != MOUSE_BUTTON_RIGHT or not _pouch_rect.grow(24).has_point(event.position):
+		return false
+	for it in pouch_items:
+		var spec := ItemCatalog.spec(String(it.id))
+		if not spec.has("order_needs"):
+			continue
+		var at := _pouch_rect.get_center() + Vector2(it.pos)
+		if at.distance_to(event.position) > maxf(26, float(it.get("radius", 20))):
+			continue
+		_ctx_menu.clear()
+		_order_menu_item = it
+		_order_until = 0
+		var pos := event.position + Vector2(8, 5)
+		_order_button = Rect2(pos.min(get_viewport_rect().size - Vector2(104, 46)), Vector2(94, 34))
+		_redraw_all()
+		return true
+	return false
+
+
+func _draw_order_menu(cv: CanvasItem, alpha: float) -> bool:
+	if not _order_menu_item.is_empty():
+		StackedButtonHelper.draw_button(cv, GameFonts.ui(), _order_button, "交付", _order_button_state,
+			true, Color(0.98, 0.86, 0.46), alpha, 0.0, 13)
+		return true
+	if Time.get_ticks_msec() < _order_until:
+		var pos := _pouch_rect.get_center() - Vector2(125, 20)
+		cv.draw_rect(Rect2(pos, Vector2(250, 40)), Color(0.16, 0.12, 0.09, 0.94))
+		cv.draw_string(GameFonts.ui(), pos + Vector2(0, 26), _order_message, HORIZONTAL_ALIGNMENT_CENTER,
+			250, 14, Color(1, 0.85, 0.55))
+		return true
+	return false
+
+
+func _try_order(slip: Dictionary, in_hand: bool) -> void:
+	_order_message = "请找到签发订单的商人"
+	if order_submit.is_valid():
+		_order_message = String(order_submit.call(slip, in_hand))
+	elif OrderSheet.select_goods(ItemCatalog.spec(String(slip.id)).order_needs, pouch_items).is_empty():
+		_order_message = "物品不足"
+	if not _order_message.is_empty():
+		_order_until = Time.get_ticks_msec() + 1600
+		if in_hand:
+			_cancel_drag()
+	else:
+		_order_until = 0
+	_redraw_all()
+
+
+func _release_order_hand(pointer: Vector2, target_rect: Rect2 = Rect2()) -> bool:
+	if _order_hand.drag.is_empty():
+		return false
+	var zones: Array = active_container.get("zones", [])
+	var rect := get_container_rect() if target_rect.size == Vector2.ZERO else target_rect
+	if zones.is_empty() or not rect.grow(8.0).has_point(pointer):
+		_cancel_drag()
+		_redraw_all()
+		return true
+	_try_order(_order_hand.drag.item, true)
+	return true
+
+
+
+
 func get_player_tex() -> Texture2D:
 	var base_tex: Texture2D = WorldData.TEX_OUTFITS[player_outfit_idx % WorldData.TEX_OUTFITS.size()]
 	return equip_panel.equipment.get_composite_tex(base_tex)
 
 
 func _draw_left_portrait_panel(alpha: float) -> void:
-	# 100% Pure 24-Layer Full-Body Sprite-Stacked Character live-mirroring player pose & worn clothes!
-	var r := _left_rect
-	var eq_prog := equip_panel.get_open_progress()
-	var char_zoom := lerpf(1.0, 1.38, eq_prog)
-	var cx := r.get_center().x + 28.0 * eq_prog
-	var rummage_bob := sin(_anim_clock * 9.5) * 1.8 * _char_rummage_e
-	var base_y := r.end.y - 36.0 - 54.0 * eq_prog + _char_bounce * 2.4 + sin(_anim_clock * 3.0) * 1.1
-
-	var char_tex: Texture2D = get_player_tex()
-	var low_bag_tex: Texture2D = WorldData.TEX_WEAR_BACKPACK
-
-	var toss_amt := clampf(_char_toss_t + _char_toss_kick * 0.75, 0.0, 1.15)
-	var crouch_mul := lerpf(0.90, 0.98, minf(1.0, toss_amt))
-	var char_sc := Vector2(7.8, 7.8) * char_zoom
-	var slice_h := 5.2 * crouch_mul * char_zoom
-	var char_feet := Vector2(cx + _char_hand_cur.x * 2.0, base_y)
-	_last_char_feet = char_feet
-	_last_char_zoom = char_zoom
-
-	# Matching low-poly 6x6x6 backpack resting right on the ground in front of the character!
-	var low_bag_c := char_feet + Vector2(0.0, 22.0)
-	var low_bag_sc := Vector2(7.8, 7.8)
-	var low_bag_step := Vector2(_char_hand_cur.x * 0.25, -4.0)
-
-	# 1. Ground shadow beneath sprite-stacked character & low-poly backpack
-	draw_circle(char_feet + Vector2(0.0, 10.0), 42.0, Color(0.02, 0.03, 0.04, 0.38 * alpha))
-
-	# 2. Full-body 24-layer Sprite-Stacked Character (live lower_row / upper_row!)
-	var sw := float(char_tex.get_width()) / 24.0
-	var sh := float(char_tex.get_height()) / 15.0
-	var dst := Rect2(-sw * 0.5, -sh * 0.5, sw, sh)
-	var lower_rot := PI * 0.5
-	var rummage_sway := sin(_anim_clock * 8.5) * 0.14 * _char_rummage_e
-	var upper_rot := PI * 0.5 + _char_hand_cur.x * 0.34 + rummage_sway - toss_amt * 0.72
-	var lean_vec := Vector2(_char_hand_cur.x * 4.5 - toss_amt * 10.0, 6.0 * (1.0 - toss_amt * 0.55) + rummage_bob)
-
-	for s_i in 12:
-		var frac := float(s_i) / 23.0
-		var lp := char_feet + Vector2(0.0, -float(s_i) * slice_h) + lean_vec * (frac * 0.60)
-		var src := Rect2(float(s_i) * sw, float(live_lower_row) * sh, sw, sh)
-		draw_set_transform(lp, lower_rot, char_sc)
-		draw_texture_rect_region(char_tex, dst, src, Color(1.0, 1.0, 1.0, alpha))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
+	var eq := equip_panel.get_open_progress()
+	var zoom := lerpf(1.0, 1.38, eq)
+	var feet := Vector2(_left_rect.get_center().x + 28.0 * eq, _left_rect.end.y - 78.0 - 54.0 * eq)
+	_last_char_feet = feet
+	_last_char_zoom = zoom
+	var sc := Vector2.ONE * 7.8 * zoom
+	var step := Vector2.UP * sc.y * 0.85
+	var tint := Color(1, 1, 1, alpha)
+	var facing := portrait_facing
+	var forward := Vector2.RIGHT.rotated(facing)
+	var cut := 5
+	draw_circle(feet + forward * 17.0 * zoom, 48.0 * zoom, Color(0.02, 0.03, 0.04, 0.38 * alpha))
+	_draw_stack_slice_range(rummage.texture, rummage.LAYERS, 1, 0, 0, cut, feet, sc, facing, step * rummage.spacing, tint)
 	if has_backpack_equipped():
-		_draw_stack_slice_range(low_bag_tex, 6, 1, 0, 0, 2, low_bag_c, low_bag_sc, PI * 0.5, low_bag_step, Color(1.0, 1.0, 1.0, alpha))
-
-	for s_i in range(12, 24):
-		var frac := float(s_i) / 23.0
-		var lp := char_feet + Vector2(0.0, -float(s_i) * slice_h) + lean_vec * (frac * 1.05)
-		var src := Rect2(float(s_i) * sw, float(live_upper_row) * sh, sw, sh)
-		draw_set_transform(lp, upper_rot, char_sc)
-		draw_texture_rect_region(char_tex, dst, src, Color(1.0, 1.0, 1.0, alpha))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	# Compute exact outstretched hand world-UI anchor from the sprite-stacked upper body (for low-poly toss-out!)
-	var hand_dir := Vector2.RIGHT.rotated(upper_rot)
-	var hand_anchor := char_feet + Vector2(0.0, -14.0 * slice_h) + lean_vec * 0.72 + hand_dir * 46.0
-	_char_r_hand_pos = hand_anchor
-
-	# When dragging an item outside the bag, show the character holding the matching LOW-POLY item in their sprite-stacked hand!
-	if _char_toss_t > 0.12 and not _dragging.is_empty():
-		var did := String(_dragging.item.id)
-		var wtex := _world_tex_for(did)
-		var wslices := _world_slices_for(did)
-		if wtex != null:
-			_draw_stack_slice_range(wtex, wslices, 1, 0, 0, wslices - 1, hand_anchor, Vector2(5.4, 5.4), upper_rot, Vector2(0.0, -2.6), Color(1.0, 1.0, 1.0, alpha * clampf(_char_toss_t * 1.4, 0.0, 1.0)))
-
-	if has_backpack_equipped():
-		_draw_stack_slice_range(low_bag_tex, 6, 1, 0, 3, 5, low_bag_c, low_bag_sc, PI * 0.5, low_bag_step, Color(1.0, 1.0, 1.0, alpha))
+		var bag := ItemCatalog.world_tex(current_bag_id(), WorldData.TEX_WEAR_BACKPACK)
+		var count := ItemCatalog.world_slices(current_bag_id(), 6)
+		_draw_stack_slice_range(bag, count, 1, 0, 0, count - 1, feet + forward * rummage.BAG_X * sc.x, sc, facing, step, tint)
+	_draw_stack_slice_range(rummage.texture, rummage.LAYERS, 1, 0, cut + 1, rummage.LAYERS - 1, feet, sc, facing, step * rummage.spacing, tint)
+	var wrist := rummage.hand
+	_char_r_hand_pos = feet + Vector2(wrist.x, wrist.y).rotated(facing) * sc.x + step * wrist.z * rummage.spacing
+	if not rummage.item_id.is_empty():
+		var count := _world_slices_for(rummage.item_id)
+		_draw_stack_slice_range(_world_tex_for(rummage.item_id), count, 1, 0, 0, count - 1, _char_r_hand_pos, sc * 0.65, facing, step * 0.65, tint)
 
 	# Active low-poly thrown item arcs flying out of the character's outstretched sprite-stacked hand!
 	for tf in _toss_fx:

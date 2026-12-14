@@ -30,8 +30,12 @@ var stock_items: Array[String] = []
 var price_mul: float = 1.0
 var discount_pct: float = 0.20
 var has_traded: bool = false
+# Authoritative until claimed. The visible basket borrows this array after landing.
+var rewards: Array[Dictionary] = []
 var is_trading: bool = false
 var is_waving_player: bool = false
+const OrderContract = preload("res://scripts/order_contract.gd")
+var order: OrderContract = null
 
 
 func _init() -> void:
@@ -64,6 +68,59 @@ func _init() -> void:
 	pos = WorldData.SHOP_POS + Vector2(-12.0, -2.0)
 	hide_spot = WorldData.SHOP_POS + Vector2(20.0, -11.0)
 	angle = PI * 0.5
+
+
+static func make_order_vendor(ticket: String, offset: Vector2, outfit: int) -> MerchantNpc:
+	var m := MerchantNpc.new()
+	m.order = OrderContract.new(ticket)
+	m.id = m.order.issuer
+	m.display_name = m.order.vendor_name
+	m.outfit_idx = outfit
+	m.tex = WorldData.TEX_OUTFITS[outfit]
+	m.pos = WorldData.SHOP_POS + offset
+	m.home_rect = Rect2(m.pos - Vector2(4, 3), Vector2(8, 6))
+	m.hide_spot = m.pos
+	m.can_die = false
+	m.sync_order_stock()
+	return m
+
+
+func prepare_rewards(gold: int) -> void:
+	assert(rewards.is_empty())
+	var ids: Array[String] = []
+	if order != null and order.phase == order.Phase.REWARD:
+		ids.append(order.reward)
+	for value in [5, 3, 1]:
+		while gold >= value:
+			ids.append("gold_nugget_%d" % value)
+			gold -= value
+	for i in ids.size():
+		var columns := mini(4, ids.size())
+		var offset := Vector2((i % columns - (columns - 1) * 0.5) * 45, (floori(i / 4.0) - floori((ids.size()-1) / 4.0) * 0.5) * 38)
+		rewards.append({"id": ids[i], "count": 1, "pos": offset, "vel": Vector2.ZERO,
+			"rot": (i % 3 - 1) * 0.16, "vrot": 0.0, "lift": 0.0, "z_order": i + 1})
+	if not rewards.is_empty():
+		has_traded = false
+
+
+func finish_collection() -> void:
+	if not rewards.is_empty():
+		return
+	if order != null and order.phase == order.Phase.REWARD:
+		order.confirm(id, [], [{"id": order.reward}])
+	has_traded = true
+
+
+func sync_order_stock() -> void:
+	if order == null:
+		return
+	stock_items.clear()
+	mode = TradeMode.BUY
+	if order.is_pickup():
+		mode = TradeMode.SELL
+		stock_items.append(order.pickup_id())
+	has_traded = order.is_complete() and rewards.is_empty()
+	want_tag = order.action_label()
 
 
 static func make_seller() -> MerchantNpc:

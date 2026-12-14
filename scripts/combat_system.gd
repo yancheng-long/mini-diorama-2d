@@ -37,6 +37,20 @@ var reload_round_t: float = 0.0
 var muzzle_flash_t: float = 0.0
 var muzzle_pos: Vector2 = Vector2.ZERO
 
+# Charged melee Fire Axe transient state (CombatSystem owns charge/swing timing; Hotbar owns item durability)
+var axe_charging: bool = false
+var axe_auto_release: bool = false
+var axe_charge_t: float = 0.0
+var axe_item_id: String = ""
+var axe_recovery_t: float = 0.0
+var axe_swing_t: float = 0.0
+const AXE_SWING_DUR := 0.16
+var axe_swing_dir: Vector2 = Vector2.RIGHT
+const AXE_REACH := 30.0
+const AXE_HALF_RAD := deg_to_rad(60.0) # Exact 120-degree front arc
+const AXE_COS_HALF := 0.5              # cos(60°)
+const AXE_MAX_NOISE := 290.0           # Highest noise tier (matches gunshot full alert)
+
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_idx: int = 0
 var _world: WorldData
@@ -100,6 +114,10 @@ func get_reload_progress() -> float:
 func tick(delta: float, has_hotbar_ammo: Callable = Callable(), consume_hotbar_ammo: Callable = Callable()) -> void:
 	fire_delay = maxf(0.0, fire_delay - delta)
 	muzzle_flash_t = maxf(0.0, muzzle_flash_t - delta)
+	axe_recovery_t = maxf(0.0, axe_recovery_t - delta)
+	axe_swing_t = maxf(0.0, axe_swing_t - delta)
+	if axe_charging:
+		axe_charge_t += delta
 	if reloading_one:
 		if ammo[selected] >= AMMO_LIMITS[selected] or (has_hotbar_ammo.is_valid() and not bool(has_hotbar_ammo.call())):
 			reloading_one = false
@@ -291,6 +309,158 @@ func melee(player_pos: Vector2, player_angle: float, is_kick: bool) -> Dictionar
 	return {
 		"hitstop": 0.044 if is_kick else 0.034,
 		"shake": 4.6 if is_kick else 3.0,
+		"shake_dir": dir,
+	}
+
+
+func begin_axe_charge(item_id: String) -> bool:
+	if axe_recovery_t > 0.0:
+		return false
+	var spec := ItemCatalog.spec(item_id)
+	if not bool(spec.get("is_axe", false)) or int(spec.get("max_durability", 0)) <= 0:
+		return false
+	axe_charging = true
+	axe_auto_release = false
+	axe_charge_t = 0.0
+	axe_item_id = item_id
+	return true
+
+
+func cancel_axe_charge() -> void:
+	axe_charging = false
+	axe_auto_release = false
+	axe_charge_t = 0.0
+	axe_item_id = ""
+
+
+func get_axe_charge_progress() -> float:
+	if not axe_charging:
+		return 0.0
+	var min_c := maxf(0.05, float(ItemCatalog.spec(axe_item_id).get("min_charge", 0.35)))
+	return clampf(axe_charge_t / min_c, 0.0, 1.0)
+
+
+func is_axe_ready() -> bool:
+	if not axe_charging:
+		return false
+	var min_c := maxf(0.05, float(ItemCatalog.spec(axe_item_id).get("min_charge", 0.35)))
+	return axe_charge_t >= min_c
+
+
+func _sector_hits_rect(origin: Vector2, dir: Vector2, r: Rect2, reach: float, cos_half: float) -> bool:
+	var closest := Vector2(clampf(origin.x, r.position.x, r.end.x), clampf(origin.y, r.position.y, r.end.y))
+	var off := closest - origin
+	if off.length_squared() <= 16.0:
+		return true
+	if off.length_squared() > reach * reach:
+		return false
+	return off.normalized().dot(dir) >= cos_half
+
+
+func release_axe(player_pos: Vector2, player_angle: float, base_z: float, has_los: Callable = Callable()) -> Dictionary:
+	if not axe_charging:
+		return {}
+	var spec := ItemCatalog.spec(axe_item_id)
+	var min_c := maxf(0.05, float(spec.get("min_charge", 0.35)))
+	var ready := axe_charge_t >= min_c
+	var dmg := int(spec.get("melee_damage", 0))
+	var struct_dmg := float(spec.get("structure_damage", 0.0))
+	var worn := (axe_item_id == "fire_axe_worn")
+	cancel_axe_charge()
+	if not ready or dmg <= 0:
+		return {}
+
+	var dir := Vector2.RIGHT.rotated(player_angle)
+	axe_recovery_t = 0.34 if not worn else 0.42
+	axe_swing_t = AXE_SWING_DUR
+	axe_swing_dir = dir
+	play_sfx(SFX_SHOTS[2], -11.0, 0.18)
+
+	# Subtle crisp metallic spark flecks along the strike motion (NO explicit 120° range wedge/arc!)
+	var a0 := player_angle - AXE_HALF_RAD * 0.72
+	var a1 := player_angle + AXE_HALF_RAD * 0.72
+	for _sk in 7:
+		var sa := lerpf(a0, a1, float(_sk) / 6.0)
+		var sdir := Vector2.RIGHT.rotated(sa)
+		_renderer.particles.append({
+			"pos": player_pos + sdir * (AXE_REACH * 0.52),
+			"vel": sdir.rotated(0.45) * randf_range(26.0, 58.0),
+			"z": base_z + 13.5, "vz": randf_range(4.0, 16.0),
+			"life": randf_range(0.08, 0.18), "max_life": 0.18,
+			"size": randf_range(1.1, 1.8), "col": Color(0.96, 0.88, 0.66, 0.82),
+		})
+
+	# Snapshot LOS-valid living infected targets BEFORE breaking any door/table
+	var actor_targets: Array[Dictionary] = []
+	for actor in _crowd.residents:
+		if not bool(actor.get("infected", false)) or bool(actor.get("fallen", false)):
+			continue
+		if absf(float(actor.get("climb_z", 0.0)) - base_z) > 16.0:
+			continue
+		var off: Vector2 = Vector2(actor.pos) - player_pos
+		if off.length_squared() <= AXE_REACH * AXE_REACH and (off.length_squared() < 4.0 or off.normalized().dot(dir) >= AXE_COS_HALF):
+			if not has_los.is_valid() or bool(has_los.call(player_pos, Vector2(actor.pos))):
+				actor_targets.append(actor)
+
+	var did_damage := false
+	var broke_obj := false
+
+	# 1. Hit zombies inside the 120° arc
+	for actor in actor_targets:
+		var prev_hp := int(actor.hp)
+		_damage_actor(actor, dmg, dir * (135.0 if not worn else 95.0))
+		if int(actor.hp) < prev_hp:
+			did_damage = true
+
+	# 2. Hit destructibles (anything zombies can break: shop_door, locked apartment doors, room doors, tables!)
+	var pool: Array = []
+	if _crowd._apt != null and _crowd._apt.in_building:
+		pool = _crowd._apt.get_destructibles_on_floor(_crowd._apt.current_floor)
+	elif _world != null and not _world.shop_door.is_empty() and not bool(_world.shop_door.broken) and not _world.door_open:
+		pool = [_world.shop_door]
+	for obj in pool:
+		if bool(obj.get("broken", false)):
+			continue
+		if obj.has("open") and bool(obj.get("open", false)):
+			continue
+		var opos := Vector2(obj.get("pos", obj.get("door_pos", Vector2.ZERO)))
+		var ohalf := Vector2(obj.get("half", Vector2(10.0, 5.0)))
+		var orect := Rect2(opos - ohalf, ohalf * 2.0)
+		if _sector_hits_rect(player_pos, dir, orect, AXE_REACH + 2.0, AXE_COS_HALF):
+			var res := WorldData.apply_destructible_hit(obj, struct_dmg, dir, pool)
+			if bool(res.get("damaged", false)):
+				did_damage = true
+				# Wood/iron splinter burst
+				for _wp in 10:
+					_renderer.particles.append({
+						"pos": opos + Vector2(randf_range(-4, 4), randf_range(-4, 4)),
+						"vel": dir.rotated(randf_range(-0.9, 0.9)) * randf_range(26.0, 74.0),
+						"z": base_z + randf_range(6.0, 18.0), "vz": randf_range(12.0, 36.0),
+						"life": randf_range(0.28, 0.56), "max_life": 0.56,
+						"size": randf_range(1.4, 2.4), "col": Color(0.58, 0.42, 0.26, 0.95),
+					})
+			if bool(res.get("broken_now", false)):
+				broke_obj = true
+				if bool(obj.get("is_shop_door", false)) and _world != null:
+					_world.door_broken = true
+				# MAX noise tier on destruction!
+				_crowd.emit_noise(opos, AXE_MAX_NOISE, base_z, true)
+				play_sfx(SFX_GLASS, -1.5, 0.14)
+
+	# 3. Independent glass panels (skip closed shop door if already processed above)
+	if _world != null:
+		var g_hit := _world.hit_glass_at(player_pos + dir * (AXE_REACH * 0.65), 10.0)
+		if not g_hit.is_empty():
+			did_damage = true
+			broke_obj = true
+			_spawn_glass_shatter(g_hit.pos, dir)
+			_crowd.emit_noise(g_hit.pos, AXE_MAX_NOISE, base_z, true)
+
+	return {
+		"did_damage": did_damage,
+		"broke_obj": broke_obj,
+		"hitstop": (0.065 if not worn else 0.050) if did_damage else 0.0,
+		"shake": (7.0 if not worn else 5.2) if did_damage else 2.2,
 		"shake_dir": dir,
 	}
 

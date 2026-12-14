@@ -40,6 +40,9 @@ const TEX_WORLD_BACKPACK_OLIVE := preload("res://assets/sprites/prop_backpack_ol
 const TEX_WORLD_GOLD_NUGGET_1 := preload("res://assets/sprites/prop_gold_nugget_1.png")
 const TEX_WORLD_GOLD_NUGGET_3 := preload("res://assets/sprites/prop_gold_nugget_3.png")
 const TEX_WORLD_GOLD_NUGGET_5 := preload("res://assets/sprites/prop_gold_nugget_5.png")
+const TEX_WORLD_FIRE_AXE := preload("res://assets/sprites/prop_fire_axe.png")
+const TEX_WORLD_FIRE_AXE_WORN := preload("res://assets/sprites/prop_fire_axe_worn.png")
+const TEX_WORLD_FIRE_AXE_BROKEN := preload("res://assets/sprites/prop_fire_axe_broken.png")
 
 const TEX_UI_WATER_HD := preload("res://assets/sprites/ui_item_water_hd.png")
 const TEX_UI_REVOLVER_HD := preload("res://assets/sprites/ui_item_revolver_hd.png")
@@ -77,6 +80,9 @@ const TEX_UI_ITEM_BACKPACK_OLIVE_HD := preload("res://assets/sprites/ui_item_bac
 const TEX_UI_GOLD_NUGGET_1_HD := preload("res://assets/sprites/ui_item_gold_nugget_1_hd.png")
 const TEX_UI_GOLD_NUGGET_3_HD := preload("res://assets/sprites/ui_item_gold_nugget_3_hd.png")
 const TEX_UI_GOLD_NUGGET_5_HD := preload("res://assets/sprites/ui_item_gold_nugget_5_hd.png")
+const TEX_UI_FIRE_AXE_HD := preload("res://assets/sprites/ui_item_fire_axe_hd.png")
+const TEX_UI_FIRE_AXE_WORN_HD := preload("res://assets/sprites/ui_item_fire_axe_worn_hd.png")
+const TEX_UI_FIRE_AXE_BROKEN_HD := preload("res://assets/sprites/ui_item_fire_axe_broken_hd.png")
 
 const SPECS := {
 	"cassette_player": {
@@ -280,6 +286,28 @@ const SPECS := {
 		"tags": ["衣物", "鞋子", "布面"],
 		"desc": "轻便贴脚的复古软底跑鞋。",
 	},
+	"order_supply": {
+		"name": "补给订单·林姨", "issuer": "order_vendor_supply", "issuer_name": "订单商人·林姨",
+		"order_needs": {"water": 2, "sponge": 1}, "order_gold": 18,
+		"desc": "交给林姨：本单、饮用水 ×2、海绵 ×1。报酬：碎金 ×18。",
+		"vol": 1, "weight_g": 5, "vol_label": "1格", "radius": 19.0,
+		"hd_tex": preload("res://assets/sprites/order_supply_scroll.res"),
+		"hd_done_tex": preload("res://assets/sprites/order_supply_done_scroll.res"),
+		"hd_slices": 4, "hd_scale": 1.55,
+		"world_tex": preload("res://assets/sprites/order_supply_scroll_world.res"), "world_slices": 2,
+		"usable": false, "rarity": "green", "base_value": 0, "tags": ["订单"],
+	},
+	"order_repair": {
+		"name": "维修订单·老周", "issuer": "order_vendor_repair", "issuer_name": "订单商人·老周",
+		"order_needs": {"scrap": 2, "water": 1}, "order_reward": "pcb",
+		"desc": "交给老周：本单、废料 ×2、饮用水 ×1。报酬：电路板 ×1。",
+		"vol": 1, "weight_g": 5, "vol_label": "1格", "radius": 19.0,
+		"hd_tex": preload("res://assets/sprites/order_repair_scroll.res"),
+		"hd_done_tex": preload("res://assets/sprites/order_repair_done_scroll.res"),
+		"hd_slices": 4, "hd_scale": 1.55,
+		"world_tex": preload("res://assets/sprites/order_repair_scroll_world.res"), "world_slices": 2,
+		"usable": false, "rarity": "green", "base_value": 0, "tags": ["订单"],
+	},
 	"backpack": {
 		"vol": 1, "bag_cap": 10, "radius": 64.0, "hd_slices": 16, "hd_scale": 2.25,
 		"world_slices": 6, "hd_tex": TEX_UI_ITEM_BACKPACK_HD, "world_tex": TEX_WORLD_BACKPACK,
@@ -321,6 +349,36 @@ const SPECS := {
 		"usable": false, "name": "碎金", "currency_value": 5, "no_detail_tag": true,
 		"base_value": 5, "weight_g": 40, "vol_label": "货币",
 		"tags": ["货币"], "desc": "废土通用碎金。",
+	},
+	"fire_axe": {
+		"vol": 3, "radius": 42.0, "hd_slices": 6, "hd_scale": 2.45,
+		"world_slices": 2, "hd_tex": TEX_UI_FIRE_AXE_HD, "world_tex": TEX_WORLD_FIRE_AXE,
+		"usable": false, "rarity": "purple", "name": "消防斧",
+		"base_value": 72, "weight_g": 1800, "vol_label": "3格",
+		"tags": ["武器", "近战", "工具"],
+		"desc": "右键蓄力挥击前方120度，一击可斩杀丧尸，也能破拆门与家具。",
+		"is_axe": true, "melee_damage": 4, "structure_damage": 18.0,
+		"max_durability": 12, "min_charge": 0.35, "degrades_to": "fire_axe_worn",
+	},
+	"fire_axe_worn": {
+		"vol": 3, "radius": 42.0, "hd_slices": 6, "hd_scale": 2.45,
+		"world_slices": 2, "hd_tex": TEX_UI_FIRE_AXE_WORN_HD, "world_tex": TEX_WORLD_FIRE_AXE_WORN,
+		"usable": false, "rarity": "purple", "name": "磨损严重的斧子",
+		"base_value": 34, "weight_g": 1800, "vol_label": "3格",
+		"tags": ["武器", "近战", "工具"],
+		"desc": "刃口已卷，蓄力时间翻倍且伤害减半。耐久耗尽后将彻底损坏。",
+		"is_axe": true, "melee_damage": 2, "structure_damage": 9.0,
+		"max_durability": 8, "min_charge": 0.70, "degrades_to": "fire_axe_broken",
+	},
+	"fire_axe_broken": {
+		"vol": 3, "radius": 42.0, "hd_slices": 6, "hd_scale": 2.45,
+		"world_slices": 2, "hd_tex": TEX_UI_FIRE_AXE_BROKEN_HD, "world_tex": TEX_WORLD_FIRE_AXE_BROKEN,
+		"usable": false, "rarity": "purple", "name": "损坏的斧子",
+		"base_value": 8, "weight_g": 1800, "vol_label": "3格",
+		"tags": ["武器", "近战", "工具"],
+		"desc": "柄已断裂，无法继续使用。",
+		"is_axe": true, "melee_damage": 0, "structure_damage": 0.0,
+		"max_durability": 0, "min_charge": 0.0, "degrades_to": "",
 	},
 }
 

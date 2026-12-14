@@ -8,6 +8,13 @@ const SHADER_AIM_MASK := preload("res://shaders/aim_cone_mask.gdshader")
 const SHADER_GROUND := preload("res://shaders/ground_lighting.gdshader")
 const SHADER_RAIN_SCREEN := preload("res://shaders/rain_screen.gdshader")
 const WEAPON_IDS := ["revolver", "pistol", "rifle", "shotgun", "smg"]
+const SPRINT_MUL := 1.40
+const DOUBLE_TAP_MS := 250
+
+var stamina := PlayerStamina.new()
+var _last_shift_ms := -1000
+var _sprint_held := false
+var _stamina_spent_frame := false
 const SFX_PICKUP := preload("res://assets/audio/pickup.wav")
 const SFX_DOOR := preload("res://assets/audio/door_open.wav")
 const SFX_DOOR_BANG := preload("res://assets/audio/door_bang.wav")
@@ -25,8 +32,6 @@ var crowd := CrowdSystem.new()
 var npc_manager := NpcManager.new()
 var _trade_merchant: MerchantNpc = null
 var _trade_phase: String = ""   # "" | "open"
-var _pending_trade_payout: int = 0
-var _delayed_gold_pops: Array[Dictionary] = []
 var _world_view := preload("res://scripts/world_view.gd").new()
 var combat := CombatSystem.new()
 var rv := RvSystem.new()
@@ -85,6 +90,7 @@ var player_terrain_z: float = 0.0
 var _player_vel := Vector2.ZERO
 var _player_angle := 0.6       # Upper body / aim facing (tracks mouse)
 var _lower_angle := 0.6        # Lower body / legs facing (tracks movement direction)
+var _gait := preload("res://scripts/locomotion_pose.gd").new()
 var _player_anim_t := 0.0
 var _player_row := 0           # Lower body animation row
 var _upper_row := 0            # Upper body animation row
@@ -96,6 +102,7 @@ var _step_noise_t := 0.0
 var _stealth_crouch := false
 var _startle_sfx_cd := 0.0
 var _bag_open_delay := 0.0     # Pre-open character rummaging animation timer
+var _axe_pose := preload("res://scripts/axe_pose.gd").new()
 var _player_lean := Vector2.ZERO
 var _player_squash := Vector2.ONE
 var _wear_bag_squash := Vector2.ONE
@@ -225,7 +232,6 @@ func _ready() -> void:
 	hud.backpack.try_drop_lockpick_cb = func(iid: String, sp: Vector2): return hud.lockpick_ui.try_insert_lockpick(iid, sp)
 	hud.merchant_trade.trade_confirmed.connect(_on_merchant_trade_confirmed)
 	hud.merchant_trade.trade_cancelled.connect(_on_merchant_trade_cancelled)
-	hud.merchant_trade.celebration_finished.connect(_on_merchant_trade_celebration_finished)
 	hud.merchant_trade.cancel_animation_finished.connect(_exit_merchant_trade)
 	hud.lockpick_ui.lock_click_sfx.connect(func(c: float): combat.play_sfx(SFX_LOCK_CLICK, lerpf(-9.0, -2.5, c), 0.10))
 	hud.lockpick_ui.door_unlocked.connect(_on_lockpick_door_unlocked)
@@ -243,6 +249,7 @@ func _ready() -> void:
 	hud.backpack.add_pouch_item("moutai", "飞天陈酿", WorldData.TEX_MOUTAI, 5, Vector2(6.0, -14.0), {"is_fake": false})
 	hud.backpack.add_pouch_item("moutai", "飞天陈酿", WorldData.TEX_MOUTAI, 5, Vector2(54.0, 22.0), {"is_fake": true})
 	hud.backpack.add_pouch_item("lockpick", "开锁器", ItemCatalog.world_tex("lockpick"), ItemCatalog.world_slices("lockpick"), Vector2(-18.0, 32.0))
+	hud.backpack.add_pouch_item("fire_axe", "消防斧", ItemCatalog.world_tex("fire_axe"), ItemCatalog.world_slices("fire_axe"), Vector2(22.0, -32.0))
 	hud.backpack.item_inspect_requested.connect(_on_item_inspect_requested)
 	hud.hotbar.backpack_clicked.connect(_toggle_backpack)
 	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
@@ -288,6 +295,8 @@ func _ready() -> void:
 	npc_manager.spawn(LittleGirlNpc.new())
 	npc_manager.spawn(MerchantNpc.new())
 	npc_manager.spawn(MerchantNpc.make_seller())
+	npc_manager.spawn(MerchantNpc.make_order_vendor("order_supply", Vector2(-28, -10), 1))
+	npc_manager.spawn(MerchantNpc.make_order_vendor("order_repair", Vector2(14, 4), 3))
 	peaceful_reset = false
 
 	_cam_pos = player_pos
@@ -424,6 +433,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.quick_wheel.release_and_close()
 			return
 
+	if event is InputEventKey and not event.echo and event.physical_keycode == KEY_SHIFT and not _dead and not rv.driving and not _is_any_modal_ui_open():
+		if event.pressed:
+			# Pressing Shift immediately interrupts axe charge (spent stamina is NOT refunded!)
+			combat.cancel_axe_charge()
+			var now_ms := Time.get_ticks_msec()
+			_sprint_held = (now_ms - _last_shift_ms <= DOUBLE_TAP_MS)
+			_last_shift_ms = -1000 if _sprint_held else now_ms
+		else:
+			_sprint_held = false
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_ESCAPE:
 			if not _drag_table.is_empty():
@@ -548,6 +566,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				if event.pressed:
 					hud.manual_paper.open_manual(rv, hud.backpack.count_item_total("blueprint_rain") > 0)
 					combat.play_sfx(SFX_PICKUP, -5.0, 0.08)
+			elif bool(ItemCatalog.spec(_equipped_id()).get("is_axe", false)):
+				if event.pressed:
+					if stamina.value >= PlayerStamina.AXE_COST and not Input.is_physical_key_pressed(KEY_SHIFT) and not combat.axe_charging:
+						_has_pointer = true
+						combat.begin_axe_charge(_equipped_id())
+				else:
+					if combat.axe_charging:
+						if combat.is_axe_ready():
+							_execute_axe_swing()
+						else:
+							# Tap RMB: automatically finish charging to 100% and release!
+							combat.axe_auto_release = true
 			elif _is_weapon_equipped():
 				_aiming = event.pressed
 				if _aiming:
@@ -597,6 +627,24 @@ func _start_action(kind: String, duration: float) -> void:
 		_player_vel -= _action_dir * 48.0
 	elif kind == "wave":
 		crowd.alert(player_pos, 90.0, false)
+
+
+func _show_axe_pose(held_id: String) -> bool:
+	return not _dead and not rv.driving and not hud.backpack.is_open and bool(ItemCatalog.spec(held_id).get("is_axe", false))
+
+
+func _execute_axe_swing() -> void:
+	var ares := combat.release_axe(player_pos, _player_angle, _current_actor_z(), Callable(self, "_has_line_of_sight"))
+	if not ares.is_empty():
+		_axe_pose.release()
+		_hitstop = maxf(_hitstop, float(ares.get("hitstop", 0.0)))
+		_shake = maxf(_shake, float(ares.get("shake", 0.0)))
+		_shake_dir = ares.get("shake_dir", Vector2.ZERO)
+		if bool(ares.get("did_damage", false)):
+			var d_res := hud.hotbar.spend_selected_durability()
+			if bool(d_res.get("degraded", false)):
+				combat.play_sfx(SFX_PICKUP, -1.5, 0.25)
+				hud.spawn_float_toast(get_viewport().get_visible_rect().size * 0.5 + Vector2(0.0, -56.0), "斧子磨损严重！" if String(d_res.id) == "fire_axe_worn" else "斧子已损坏！", Color("f2c14e") if String(d_res.id) == "fire_axe_worn" else Color("e05248"))
 
 
 func _equipped_id() -> String:
@@ -690,6 +738,8 @@ func _use_blueprint_rain() -> void:
 
 
 func _open_merchant_trade_now(m: MerchantNpc) -> void:
+	if m != null and m.order != null:
+		m.sync_order_stock()
 	if m == null or not m.alive or m.has_traded:
 		return
 	_trade_merchant = m
@@ -700,6 +750,11 @@ func _open_merchant_trade_now(m: MerchantNpc) -> void:
 	var m_tex := preload("res://assets/sprites/ui_merchant_suitcase_hd.png")
 	var m_cont := SearchableContainer.create_instance("merchant_suitcase_" + m.id, "merchant_suitcase", m.pos, Vector2(12, 8), m_tex, m_tex, m_tex)
 	m_cont["name"] = "商人手提箱"
+	if m.order != null:
+		m_cont["name"] = m.display_name + " · " + m.order.action_label()
+		m_cont["order_issuer"] = m.id
+		if not m.order.is_pickup() and not m.order.is_complete():
+			m_cont["delivery_ticket"] = m.order.ticket
 	m_cont["searched_world"] = true
 	m_cont["zones"][0]["state"] = "revealed"
 	var z_items: Array[Dictionary] = []
@@ -721,36 +776,6 @@ func _open_merchant_trade_now(m: MerchantNpc) -> void:
 	combat.play_sfx(SFX_PICKUP, -5.0, 0.08)
 
 
-func _tick_delayed_gold_pops(dt: float) -> void:
-	var i := _delayed_gold_pops.size() - 1
-	while i >= 0:
-		var gp: Dictionary = _delayed_gold_pops[i]
-		gp.delay = float(gp.delay) - dt
-		if float(gp.delay) <= 0.0:
-			var m_ref: MerchantNpc = gp.merchant as MerchantNpc
-			var payout := int(gp.payout)
-			var is_spend := bool(gp.get("spend", false))
-			var head_scr := get_viewport_rect().size * 0.5
-			if m_ref != null:
-				var up_dir := Vector2.UP.rotated(_cam_angle)
-				head_scr = get_viewport().get_canvas_transform() * (m_ref.pos + up_dir * (m_ref.climb_z + 24.0))
-			if payout > 0:
-				var n_fly := clampi(int(ceil(float(payout) / 15.0)), 1, 8)
-				var per_val := int(floor(float(payout) / float(n_fly)))
-				var rem := payout - per_val * n_fly
-				for k in n_fly:
-					var amt := per_val + (rem if k == n_fly - 1 else 0)
-					if amt > 0:
-						var nid := "gold_nugget_5" if amt >= 15 else ("gold_nugget_3" if amt >= 5 else "gold_nugget_1")
-						if is_spend:
-							hud.gold_hud.spend_to(head_scr + Vector2(randf_range(-10.0, 10.0), randf_range(-6.0, 2.0)), amt, ItemCatalog.hd_tex(nid), ItemCatalog.hd_slices(nid))
-						else:
-							hud.gold_hud.collect_from(head_scr + Vector2(randf_range(-10.0, 10.0), randf_range(-6.0, 2.0)), amt, ItemCatalog.hd_tex(nid), ItemCatalog.hd_slices(nid))
-				combat.play_sfx(SFX_PICKUP, -2.0, 0.14)
-			_delayed_gold_pops.remove_at(i)
-		i -= 1
-
-
 func _tick_merchant_trade(_dt: float) -> void:
 	if _trade_merchant == null or _trade_phase.is_empty():
 		return
@@ -759,27 +784,16 @@ func _tick_merchant_trade(_dt: float) -> void:
 
 
 func _on_merchant_trade_confirmed(_btn_pos: Vector2, payout: int) -> void:
-	if payout >= 0 and not hud.merchant_trade.trade_container.is_empty():
-		hud.merchant_trade.trade_container.zones[0].items.clear()
-	# Positive payout = merchant pays player; negative payout = player pays merchant (SELL mode)!
-	_pending_trade_payout = payout
-	if not hud.merchant_trade.is_celebrating():
-		_on_merchant_trade_celebration_finished()
-
-
-func _on_merchant_trade_celebration_finished() -> void:
-	var m := _trade_merchant
-	var payout := _pending_trade_payout
-	_pending_trade_payout = 0
-	_exit_merchant_trade()
-	if payout != 0 and m != null:
-		_delayed_gold_pops.append({"merchant": m, "payout": absi(payout), "spend": payout < 0, "delay": 1.0})
+	var ui := hud.merchant_trade
+	if payout < 0:
+		hud.gold_hud.spend_to(ui._last_port_c, -payout, ItemCatalog.hd_tex("gold_nugget_3"), ItemCatalog.hd_slices("gold_nugget_3"))
+	ui.get_staged_items().clear()
+	ui.begin_receipt(payout)
 
 
 func _on_merchant_trade_cancelled() -> void:
-	# Never lose a confirmed trade's payout/charge if the player closes the bag/moves during celebration!
-	if hud.merchant_trade.is_celebrating() or _pending_trade_payout != 0:
-		_on_merchant_trade_celebration_finished()
+	if hud.merchant_trade.settled:
+		_exit_merchant_trade()
 		return
 	if hud.merchant_trade.is_cancelling():
 		return
@@ -790,6 +804,12 @@ func _on_merchant_trade_cancelled() -> void:
 
 
 func _exit_merchant_trade() -> void:
+	if hud.merchant_trade.collecting and _trade_merchant != null:
+		hud.backpack._cancel_drag()
+		hud.backpack._cancel_scoop()
+		_trade_merchant.finish_collection()
+	if _trade_merchant != null and _trade_merchant.order != null:
+		_trade_merchant.sync_order_stock()
 	if _trade_merchant != null:
 		_trade_merchant.is_trading = false
 		_trade_merchant.is_waving_player = false
@@ -1411,13 +1431,10 @@ func _tick_ui_input(delta: float) -> void:
 			hud.backpack.open_bag()
 
 	if hud.backpack.visible or hud.backpack.is_open:
-		hud.backpack.live_lower_row = _player_row
-		hud.backpack.live_upper_row = _upper_row
 		_sync_backpack()
 	hud.smartwatch.set_metrics(float(health), stress, infection, _hour, _clock_paused)
 	if hud.smartwatch.expanded and hud.quick_wheel.is_open:
 		hud.quick_wheel.is_open = false
-	_tick_delayed_gold_pops(delta)
 	_world_view.tick_hover(delta, _hovered_interact)
 	if hud.item_inspect.is_open:
 		var insp_pose := 2 if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else 0
@@ -1491,11 +1508,24 @@ func _simulate(world_dt: float, delta: float) -> void:
 		var mm := int(floor((_hour - floor(_hour)) * 60.0)) % 60
 		var spd_s := "暂停" if _clock_paused else ("%dx" % int(_time_speed_mul))
 		_dbg_time_label.text = "测试时间 %02d:%02d [%s]" % [hh, mm, spd_s]
+	_stamina_spent_frame = false
+	if combat.axe_charging:
+		if _dead or _equipped_id() != combat.axe_item_id or rv.driving or _is_any_modal_ui_open() or not _drag_table.is_empty():
+			combat.cancel_axe_charge()
+		else:
+			var a_spec := ItemCatalog.spec(combat.axe_item_id)
+			var min_c := maxf(0.05, float(a_spec.get("min_charge", 0.35)))
+			var a_cost := stamina.axe_cost(world_dt, combat.axe_charge_t, min_c, combat.axe_auto_release)
+			if a_cost > 0.0:
+				_stamina_spent_frame = true
+			if not stamina.spend(a_cost):
+				combat.cancel_axe_charge()
 	combat.tick(
 		world_dt,
 		func(): return hud.hotbar.count_item_in_hotbar("ammo") > 0,
 		func(): return hud.hotbar.consume_one_in_hotbar("ammo")
 	)
+	_axe_pose.update(world_dt, combat, _show_axe_pose(_equipped_id()))
 	rv.tick_visuals(delta, player_pos)
 	apt.update(player_pos, world_dt, _renderer.layer_spacing)
 	_rain_timer -= world_dt
@@ -1548,6 +1578,8 @@ func _simulate(world_dt: float, delta: float) -> void:
 		hud.spawn_float_toast(xp_spg, "蓄水过滤海绵已耗尽！请更换新海绵", Color("f26854"))
 	if hud.water_tank.is_open:
 		hud.water_tank.sync_live(rv.rain_water, rv.sponge_durability, hud.backpack.count_item_total("sponge") > 0, _rain_active, rv.water_slosh)
+	if rv.driving or rv.is_in_transit() or hud.backpack.is_open:
+		_gait.reset()
 	if rv.driving:
 		# Hold F for 0.55s to smoothly exit driver's seat (E stays free for camera rotation; RMB toggles headlights)
 		if Input.is_physical_key_pressed(KEY_F) and not hud.radio_menu.is_open:
@@ -1605,15 +1637,12 @@ func _simulate(world_dt: float, delta: float) -> void:
 	elif not hud.backpack.is_open:
 		_tick_player(world_dt)
 	else:
-		# Synchronize in-world character pose with BackpackUI: crouched, leaning forward & rummaging in low-poly bag!
 		_interact_t = maxf(0.0, _interact_t - world_dt)
 		_player_row = 0
-		_upper_row = 14
-		_player_spacing = lerpf(_player_spacing, 0.86, minf(1.0, delta * 10.0))
-		var fwd := Vector2.RIGHT.rotated(_lower_angle)
-		var rummage_sway := sin(_elapsed * 8.5) * 0.16 + hud.backpack._char_hand_cur.x * 0.35
-		_player_angle = lerp_angle(_player_angle, _lower_angle + rummage_sway, minf(1.0, delta * 14.0))
-		_player_lean = _player_lean.lerp(fwd * 1.35, minf(1.0, delta * 10.0))
+		_upper_row = 0
+		_player_spacing = 1.0
+		_player_lean = Vector2.ZERO
+		_player_angle = _lower_angle
 	var sun_active := (_hour >= 6.0 and _hour < 18.0)
 	rv.road_layer = world.terrain.update_road_layer(rv.pos, rv.road_layer)
 	rv.terrain_z = world.terrain.get_elevation(rv.pos, rv.road_layer)
@@ -1695,6 +1724,11 @@ func _update_hud_and_holds(world_dt: float) -> void:
 		hud.update_hover_tooltip(true, xform * tip_world, _hovered_interact.name, _hovered_interact.action, _hovered_interact.in_range, tip_outline, tip_item_id)
 	else:
 		hud.update_hover_tooltip(false, Vector2.ZERO, "", "", false)
+	var st_world := player_pos + up_dir * (_current_actor_z() + 12.0)
+	var ring_pos := xform * st_world
+	var clearance := 13.0 if _show_axe_pose(_equipped_id()) else 9.0
+	ring_pos.x += maxf(0.0, clearance * _cam_zoom - 24.0)
+	hud.stamina_ring.set_state(stamina.ratio(), ring_pos, _stamina_spent_frame and not _dead and not rv.driving, _dead or rv.driving or _is_any_modal_ui_open())
 
 	# Placed RV Turntable: persistent proximity audio + zombie-attracting sound source!
 	if rv.turntable_placed and hud.backpack.turntable_deck.playing:
@@ -1769,6 +1803,10 @@ func _tick_player(delta: float) -> void:
 		try_fire()
 
 	if _dead:
+		_gait.reset()
+		combat.cancel_axe_charge()
+		_sprint_held = false
+		_last_shift_ms = -1000
 		_player_spacing = lerpf(_player_spacing, 0.16, minf(1.0, delta * 7.0))
 		_player_vel = _player_vel.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))
 		_player_row = 0
@@ -1778,9 +1816,27 @@ func _tick_player(delta: float) -> void:
 
 	var raw := Vector2(Input.get_axis("walk_left", "walk_right"), Input.get_axis("walk_up", "walk_down"))
 	_stealth_crouch = (not _dead) and _drag_table.is_empty() and (Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_ALT))
-	var sprinting := (not _stealth_crouch) and Input.is_physical_key_pressed(KEY_SHIFT)
-	var mode := 3 if sprinting else (0 if _stealth_crouch else _speed_mode)
+	var shift_held := Input.is_physical_key_pressed(KEY_SHIFT)
+	if not shift_held:
+		_sprint_held = false
+	var moving_input := raw.length_squared() > 0.01
+	var running := shift_held and moving_input and (not _stealth_crouch) and (not combat.axe_charging) and stamina.value > 0.0
+	var sprinting := running and _sprint_held
+	if running:
+		var drain_rate := PlayerStamina.SPRINT_DRAIN if sprinting else PlayerStamina.RUN_DRAIN
+		_stamina_spent_frame = true
+		if not stamina.spend(drain_rate * delta):
+			running = false
+			sprinting = false
+			_sprint_held = false
+	elif not _stamina_spent_frame:
+		stamina.recover(delta, true)
+	var mode := 3 if running else (0 if _stealth_crouch else _speed_mode)
 	# Smooth ease-out aiming focus (120 deg -> 45 deg) + curved movement deceleration while aiming any weapon!
+	if combat.axe_charging and (_equipped_id() != combat.axe_item_id or rv.driving or _is_any_modal_ui_open() or not _drag_table.is_empty()):
+		combat.cancel_axe_charge()
+	if combat.axe_charging and combat.axe_auto_release and combat.is_axe_ready():
+		_execute_axe_swing()
 	var weapon_aim := _aiming and _is_weapon_equipped() and not _dead
 	if not _is_weapon_equipped():
 		_aiming = false
@@ -1793,7 +1849,8 @@ func _tick_player(delta: float) -> void:
 	var aim_curve := 1.0 - pow(1.0 - clampf(_aim_focus, 0.0, 1.0), 2.4)
 	var aim_spd_mul := lerpf(1.0, 0.50, aim_curve)
 	var world_move := raw.normalized().rotated(_cam_angle) if raw.length_squared() > 0.01 else Vector2.ZERO
-	var target_vel: Vector2 = world_move * float(WorldData.SPEEDS[mode]) * aim_spd_mul * hud.backpack.get_weight_speed_mul() * rv.player_scale
+	var move_spd := float(WorldData.SPEEDS[mode]) * (SPRINT_MUL if sprinting else 1.0)
+	var target_vel: Vector2 = world_move * move_spd * aim_spd_mul * hud.backpack.get_weight_speed_mul() * rv.player_scale
 
 	var action_upper_override := -1
 	var action_lower_override := -1
@@ -1863,6 +1920,7 @@ func _tick_player(delta: float) -> void:
 	var step := _player_vel * delta
 	var col_rad := 4.5 * rv.player_scale
 	if not _drag_table.is_empty():
+		_gait.reset()
 		# Coupled axis-separated drag collision: BOTH player AND table must be clear -> ZERO wall clipping or trapping!
 		var uid := int(_drag_table.unit_id)
 		var tpos := Vector2(_drag_table.pos)
@@ -1906,6 +1964,7 @@ func _tick_player(delta: float) -> void:
 			_player_lean = _player_lean.lerp(Vector2.RIGHT.rotated(grip_ang) * 0.85, minf(1.0, delta * 10.0))
 		_upper_row = 14
 		return
+	var before_step := player_pos
 	if not world.collides(player_pos + Vector2(step.x, 0.0), col_rad, player_road_layer) and not rv.collides_world(player_pos + Vector2(step.x, 0.0), col_rad) and not apt.collides(player_pos + Vector2(step.x, 0.0), col_rad):
 		player_pos.x += step.x
 	if not world.collides(player_pos + Vector2(0.0, step.y), col_rad, player_road_layer) and not rv.collides_world(player_pos + Vector2(0.0, step.y), col_rad) and not apt.collides(player_pos + Vector2(0.0, step.y), col_rad):
@@ -1925,26 +1984,27 @@ func _tick_player(delta: float) -> void:
 	elif _player_vel.length_squared() > 25.0:
 		_player_angle = lerp_angle(_player_angle, _player_vel.angle(), minf(1.0, delta * 16.0))
 
-	var spd := _player_vel.length()
+	var travel := (player_pos - before_step) / maxf(rv.player_scale, 0.01)
+	if action_lower_override >= 0:
+		_gait.reset()
+	else:
+		_gait.advance(delta, travel, running, sprinting, _stealth_crouch)
+	_player_row = _gait.row
 	var target_sp := 0.87 if _stealth_crouch else 1.0
 	_player_spacing = lerpf(_player_spacing, target_sp, minf(1.0, delta * 12.0))
-	if spd > 8.0:
-		if action_lower_override < 0:
-			_lower_angle = lerp_angle(_lower_angle, _player_vel.angle(), minf(1.0, delta * 16.0))
-		_player_anim_t += delta * (6.5 + spd * 0.085)
-		_player_row = 1 + (int(floor(_player_anim_t)) % 8)
-		_player_lean = _player_lean.lerp(_player_vel.normalized() * clampf(spd / 75.0, 0.0, 1.4), minf(1.0, delta * 10.0))
-		if randf() < delta * 10.0:
+	if _gait.row != 0:
+		_lower_angle = lerp_angle(_lower_angle, travel.angle(), minf(1.0, delta * 16.0))
+		if _gait.landed and not _stealth_crouch:
 			_spawn_dust(player_pos, 1)
+	elif action_lower_override < 0:
+		_lower_angle = lerp_angle(_lower_angle, _player_angle, minf(1.0, delta * 12.0))
+	if _player_vel.length_squared() > 64.0:
 		# Periodic footstep noise emission: Ctrl stealth = almost silent (12u), normal walk = 42u, Shift sprint = loud (95u)!
 		_step_noise_t -= delta
 		if _step_noise_t <= 0.0:
 			_step_noise_t = 0.26 if sprinting else (0.55 if _stealth_crouch else 0.42)
 			var n_rad := 95.0 if sprinting else (12.0 if _stealth_crouch else 42.0)
 			crowd.emit_noise(player_pos, n_rad, _current_actor_z(), false)
-	else:
-		_lower_angle = lerp_angle(_lower_angle, _player_angle, minf(1.0, delta * 12.0))
-		_player_row = 0
 
 	if action_lower_override >= 0:
 		_player_row = action_lower_override
@@ -1953,6 +2013,8 @@ func _tick_player(delta: float) -> void:
 	var eq_id := _equipped_id()
 	if _interact_t > 0.0:
 		_upper_row = 14
+	elif _show_axe_pose(_equipped_id()) and (_axe_pose.pull > 0.0 or _axe_pose.age < CombatSystem.AXE_SWING_DUR):
+		_upper_row = 10
 	elif action_upper_override >= 0:
 		_upper_row = action_upper_override
 	elif eq_id == "revolver":
@@ -2720,15 +2782,33 @@ func _render_frame() -> void:
 
 	# Always render the player in world space (including seated at the steering wheel while driving for multiplayer readability!)
 	var p_sc := rv.player_scale
+	var rummaging := hud.backpack.is_open and not _dead and not rv.driving and not rv.is_in_transit()
+	var pose = hud.backpack.rummage
+	if hud.backpack.is_open:
+		# Project the same axis used to draw the actor, including camera rotation.
+		var actor_axis := Vector2.RIGHT.rotated(_lower_angle)
+		hud.backpack.portrait_facing = get_viewport().get_canvas_transform().basis_xform(actor_axis).angle()
 	var p_seated := rv.driving or rv.seat_z_offset > 0.05
 	var p_elev_z := _current_actor_z()
-	var p_base_z := rv.seat_z_offset + p_elev_z
+	var p_base_z := rv.seat_z_offset + p_elev_z + _gait.lift * p_sc
+	var held_id := _equipped_id()
+	var axe_visible := _show_axe_pose(held_id)
+	var p_upper_rot := _player_angle + (_axe_pose.twist if axe_visible else 0.0)
+	if held_id.is_empty() and _upper_row == _player_row and not _aiming:
+		p_upper_rot += _gait.twist
+	var body_lean := _player_lean + _gait.lean
+	var body_spacing := _player_spacing * (1.0 - _gait.compression)
+	if axe_visible:
+		body_lean += _axe_pose.lean.rotated(_player_angle)
+		body_spacing *= 1.0 - _axe_pose.compression
 	_draw_items.append({
-		"tex": hud.backpack.get_player_tex(), "slices": 24, "rows": 15, "row": _player_row,
-		"pos": player_pos, "rot": _lower_angle, "scale": _player_squash * p_sc,
-		"split_layer": 12, "upper_rot": _player_angle, "upper_row": _upper_row,
-		"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
-		"lean_vec": _player_lean * p_sc, "z_offset": p_base_z,
+		"tex": pose.texture if rummaging else hud.backpack.get_player_tex(),
+		"slices": pose.LAYERS if rummaging else 24, "rows": 1 if rummaging else 15, "row": 0 if rummaging else _player_row,
+		"pos": player_pos, "rot": _lower_angle + _gait.hip_turn,
+		"scale": _player_squash * p_sc * Vector2(_gait.stride_scale, 1.0), "upper_scale": _player_squash * p_sc,
+		"split_layer": -1 if rummaging else 12, "upper_rot": p_upper_rot, "upper_row": 0 if rummaging else _upper_row,
+		"spacing_mul": pose.spacing if rummaging else body_spacing, "flash": _player_flash, "outline": 0.0,
+		"lean_vec": body_lean * p_sc, "z_offset": p_base_z,
 		"no_shadow": p_seated or apt.in_building or player_terrain_z > 2.0,
 		"indoor_shadow": (not p_seated) and (apt.in_building or rv.is_point_inside(player_pos) or player_terrain_z > 2.0),
 		"shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
@@ -2738,46 +2818,88 @@ func _render_frame() -> void:
 	if not _dead and not rv.driving and hud.backpack.has_backpack_equipped():
 		var down_dir := Vector2.DOWN.rotated(_cam_angle)
 		var worn_bag_tex := ItemCatalog.world_tex(hud.backpack.current_bag_id(), WorldData.TEX_WEAR_BACKPACK)
-		if hud.backpack.is_open:
+		if rummaging:
 			var front_dir := Vector2.RIGHT.rotated(_lower_angle)
 			_draw_items.append({
-				"tex": worn_bag_tex, "slices": 6, "rows": 1, "row": 0,
-				"pos": player_pos + front_dir * (6.2 * p_sc), "rot": _lower_angle,
+				"tex": worn_bag_tex, "slices": ItemCatalog.world_slices(hud.backpack.current_bag_id(), 6), "rows": 1, "row": 0,
+				"pos": player_pos + front_dir * (pose.BAG_X * p_sc), "rot": _lower_angle,
 				"scale": _wear_bag_squash * p_sc,
 				"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
 				"lean_vec": Vector2.ZERO, "z_offset": p_elev_z, "depth_bias": 0.0,
 				"no_shadow": apt.in_building or player_terrain_z > 2.0, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 			})
 		else:
-			var back_dot := down_dir.dot(-facing_dir)
-			var bag_z := 10.5 * p_sc + p_elev_z
+			var shoulders := Vector2.RIGHT.rotated(p_upper_rot)
+			var back_dot := down_dir.dot(-shoulders)
+			var bag_z := (10.5 * (1.0 - _gait.compression) + _gait.pack_bob + _gait.lift) * p_sc + p_elev_z
 			var bag_bias := -10.5 * p_sc * 0.65 + (0.6 if back_dot > 0.25 else -0.8)
 			_draw_items.append({
-				"tex": worn_bag_tex, "slices": 6, "rows": 1, "row": 0,
-				"pos": player_pos - facing_dir * (1.9 * p_sc), "rot": _player_angle,
+				"tex": worn_bag_tex, "slices": ItemCatalog.world_slices(hud.backpack.current_bag_id(), 6), "rows": 1, "row": 0,
+				"pos": player_pos - shoulders * (1.9 * p_sc) + (body_lean if axe_visible else _gait.lean) * 2.8 * p_sc, "rot": p_upper_rot,
 				"scale": Vector2(_player_squash.x * _wear_bag_squash.x, _player_squash.y * _wear_bag_squash.y) * p_sc,
-				"spacing_mul": _player_spacing, "flash": _player_flash, "outline": 0.0,
-				"lean_vec": _player_lean * p_sc, "z_offset": bag_z, "depth_bias": bag_bias,
+				"spacing_mul": body_spacing, "flash": _player_flash, "outline": 0.0,
+				"lean_vec": Vector2.ZERO if axe_visible else _player_lean * p_sc, "z_offset": bag_z, "depth_bias": bag_bias,
 				"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 			})
 
-	# Render held mineral water bottle OR compact handheld tactical flashlight right in the character's outstretched hand!
-	if not _dead and not rv.driving and _equipped_id() == "water":
-		_draw_items.append({
-			"tex": WorldData.TEX_BOTTLE, "slices": 5, "rows": 1, "row": 0,
-			"pos": player_pos + facing_dir * (5.6 * p_sc), "rot": _player_angle, "scale": Vector2.ONE * p_sc,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
-			"lean_vec": _player_lean * p_sc, "z_offset": 13.5 * p_sc + p_elev_z, "no_shadow": true,
-			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
-		})
-	elif not _dead and not rv.driving and _equipped_id() == "flashlight":
-		_draw_items.append({
-			"tex": ItemCatalog.world_tex("flashlight"), "slices": ItemCatalog.world_slices("flashlight"), "rows": 1, "row": 0,
-			"pos": player_pos + facing_dir * (5.8 * p_sc), "rot": _player_angle, "scale": Vector2.ONE * p_sc,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
-			"lean_vec": _player_lean * p_sc, "z_offset": 13.5 * p_sc + p_elev_z, "no_shadow": true,
-			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
-		})
+	# Render ALL equipped hotbar items in the player's outstretched hand in overhead view!
+	if rummaging and not pose.item_id.is_empty():
+		var wrist: Vector3 = pose.hand
+		var prop := ItemCatalog.world_tex(pose.item_id, null)
+		if prop != null:
+			_draw_items.append({
+				"tex": prop, "slices": ItemCatalog.world_slices(pose.item_id), "rows": 1, "row": 0,
+				"pos": player_pos + Vector2(wrist.x, wrist.y).rotated(_lower_angle) * p_sc,
+				"rot": _lower_angle, "scale": Vector2.ONE * p_sc * 0.65,
+				"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0, "lean_vec": Vector2.ZERO,
+				"z_offset": p_elev_z + wrist.z * pose.spacing * p_sc * _renderer.layer_spacing,
+				"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			})
+	elif not rummaging and not _dead and not rv.driving and not held_id.is_empty() and held_id != "revolver":
+		var hand_origin := player_pos + _gait.lean * (3.0 * p_sc)
+		var hand_z := 13.5 * (1.0 - _gait.compression) * p_sc + p_base_z
+		var held_sp := ItemCatalog.spec(held_id)
+		var right_dir := facing_dir.orthogonal()
+		if axe_visible:
+			# Match the torso displacement at hand height. Keep the prop rigid.
+			var axe_ang := _player_angle + PI + _axe_pose.tool_angle
+			var wrist := _axe_pose.grip.rotated(_player_angle) + body_lean * 3.15
+			var axe_off := (wrist + Vector2.RIGHT.rotated(axe_ang + PI) * 2.45) * p_sc
+			var axe_z := (13.6 * body_spacing + _axe_pose.lift) * p_sc + p_base_z
+			_draw_items.append({
+				"tex": ItemCatalog.world_tex(held_id), "slices": ItemCatalog.world_slices(held_id), "rows": 1, "row": 0,
+				"pos": player_pos + axe_off, "rot": axe_ang, "scale": Vector2.ONE * (p_sc * 1.15),
+				"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+				"lean_vec": Vector2.ZERO, "z_offset": axe_z, "no_shadow": true,
+				"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			})
+		elif held_id == "water":
+			_draw_items.append({
+				"tex": WorldData.TEX_BOTTLE, "slices": 5, "rows": 1, "row": 0,
+				"pos": hand_origin + facing_dir * (5.6 * p_sc), "rot": _player_angle, "scale": Vector2.ONE * p_sc,
+				"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+				"lean_vec": _player_lean * p_sc, "z_offset": hand_z, "no_shadow": true,
+				"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			})
+		elif held_id == "flashlight":
+			_draw_items.append({
+				"tex": ItemCatalog.world_tex("flashlight"), "slices": ItemCatalog.world_slices("flashlight"), "rows": 1, "row": 0,
+				"pos": hand_origin + facing_dir * (5.8 * p_sc), "rot": _player_angle, "scale": Vector2.ONE * p_sc,
+				"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+				"lean_vec": _player_lean * p_sc, "z_offset": hand_z, "no_shadow": true,
+				"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+			})
+		elif not bool(held_sp.get("is_axe", false)):
+			var h_tex := ItemCatalog.world_tex(held_id, null)
+			if h_tex != null:
+				_draw_items.append({
+					"tex": h_tex, "slices": ItemCatalog.world_slices(held_id, 2), "rows": 1, "row": 0,
+					"pos": hand_origin + facing_dir * (5.4 * p_sc) + right_dir * (1.2 * p_sc),
+					"rot": _player_angle, "scale": Vector2.ONE * p_sc,
+					"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0,
+					"lean_vec": _player_lean * p_sc, "z_offset": hand_z, "no_shadow": true,
+					"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+				})
 
 	# Build true 3D dynamic light sources (illuminate sprite stacks, ground & cast swinging night shadows!)
 	var shader_lights: Array[Dictionary] = []

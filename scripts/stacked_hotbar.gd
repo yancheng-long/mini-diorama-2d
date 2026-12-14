@@ -180,11 +180,45 @@ func consume_selected() -> bool:
 		s.tex = null
 		s.slices = 1
 		s.count = 0
+		s.erase("durability")
 	var sp := _slot_springs[selected_index]
 	sp.sx = 0.86
 	sp.sy = 1.14
 	queue_redraw()
 	return true
+
+
+func spend_selected_durability() -> Dictionary:
+	var s := slots[selected_index]
+	var cur_id := String(s.get("id", ""))
+	if cur_id.is_empty():
+		return {"id": "", "durability": 0, "degraded": false}
+	var spec := ItemCatalog.spec(cur_id)
+	if not spec.has("max_durability") or int(spec.get("max_durability", 0)) <= 0:
+		return {"id": cur_id, "durability": 0, "degraded": false}
+	var cur_dur := int(s.get("durability", int(spec.get("max_durability", 0)))) - 1
+	var degraded := false
+	if cur_dur <= 0:
+		var next_id := String(spec.get("degrades_to", ""))
+		if not next_id.is_empty():
+			var next_sp := ItemCatalog.spec(next_id)
+			s.id = next_id
+			s.name = String(next_sp.get("name", next_id))
+			s.tex = ItemCatalog.world_tex(next_id, s.tex)
+			s.slices = ItemCatalog.world_slices(next_id, int(s.slices))
+			s.count = 1
+			s.durability = int(next_sp.get("max_durability", 0))
+			degraded = true
+			cur_id = next_id
+			cur_dur = int(s.durability)
+		else:
+			s.durability = 0
+			cur_dur = 0
+	else:
+		s.durability = cur_dur
+	trigger_slot_lock(selected_index)
+	queue_redraw()
+	return {"id": cur_id, "durability": cur_dur, "degraded": degraded}
 
 
 func find_target_slot(item_id: String, stackable: bool) -> int:
@@ -243,6 +277,11 @@ func _commit_to_slot(idx: int, item_id: String, item_name: String, tex: Texture2
 		s.tex = tex
 		s.slices = slices
 		s.count = 1
+		var spec := ItemCatalog.spec(item_id)
+		if spec.has("max_durability"):
+			s.durability = int(spec.get("max_durability", 0))
+		else:
+			s.erase("durability")
 
 	# Rule 23: crisp lock-in recoil (0.78× -> 1.0×) + flash + procedural dust + sparks!
 	trigger_slot_lock(idx)
