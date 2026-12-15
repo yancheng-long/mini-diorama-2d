@@ -116,15 +116,7 @@ const TEX_GIB_LEG := preload("res://assets/sprites/prop_gib_leg.png")
 const TEX_BLDG_TALL := preload("res://assets/sprites/building_tall.png")
 const TEX_BLDG_MID := preload("res://assets/sprites/building_mid.png")
 const TEX_BLDG_WARM := preload("res://assets/sprites/building_warm.png")
-const TEX_BLDG_YJ_SHOP_1F := preload("res://assets/sprites/bldg_yj_shop_1f.png")
-const TEX_BLDG_YJ_SHOP_MID := preload("res://assets/sprites/bldg_yj_shop_mid.png")
-const TEX_BLDG_YJ_SHOP_ROOF := preload("res://assets/sprites/bldg_yj_shop_roof_gable.png")
-const TEX_BLDG_YJ_VILLA_1F := preload("res://assets/sprites/bldg_yj_villa_1f.png")
-const TEX_BLDG_YJ_VILLA_MID := preload("res://assets/sprites/bldg_yj_villa_mid.png")
-const TEX_BLDG_YJ_VILLA_ROOF := preload("res://assets/sprites/bldg_yj_villa_roof.png")
-const TEX_BLDG_YJ_LOBBY_1F := preload("res://assets/sprites/bldg_yj_lobby_1f.png")
-const TEX_BLDG_YJ_LOBBY_MID := preload("res://assets/sprites/bldg_yj_lobby_mid.png")
-const TEX_BLDG_YJ_LOBBY_ROOF := preload("res://assets/sprites/bldg_yj_lobby_roof.png")
+const Buildings := preload("res://scripts/building_catalog.gd")
 const TEX_BLDG_YJ_LOBBY_GLASS_FRONT := preload("res://assets/sprites/bldg_yj_lobby_glass_front.png")
 const TEX_PROP_TRAPPED_ZOMBIES_4F := preload("res://assets/sprites/prop_trapped_zombies_4f.png")
 const TEX_PHARMACY_FLOOR := preload("res://assets/sprites/pharmacy_floor.png")
@@ -149,6 +141,10 @@ const TEX_CLINIC_OCC := preload("res://assets/sprites/clinic_occ.png")
 const TEX_CLINIC_OCC_OPEN := preload("res://assets/sprites/clinic_occ_open.png")
 const TEX_CLINIC_CABINET_HOVER := preload("res://assets/sprites/clinic_cabinet_hover.png")
 const TEX_APT_BASE_W := preload("res://assets/sprites/apt_base_wing_w.png")
+const CityPlan := preload("res://scripts/city_plan.gd")
+const StreetPlan := preload("res://scripts/street_plan.gd")
+const MarketPlan := preload("res://scripts/market_plan.gd")
+const SlabPlan := preload("res://scripts/slab_plan.gd")
 const TEX_APT_BASE_E := preload("res://assets/sprites/apt_base_wing_e.png")
 const TEX_APT_STAIR_GROUND := preload("res://assets/sprites/apt_stairwell_ground.png")
 const TEX_APT_STAIR_LOWER := preload("res://assets/sprites/apt_stairwell_lower.png")
@@ -250,20 +246,40 @@ const LIGHTING := [
 # Track shadow-casting building/tree footprints for real-time zombie sunlight/shadow detection
 var shadow_casters: Array[Dictionary] = []
 
+var ready_districts: Array[Rect2] = []
 var world_half_w: float = WORLD_LIMIT
 var world_half_h: float = WORLD_LIMIT
 var terrain := TerrainSystem.new()
 var chunks := WorldChunkManager.new()
 
+const Court := preload("res://scripts/residential_court.gd")
+const COURT_GROUND := preload("res://assets/sprites/lane_court_drive.png")
+const GUARD := preload("res://assets/sprites/lane_court_guard.png")
+const GUARD_ROOF := preload("res://assets/sprites/lane_court_guard_roof.png")
+const REFUSE := preload("res://assets/sprites/lane_court_bins.png")
+const HEDGE := preload("res://assets/sprites/lane_court_bed.png")
+const FENCES := {
+	8:preload("res://assets/sprites/lane_court_fence8.png"),
+	72:preload("res://assets/sprites/lane_court_fence72.png"),
+	120:preload("res://assets/sprites/lane_court_fence120.png"),
+	336:preload("res://assets/sprites/lane_court_fence336.png"),
+}
+var court := {}
+var guard_cover := {}
 var static_props: Array[Dictionary] = []
 var trapped_lobbies: Array[Dictionary] = []
 var locked_doors: Array[Dictionary] = []
 var barber := BarberShop.new()
 var enterable_shops: Array[EnterableShop] = []
+var apartments: Array[ApartmentBuildingSystem] = []
 var overpass_deck_visuals: Array[Dictionary] = []
 var overpass_ramp_visuals: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
 var lamps: Array[Vector2] = []
+var lamp_angles := {}
+var west_street := {}
+var south_block := {}
+var south_street := {}
 var power_wire_spans: Array[Array] = []  # Pairs of [Vector2(a), Vector2(b), z_height] connecting real utility poles!
 var bottles: Array[Dictionary] = []
 var ammo_pickups: Array[Dictionary] = []
@@ -327,7 +343,10 @@ static func destructible_spring_fx(obj: Dictionary) -> Dictionary:
 	}
 
 
-func build_district() -> void:
+func build_district(store: WorldChunkStore = null) -> void:
+	if store == null:
+		store = WorldChunkStore.new()
+	apartments.clear()
 	static_props.clear()
 	trapped_lobbies.clear()
 	locked_doors.clear()
@@ -335,6 +354,8 @@ func build_district() -> void:
 	colliders.clear()
 	shadow_casters.clear()
 	lamps.clear()
+	lamp_angles.clear()
+	west_street = {}
 	power_wire_spans.clear()
 	bottles.clear()
 	misc_pickups.clear()
@@ -348,7 +369,7 @@ func build_district() -> void:
 	}
 
 	# Convenience store shadow caster (roof + walls height ~36)
-	shadow_casters.append({"rect": Rect2(84, -169, 96, 70), "height": 36.0})
+	shadow_casters.append({"rect": Rect2(84, -169, 96, 70), "height": 36.0, "view_height": 30.0})
 
 	# --- Enterable 2020s Chinese Corner Convenience Store (NE quadrant, realistic 96x72 footprint) ---
 	for seg in 5:
@@ -435,8 +456,15 @@ func build_district() -> void:
 		{"pos": Vector2(146, -126), "z_offset": 0.0, "collected": false},
 	]
 
-	# 5-story 1980s Chinese residential slab apartment shadow caster (native 1:1 320x164 at (-248, -172)!)
-	shadow_casters.append({"rect": Rect2(-408, -254, 320, 164), "height": 171.0})
+	var original := ApartmentBuildingSystem.new()
+	original.setup()
+	_add_apartment(original, 171.0)
+	var residences := {}
+	for site in SlabPlan.district(store, "--random-residence" in OS.get_cmdline_user_args()):
+		var block := LaneResidence.new()
+		block.build(site)
+		residences[site.id] = block
+		_add_apartment(block, block.roof_deck_z() / .85)
 
 	# Step B2-1 (v2): True 1:1 Wall-to-Wall Yongjia Rd Street-Canyon Clusters (36-slice 1F + 32-slice upper floors!)
 	# NE Yongjia Rd North Terrace (wall-to-wall right beside Convenience Store x=180, facing South rot=0.0!)
@@ -456,12 +484,18 @@ func build_district() -> void:
 	var tree_pts: Array[Vector2] = [
 		Vector2(-118, 200), Vector2(-186, 212), Vector2(-124, 246),
 		Vector2(-228, 232), Vector2(-168, 256), Vector2(-254, 220),
-		Vector2(88, 86), Vector2(-74, -84), Vector2(232, 86), Vector2(-462, -104),
-		Vector2(-438, -228), Vector2(-72, -238), Vector2(68, -118),
+		Vector2(88, 86), Vector2(-74, -84), Vector2(232, 86),
+		Vector2(-444, -247), Vector2(-72, -238), Vector2(68, -118),
 	]
 	var t_rng := RandomNumberGenerator.new()
 	t_rng.seed = 19880917
 	for i in tree_pts.size():
+		# Preserve the remaining district variants after retiring the old west street tree.
+		if i==9:
+			t_rng.randi()
+			t_rng.randf()
+			t_rng.randf()
+			t_rng.randf()
 		var t_tex: Texture2D = TEX_TREE_REAL[t_rng.randi() % TEX_TREE_REAL.size()]
 		var t_sc := t_rng.randf_range(0.82, 1.24)
 		var t_h_mul := t_rng.randf_range(0.82, 1.24)
@@ -475,7 +509,7 @@ func build_district() -> void:
 		var trunk_r := 3.4 * t_sc
 		colliders.append(Rect2(tree_pts[i] - Vector2(trunk_r, trunk_r), Vector2(trunk_r * 2.0, trunk_r * 2.0)))
 		var crown_r := 18.0 * t_sc
-		shadow_casters.append({"rect": Rect2(tree_pts[i] - Vector2(crown_r, crown_r), Vector2(crown_r * 2.0, crown_r * 2.0)), "height": 37.0 * t_h_mul})
+		shadow_casters.append({"rect": Rect2(tree_pts[i] - Vector2(crown_r, crown_r), Vector2(crown_r * 2.0, crown_r * 2.0)), "height": 37.0 * t_h_mul, "crown_height": 43.0 * t_h_mul * t_sc})
 
 	# 4 Corner streetlights
 	var lamp_pts: Array[Vector2] = [
@@ -645,7 +679,7 @@ func build_district() -> void:
 	searchable_containers[searchable_containers.size() - 1]["baked_in_shell"] = true
 	# Like the fridges, the cabinet blocks movement but must not occlude its own interaction point.
 	chunks.register_collider(colliders.pop_back())
-	shadow_casters.append({"rect": Rect2(BarberShop.CORNER + Vector2(2, 4), BarberShop.SIZE - Vector2(4, 7)), "height": 29.75})
+	shadow_casters.append({"rect": Rect2(BarberShop.CORNER + Vector2(2, 4), BarberShop.SIZE - Vector2(4, 7)), "height": 29.75, "view_height": 29.75})
 
 	# Step B2-2: Enterable Yongjia Pharmacy & Old Noodle Shop (wall-to-wall with BarberShop along SW Yongjia Rd!)
 	enterable_shops.clear()
@@ -663,6 +697,7 @@ func build_district() -> void:
 		],
 	}, colliders)
 	enterable_shops.append(pharmacy)
+	chunks.register_shop(pharmacy)
 	_add_searchable_container(
 		"pharmacy_baizi", "glass_display_cabinet", pharmacy.corner + Vector2(68.5, 75.5),
 		Vector2(61, 9), TEX_PHARMACY_CABINET_HOVER, TEX_PHARMACY_CABINET_HOVER, TEX_UI_DISPLAY_CABINET
@@ -671,7 +706,7 @@ func build_district() -> void:
 	p_cont["baked_in_shell"] = true
 	p_cont["world_slices"] = 29
 	chunks.register_collider(colliders.pop_back())
-	shadow_casters.append({"rect": Rect2(pharmacy.corner + Vector2(2, 4), pharmacy.size - Vector2(4, 7)), "height": 29.75})
+	shadow_casters.append({"rect": Rect2(pharmacy.corner + Vector2(2, 4), pharmacy.size - Vector2(4, 7)), "height": 29.75, "view_height": 29.75})
 
 	var noodle := EnterableShop.new()
 	noodle.setup({
@@ -688,6 +723,7 @@ func build_district() -> void:
 		],
 	}, colliders)
 	enterable_shops.append(noodle)
+	chunks.register_shop(noodle)
 	_add_searchable_container(
 		"noodle_freezer", "fridge", noodle.corner + Vector2(94.0, 74.5),
 		Vector2(24, 11), TEX_NOODLE_FREEZER_HOVER, TEX_NOODLE_FREEZER_HOVER, TEX_UI_FRIDGE_HD
@@ -696,7 +732,7 @@ func build_district() -> void:
 	n_cont["baked_in_shell"] = true
 	n_cont["world_slices"] = 23
 	chunks.register_collider(colliders.pop_back())
-	shadow_casters.append({"rect": Rect2(noodle.corner + Vector2(2, 4), noodle.size - Vector2(4, 7)), "height": 29.75})
+	shadow_casters.append({"rect": Rect2(noodle.corner + Vector2(2, 4), noodle.size - Vector2(4, 7)), "height": 29.75, "view_height": 29.75})
 
 	# Step B2-3: 2-Story Enterable Landmark — 圣恩社区门诊部 (north of Convenience Store along N-S Ave!)
 	var clinic := EnterableShop.new()
@@ -715,6 +751,7 @@ func build_district() -> void:
 		],
 	}, colliders)
 	enterable_shops.append(clinic)
+	chunks.register_shop(clinic)
 	_add_searchable_container(
 		"clinic_med_cabinet", "glass_display_cabinet", clinic.corner + Vector2(92.5, 86.5),
 		Vector2(13, 29), TEX_CLINIC_CABINET_HOVER, TEX_CLINIC_CABINET_HOVER, TEX_UI_DISPLAY_CABINET
@@ -723,7 +760,21 @@ func build_district() -> void:
 	c_cont["baked_in_shell"] = true
 	c_cont["world_slices"] = 27
 	chunks.register_collider(colliders.pop_back())
-	shadow_casters.append({"rect": Rect2(clinic.corner + Vector2(4, 2), clinic.size - Vector2(6, 4)), "height": 76.0})
+	shadow_casters.append({"rect": Rect2(clinic.corner + Vector2(4, 2), clinic.size - Vector2(6, 4)), "height": 76.0, "view_height": (clinic.SHELL_SLICES + clinic.roof_slices - 6) * 0.85})
+
+	var approaches := []
+	for plan in MarketPlan.district(store):
+		if plan.mixed:
+			var residence := LaneResidence.new()
+			residence.build(plan.upper)
+			approaches.append(residence.street_entry)
+			for tenant in plan.get("tenants",[plan]):
+				_add_market(tenant,residence)
+				approaches.append(enterable_shops.back().door_center)
+			_add_apartment(residence,residence.roof_deck_z()/.85)
+		else:
+			_add_market(plan)
+			approaches.append(enterable_shops.back().door_center)
 
 	# 3 Collectible mineral water bottles inside the convenience store!
 	# (1 on the checkout counter, 1 in front of the cold drink fridge, 1 by the grocery aisle)
@@ -731,6 +782,16 @@ func build_district() -> void:
 	bottles.append({"id": 1, "pos": Vector2(128, -148), "z_offset": 0.0, "collected": false})
 	bottles.append({"id": 2, "pos": Vector2(134, -126), "z_offset": 0.0, "collected": false})
 
+	for block: LaneResidence in residences.values():
+		if block.has_court:
+			_add_lane_court(block, store, tree_pts)
+	_add_residential_court(residences[SlabPlan.LANE_ID],store,tree_pts)
+	var existing := {"street_lamp":lamps,"tree_real":tree_pts,"yj_hydrant":hyd_pts,"yj_guardrail":[]}
+	for rail in rail_specs:
+		existing.yj_guardrail.append(rail[0])
+	west_street = StreetPlan.west_market(store,approaches,colliders,existing)
+	_add_street(west_street)
+	_build_south(store,existing)
 	for rect in terrain.layer0_colliders:
 		chunks.register_collider(rect, 0)
 	for rect in terrain.layer1_colliders:
@@ -743,6 +804,195 @@ func build_district() -> void:
 		chunks.register_container(i, searchable_containers[i].pos)
 	for caster in shadow_casters:
 		chunks.register_shade(caster, float(caster.height) * 0.85 * MAX_SHADOW_PROJECTION)
+
+
+func _build_south(store:WorldChunkStore,existing:Dictionary) -> void:
+	south_block = CityPlan.south(store)
+	south_street = {}
+	var road:Dictionary = south_block.roads[2]
+	var doors := []
+	var previous := -1
+	for site in south_block.lots:
+		for unit in CityPlan.populate(store,site,previous):
+			_add_market(unit)
+			doors.append(enterable_shops.back().door_center)
+			previous = unit.trade
+	var nearby := existing.duplicate(true)
+	for prop in west_street.props:
+		if prop.id!=StreetPlan.LAMP:
+			nearby[prop.id].append(prop.pos)
+	var delta := Vector2i(road.half,0)
+	var key := store.building_seed(WorldChunkStore.chunk_coord_for(Vector2(road.a)),south_block.id+"/curb")
+	south_street = StreetPlan.plan(road.a+delta,road.b-delta,road.half,-1,doors,[],colliders,nearby,key)
+	_add_street(south_street)
+
+
+func _add_street(street:Dictionary) -> void:
+	if street.is_empty():
+		return
+	var rng := WorldChunkStore.make_rng(street.seed ^ 0x127)
+	for placement in street.props:
+		var id:String = placement.id
+		var pos:Vector2 = placement.pos
+		var angle:float = street.axis.angle()
+		if id==StreetPlan.LAMP:
+			angle = (-street.normal).angle()
+			lamps.append(pos)
+			lamp_angles[pos] = angle
+		elif id==StreetPlan.TREE:
+			angle = rng.randf()*TAU
+		var bundle := WorldPropCatalog.make_prop_bundle(id,pos,angle,rng)
+		static_props.append(bundle.item)
+		colliders.append(bundle.collider)
+		if id==StreetPlan.TREE:
+			var radius := Vector2.ONE*18.0*float(bundle.item.scale.x)
+			bundle.shadow_caster.rect = Rect2(pos-radius,radius*2)
+			bundle.shadow_caster.crown_height = 43.0*bundle.item.spacing_mul*bundle.item.scale.y
+			bundle.shadow_caster.height *= bundle.item.spacing_mul
+		if not bundle.shadow_caster.is_empty():
+			shadow_casters.append(bundle.shadow_caster)
+
+
+func _add_market(plan: Dictionary, block:LaneResidence=null) -> void:
+	var shop := EnterableShop.new()
+	var fixtures: Array[Rect2] = []
+	shop.setup_market(plan,fixtures)
+	enterable_shops.append(shop)
+	chunks.register_shop(shop)
+	if plan.mixed:
+		block.attach_storefront(shop,fixtures)
+	else:
+		for r in fixtures:
+			if r==fixtures.back():
+				chunks.register_collider(r)
+			else:
+				colliders.append(r)
+		for part in shop.footprint:
+			shadow_casters.append({"rect":part,"height":41.0,"view_height":34.85})
+	var trade: Dictionary = MarketPlan.TRADES[shop.trade]
+	var rng := WorldChunkStore.make_rng(plan.seed ^ 0x570c)
+	var proxy := preload("res://assets/sprites/lane_market_cash.png")
+	var desk := SearchableContainer.create_instance(shop.id+"_cash","rv_cabinet",
+		fixtures.back().get_center(),fixtures.back().size*.5,proxy,proxy,TEX_UI_RV_CABINET_HD,rng)
+	desk.merge({"name":trade.name+" · 收银柜","world_slices":14,"baked_in_shell":true,
+		"market_interior":shop},true)
+	for zone in desk.zones:
+		if zone.index==1 and rng.randf()<.42:
+			continue
+		var stock: Array = trade.stock
+		zone.items.append({"id":stock[rng.randi_range(0,stock.size()-1)],"count":1,
+			"pos":Vector2.ZERO,"vel":Vector2.ZERO,"rot":0.0,"lift":0.0,"vrot":0.0,"z_order":1})
+	searchable_containers.append(desk)
+
+
+func _court_part(tex: Texture2D, layers: int, rect: Rect2i, rows := 1, row := 0) -> void:
+	var area := Rect2(rect)
+	static_props.append(_make_item(tex,layers,rows,row,area.get_center(),0.0,1))
+	shadow_casters.append({"rect":area,"height":float(layers)})
+
+
+func _add_residential_court(block: LaneResidence, store: WorldChunkStore, trees: Array[Vector2]) -> void:
+	var seed_value := store.building_seed(WorldChunkStore.chunk_coord_for(block.origin),block.building_id+"/drive")
+	var origin := Vector2i(block.origin)+Court.LANE_OFFSET
+	court = Court.beside_lane(Vector2i(block.origin),block.wings[2].profile,seed_value)
+	guard_cover = {}
+	if court.is_empty():
+		return
+	for obstacle in court.obstacles:
+		colliders.append(Rect2(obstacle))
+	for wall: Rect2i in court.walls:
+		var tex: Texture2D = FENCES[maxi(wall.size.x,wall.size.y)]
+		_court_part(tex,20,Rect2i(origin+wall.position,wall.size))
+	for bed in court.beds:
+		_court_part(HEDGE,19,bed.rect,2,bed.row)
+	_court_part(REFUSE,22,Rect2i(origin+Court.BIN_PAD.position,Court.BIN_PAD.size),2,court.bins)
+	var booth := Rect2i(origin+Court.BOOTH.position,Court.BOOTH.size)
+	_court_part(GUARD,32,booth)
+	guard_cover = _make_item(GUARD_ROOF,7,1,0,Rect2(booth).get_center(),0.0,0)
+	guard_cover.no_shadow = true
+	for car in court.parked:
+		VehicleVisuals.append_traffic_car(static_props,car,.85)
+		shadow_casters.append({"rect":Rect2(car.bounds),"height":20.0 if car.model==0 else 26.0})
+	for p: Vector2i in court.lights:
+		var pos := Vector2(p+origin)
+		var lamp := WorldPropCatalog.make_prop_bundle("street_lamp",pos,(-pos).angle())
+		lamps.append(pos)
+		static_props.append(lamp.item)
+		shadow_casters.append(lamp.shadow_caster)
+	if not court.extra:
+		var pos := Vector2(origin)+Vector2(40,80)
+		var clear: Array[Rect2] = [block.bounds]
+		if WorldPropCatalog.can_place_safely("tree_real",pos,colliders,clear,trees,world_half_w,world_half_h):
+			var tree := WorldPropCatalog.make_prop_bundle("tree_real",pos,0.0,WorldChunkStore.make_rng(seed_value))
+			static_props.append(tree.item)
+			colliders.append(tree.collider)
+			trees.append(pos)
+			var radius := 18.0*float(tree.item.scale.x)
+			tree.shadow_caster.rect = Rect2(pos-Vector2.ONE*radius,Vector2.ONE*radius*2)
+			tree.shadow_caster.crown_height = 43.0*tree.item.spacing_mul*tree.item.scale.y
+			tree.shadow_caster.height *= tree.item.spacing_mul
+			shadow_casters.append(tree.shadow_caster)
+
+
+func _add_lane_court(block: LaneResidence, store: WorldChunkStore, trees: Array[Vector2]) -> void:
+	var key := WorldChunkStore.chunk_coord_for(block.origin)
+	var rng := WorldChunkStore.make_rng(store.building_seed(key, block.building_id + "/court"))
+	var entrance := block.street_entry
+	var clear: Array[Rect2] = [block.bounds, Rect2(entrance - Vector2(22, 0), Vector2(44, 70))]
+	# Keep a straight footpath from the north-south road behind the clinic.
+	var porch_lamp := Vector2(46, 30)
+	var offsets := [porch_lamp, Vector2(-88, 30), Vector2(111, 30),
+			Vector2(-205, -87)]
+	if block.garden:
+		offsets = [porch_lamp, Vector2(-105, 38), Vector2(117, 26), Vector2(-148, 10),
+			Vector2(-149, -64), Vector2(215, -45), Vector2(288, 21), Vector2(379, 16)]
+	for offset: Vector2 in offsets:
+		var lamp := offset == porch_lamp
+		var id := "street_lamp" if lamp else "tree_real"
+		var pos := entrance + offset
+		var placed := lamps if lamp else trees
+		if not WorldPropCatalog.can_place_safely(id, pos, colliders, clear, placed, world_half_w, world_half_h):
+			continue
+		var rot := (-pos).angle() if lamp else rng.randf() * TAU
+		var bundle := WorldPropCatalog.make_prop_bundle(id, pos, rot, rng)
+		placed.append(pos)
+		static_props.append(bundle.item)
+		colliders.append(bundle.collider)
+		if not lamp:
+			var crown := Vector2.ONE * 18.0 * float(bundle.item.scale.x)
+			bundle.shadow_caster.rect = Rect2(pos - crown, crown * 2.0)
+			bundle.shadow_caster.height *= bundle.item.spacing_mul
+			bundle.shadow_caster.crown_height = 43.0 * bundle.item.spacing_mul * bundle.item.scale.y
+		shadow_casters.append(bundle.shadow_caster)
+
+	var pieces := {"lane_plaque": SlabPlan.PLAQUE, "lane_bikes": SlabPlan.RACK}
+	if block.garden:
+		pieces = {"lane_bikes": Rect2i(150, -30, 24, 60)}
+	var unplaced: Array[Vector2] = []
+	for id in pieces:
+		var area: Rect2 = Rect2(pieces[id])
+		area.position += block.origin
+		var pos := area.get_center()
+		if not WorldPropCatalog.can_place_safely(id, pos, colliders, clear, unplaced, world_half_w, world_half_h):
+			continue
+		var bundle := WorldPropCatalog.make_prop_bundle(id, pos, 0, rng)
+		static_props.append(bundle.item)
+		colliders.append(bundle.collider)
+		shadow_casters.append(bundle.shadow_caster)
+
+	# Brick planter walls, seat backs and the gate use the same measurements as the bake.
+	var furniture := SlabPlan.PLANTERS + SlabPlan.SEATS + SlabPlan.GARDEN_WALLS
+	if block.garden:
+		furniture = SlabPlan.GARDEN_BEDS + SlabPlan.GARDEN_SEATS + SlabPlan.GARDEN_RAILS
+	for r: Rect2i in furniture:
+		colliders.append(Rect2(block.origin + Vector2(r.position), r.size))
+
+
+func _add_apartment(block: ApartmentBuildingSystem, height: float) -> void:
+	apartments.append(block)
+	chunks.register_apartment(block)
+	shadow_casters.append({"rect": block.bounds, "height": height, "apartment": block,
+		"swept": block is LaneResidence})
 
 
 func _add_prop_box(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2) -> void:
@@ -781,6 +1031,14 @@ func hit_glass_at(pos: Vector2, radius: float = 4.0) -> Dictionary:
 
 
 func collides(pos: Vector2, radius: float, road_layer: int = 0) -> bool:
+	if not ready_districts.is_empty() and (absf(pos.x)>720 or absf(pos.y)>480):
+		var ready := false
+		for area in ready_districts:
+			if area.has_point(pos):
+				ready = true
+				break
+		if not ready:
+			return true
 	if absf(pos.x) > world_half_w or absf(pos.y) > world_half_h:
 		return true
 	if chunks.collides(pos, radius, road_layer):
@@ -788,9 +1046,8 @@ func collides(pos: Vector2, radius: float, road_layer: int = 0) -> bool:
 	if road_layer == 0:
 		if not barber.door_open and BarberShop.DOOR_RECT.grow(radius).has_point(pos):
 			return true
-		for sh in enterable_shops:
-			if not sh.door_open and sh.door_rect.grow(radius).has_point(pos):
-				return true
+		if chunks.hits_shop_door(pos,radius,enterable_shops):
+			return true
 		if chunks.hits_wall(pos, radius):
 			return true
 		if not door_open and not door_broken:
@@ -913,19 +1170,24 @@ func find_nearest_shadow_spot(from_pos: Vector2, sun_dir: Vector3, rv: RvSystem 
 			signf(proj_dir.x) * (half.x + 7.5) if absf(proj_dir.x) > 0.2 else 0.0,
 			signf(proj_dir.y) * (half.y + 7.5) if absf(proj_dir.y) > 0.2 else 0.0
 		)
+		# Reject only when neither permitted point can beat the incumbent.
+		# The second point remains a fallback for a blocked first point.
+		var bonus := minf(h_val * 1.15, 85.0)
 		var cand := edge_p + sh_vec * 0.22
+		var score := from_pos.distance_to(cand) - bonus
+		if score >= best_score and from_pos.distance_to(edge_p + sh_vec * 0.52) - bonus >= best_score:
+			continue
 		if collides(cand, 6.0):
 			cand = edge_p + sh_vec * 0.52
-		if collides(cand, 6.0):
+			score = from_pos.distance_to(cand) - bonus
+			if score >= best_score or collides(cand, 6.0):
+				continue
+		elif score >= best_score:
 			continue
 		if rv != null and rv.blocks_npc(cand, 6.0):
 			continue
 		if not is_in_shadow(cand, sun_dir, rv):
 			continue
-		var dist := from_pos.distance_to(cand)
-		# Taller buildings produce much darker, deeper shadow cores than small trees -> strongly prefer darkest shadow!
-		var darkness_bonus := minf(h_val * 1.15, 85.0)
-		var score := dist - darkness_bonus
 		if score < best_score:
 			best_score = score
 			best_p = cand
@@ -963,32 +1225,15 @@ func _add_building(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2)
 
 func _add_yj_modular_building(kind: String, pos: Vector2, rot: float, mid_floors: int = 1) -> void:
 	const SLICE_STEP := 0.85
-	var tex_1f: Texture2D = TEX_BLDG_YJ_VILLA_1F
-	var tex_mid: Texture2D = TEX_BLDG_YJ_VILLA_MID
-	var tex_roof: Texture2D = TEX_BLDG_YJ_VILLA_ROOF
-	var roof_slices := 28
-	var col_sz := Vector2(106.0, 86.0)
-	var col_local_off := Vector2(0.0, -5.0)
-	var door_local := Vector2(0.0, 38.0)
-	var is_glass := false
-	match kind:
-		"shophouse":
-			tex_1f = TEX_BLDG_YJ_SHOP_1F
-			tex_mid = TEX_BLDG_YJ_SHOP_MID
-			tex_roof = TEX_BLDG_YJ_SHOP_ROOF
-			roof_slices = 26
-			col_sz = Vector2(112.0, 82.0)
-			col_local_off = Vector2(0.0, -5.0)
-			door_local = Vector2(-1.0, 36.0)
-		"lobby_glass":
-			tex_1f = TEX_BLDG_YJ_LOBBY_1F
-			tex_mid = TEX_BLDG_YJ_LOBBY_MID
-			tex_roof = TEX_BLDG_YJ_LOBBY_ROOF
-			roof_slices = 18
-			col_sz = Vector2(116.0, 92.0)
-			col_local_off = Vector2(0.0, -3.0)
-			door_local = Vector2(0.0, 42.0)
-			is_glass = true
+	var spec: Dictionary = Buildings.FRONTAGES[kind]
+	var tex_1f: Texture2D = spec.base
+	var tex_mid: Texture2D = spec.mid
+	var tex_roof: Texture2D = spec.roof
+	var roof_slices: int = spec.slices
+	var col_sz: Vector2 = spec.size
+	var col_local_off: Vector2 = spec.offset
+	var door_local: Vector2 = spec.door
+	var is_glass: bool = spec.glass
 
 	# 1F (36 slices = ~3.1m authentic commercial/lobby ceiling)
 	static_props.append(_make_item(tex_1f, 36, 1, 0, pos, rot, 2))
@@ -1010,7 +1255,15 @@ func _add_yj_modular_building(kind: String, pos: Vector2, rot: float, mid_floors
 	var col_center := pos + col_local_off.rotated(rot)
 	var r := Rect2(col_center - world_sz * 0.5, world_sz)
 	colliders.append(r)
-	shadow_casters.append({"rect": r, "height": float(total_slices) * 0.92})
+	var block := {"rect": r, "height": float(total_slices) * 0.92,
+		"view_height": (z_slices + (3 if is_glass else roof_slices * .69)) * SLICE_STEP}
+	if not is_glass:
+		# The ridge is narrower than the outline at the eaves, especially
+		# looking up the street. Do not extend the peak to the entire facade.
+		var ridge := world_sz * (Vector2(.25, 1.0) if swap_axes else Vector2(1.0, .25))
+		block.eaves = float(z_slices) * SLICE_STEP
+		block.ridge = Rect2(pos - ridge * .5, ridge)
+	shadow_casters.append(block)
 
 	var door_pos := pos + door_local.rotated(rot)
 	var front_dir := Vector2(0.0, 1.0).rotated(rot)

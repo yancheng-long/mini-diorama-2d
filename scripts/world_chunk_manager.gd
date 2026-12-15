@@ -6,7 +6,9 @@ extends RefCounted
 const CHUNK_SIZE := WorldChunkStore.CHUNK_SIZE
 const CELL := 64.0
 var _walls := {}
+var _shop_doors := {}
 var _shade := {}
+var _flats := {}
 var _last_radius := -1
 var _prop_window := Rect2i()
 var _prop_cache: Array[Dictionary] = []
@@ -25,9 +27,13 @@ var _last_center_chunk := Vector2i(99999, 99999)
 
 
 func clear() -> void:
+	_suffix.clear()
+	_permanent_props = -1
+	_flats.clear()
 	_containers.clear()
 	_sight.clear()
 	_walls.clear()
+	_shop_doors.clear()
 	_shade.clear()
 	_prop_window = Rect2i()
 	_prop_cache.clear()
@@ -155,10 +161,44 @@ func _index(grid: Dictionary, bounds: Rect2, value: Variant) -> void:
 			grid[key].append(value)
 
 
+const DOOR_MARGIN := 24.0
+
+func register_shop(shop:EnterableShop) -> void:
+	if not shop.mixed:
+		_index(_shop_doors,shop.door_rect.grow(DOOR_MARGIN),shop)
+
+func hits_shop_door(pos:Vector2,radius:float,shops:Array) -> bool:
+	var candidates:Array = shops
+	if radius <= DOOR_MARGIN:
+		var key := Vector2i((pos/CELL).floor())
+		if not _shop_doors.has(key):
+			return false
+		candidates = _shop_doors[key]
+	for shop:EnterableShop in candidates:
+		if not shop.mixed and not shop.door_open and shop.door_rect.grow(radius).has_point(pos):
+			return true
+	return false
+
+
 func register_wall(rect: Rect2, opaque := true) -> void:
 	_index(_walls, rect, rect)
 	if opaque:
 		_index(_sight, rect, rect)
+
+
+# Index the entire footprint, including the two cells across a chunk seam.
+# Actors and vehicles probe at most 24 u away from a wall.
+func register_apartment(block: ApartmentBuildingSystem) -> void:
+	_index(_flats, block.bounds.grow(24.0), block)
+
+
+func apartment_at(point: Vector2, margin := 0.0) -> ApartmentBuildingSystem:
+	var key := Vector2i((point / CELL).floor())
+	if _flats.has(key):
+		for block: ApartmentBuildingSystem in _flats[key]:
+			if block.bounds.grow(margin).has_point(point):
+				return block
+	return null
 
 
 func blocks_sight(a: Vector2, b: Vector2) -> bool:
@@ -213,7 +253,13 @@ func hits_wall(pos: Vector2, radius: float) -> bool:
 
 
 func register_shade(caster: Dictionary, max_projection: float) -> void:
-	_index(_shade, caster.rect.grow(max_projection + 0.01), caster)
+	_index(_shade, caster.rect.grow(max_projection + 7.0), caster)
+
+
+# Read-only broad phase shared with street visibility. Include the edge
+# feather around a short pole even if it falls in the adjacent cell.
+func shade_near(pos: Vector2) -> Array:
+	return _shade.get(Vector2i((pos / CELL).floor()), [])
 
 
 const SHADOW_SAMPLES := [0.22, 0.48, 0.74, 1.0]
@@ -225,6 +271,10 @@ func in_static_shadow(pos: Vector2, projection: Vector2) -> bool:
 	for caster: Dictionary in _shade[key]:
 		var rect: Rect2 = caster.rect
 		var offset := projection * (float(caster.height) * 0.85)
+		if caster.get("swept", false):
+			if _segment_hits_rect(pos, pos - offset, rect):
+				return true
+			continue
 		for k: float in SHADOW_SAMPLES:
 			if rect.has_point(pos - offset * k):
 				return true
@@ -266,3 +316,39 @@ static func _segment_hits_rect(a: Vector2, b: Vector2, r: Rect2) -> bool:
 		if t0 > t1:
 			return false
 	return t1 >= 0.0 and t0 <= 1.0
+
+# Streamed indices occupy a reversible suffix. Buckets crossing the edge
+# of the permanent district must keep the original entries in order.
+var _suffix := []
+var _permanent_props := -1
+
+func reset_stream() -> void:
+	if _permanent_props < 0:
+		_permanent_props = all_props.size()
+	all_props.resize(_permanent_props)
+	_prop_window = Rect2i()
+	_prop_cache.clear()
+	while not _suffix.is_empty():
+		var entry:Array = _suffix.pop_back()
+		if entry[2]:
+			entry[0][entry[1]].resize(entry[2])
+		else:
+			entry[0].erase(entry[1])
+
+func _extend(grid:Dictionary,key:Vector2i,values:Array) -> void:
+	if not grid.has(key):
+		grid[key] = []
+	_suffix.append([grid,key,grid[key].size()])
+	grid[key].append_array(values)
+
+func attach_stream(part:WorldData,offset:int) -> void:
+	for field in ["_walls","_shop_doors","_shade","_flats","_sight","_static_colliders_l0"]:
+		var source:Dictionary = part.chunks.get(field)
+		for key in source:
+			_extend(get(field),key,source[key])
+	for prop in part.static_props:
+		_extend(_props_by_chunk,world_to_chunk(prop.pos),[all_props.size()])
+		all_props.append(prop)
+	for i in part.searchable_containers.size():
+		var point:Vector2 = part.searchable_containers[i].pos
+		_extend(_containers,Vector2i((point/CELL).floor()),[offset+i])

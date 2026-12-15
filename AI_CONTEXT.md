@@ -53,7 +53,7 @@
 ### 规则 1：世界客观写实比例尺（`1 米 ≈ 12 世界单位`）
 - **人物基准**：高 `24` 层切片 = `20.4 Z`（对应现实 `1.75 m`），肩宽 `~8 u`（`0.68 m`）。
 - **房车基准**：`92 × 44 u`、高 `~32 Z`（对应 `7.8 m × 2.5 m × 3.1 m`，约 1 层楼高）。
-- **多层建筑基准**：一律按**原生 1:1 像素**绘制（禁止低分辨率粗放 `2×` 缩放），单层住宅 `32` 层切片 × `spacing_mul = 1.05` = `28.56 Z`（`~2.65 m` 净高）；建筑立面与室内格局必须有严格实物参考，拒绝无细节的正方形盒子。
+- **多层建筑基准**：一律按**原生 1:1 像素**绘制，禁止低分辨率粗放 `2×` 缩放。老楼沿用 `32 × 0.85 × 1.05 = 28.56 Z`。[桂花里 6 号](LANE_RESIDENCE.md) 以 1.75 米角色校核层高，`32 × 0.85 × 1.19 ≈ 32.37 Z`。楼层、相机、交互和碰撞共用各楼的 slice_step，不能将某一栋的高度硬编码给其他楼。立面与室内格局都需有实物参考，避免无细节的正方形盒子。
 - **地面微缩物品**：统一与人物等比（`4×4` ~ `8×8`，`3~5` 层，如 `prop_moutai.png`、`prop_gold_bar.png`）。
 
 ### 规则 2：全局 Z 高度桶渲染与零穿模 3D 打印烘焙架构
@@ -334,3 +334,40 @@
 All in-game text MUST use `GameFonts` (`scripts/game_fonts.gd`) — NEVER call `ThemeDB.fallback_font` directly.
 - **`GameFonts.ui()` / `GameFonts.narrative()`** (`res://assets/fonts/lxgw_wenkai_screen.ttf`, gray AA): Default project font (`assets/fonts/game_theme.tres`), buttons, HUD counters, gold numbers, tag pills, capacity/weight readouts, ring labels, keycap hints, item descriptions, merchant dialogue bubbles, and pocket notebook/manual body text. Floating world/HUD text uses 1px dark outline or `(1, 1)` hard shadow (`GameFonts.draw_outlined`).
 - **`GameFonts.title()`** (`res://assets/fonts/zcool_kuaile.ttf`, gray AA): Stylized item names (detail card header) and display titles/signs, accented with subtle offset highlight/outline for clear visual hierarchy.
+
+## Rule 29: Standard Item Tag Whitelist (25 Fixed Tags + `verify.gd` Hard Gate)
+All existing and future items in `ItemCatalog.SPECS` (`scripts/item_catalog.gd`) MUST ONLY assign tags from the **25-tag whitelist** (`ItemCatalog.STANDARD_TAGS`). Inventing ad-hoc tags (such as material/part names) is strictly prohibited and automatically blocked by `verify.gd`:
+- **常见 Tag（12 个）**：`消耗品`、`食物`、`材料`、`工具`、`衣物`、`武器`、`能源`、`日用`、`娱乐`、`二手`、`破旧`、`大件`
+- **不常见 Tag（13 个）**：`医疗`、`枪`、`电子`、`图纸`、`酒`、`收藏品`、`硬通货`、`可改装`、`违禁`、`全新`、`易碎`、`需鉴定`、`订单`
+- **标注规范**：单个物品配置 1–5 个 Tag（常用 2–4 个），将**主品类 Tag 放在第 1 位**（供商人 `ALL_SAME_TAG` / `ALL_UNIQUE_TAGS` 规则判定），成色类（`全新` / `二手` / `破旧`）互斥且最多选 1 个；商人发布的订单物品必须携带 `订单` Tag。
+
+## 建筑生成 Harness
+
+- 新建楼体先查 [建筑资源表](scripts/building_catalog.gd)、[街景资源表](scripts/world_prop_catalog.gd) 和 [住宅生成约定](LANE_RESIDENCE.md)。住宅平面、贴图、碰撞、材质、屋顶共用同一资源编号。保留已有编号，追加新项时同步检查切片、窗洞、门扇、楼梯和露台。
+- 先筛地块和合法朝向，再按建筑属性与种子选择组合，最后生成室内。楼翼、屋檐、阳台、门廊必须在可建范围内，入口到道路的通道留空。无解返回空计划，调用方改选地块或用途。禁止越界放置、静默换向或将平面缩小。
+- 新建可探索建筑要同时覆盖种子复现、尺寸极限、跨层通行、家具与门扇净空、逐屋搜查和重开。用 tools/check.py --quiet 执行。新增结构需扩充 tools/verify_lots.gd 的组合预期及 tools/verify_lane.gd 的实际路径。视觉改动继续执行完整质量检查。
+- 修改楼梯时由 SlabPlan.CORES 同时驱动梯段长度、方向、平台几何和入户门偏移。楼道入口、屋面门和住宅左右翼保持世界朝向。新增外立面由 home_layout.envelope 提供真实门窗范围，烘焙、光照和碰撞共用。必须复核贴图逐级踏面、门洞及真实上下楼路线，禁止以放宽高度跳变或碰撞断言代替修复。
+
+- 住户身份、撤离状态和物资使用 [住宅生成约定](LANE_RESIDENCE.md) 的同一份住户计划。装修使用独立随机流。撤走家具要在创建碰撞与绘制列表之前同步移除占地和朝向，不得删除必需的交互点。新增家庭时同步更新陈设切片、物资表、种子覆盖与真实搜查路线。
+
+- 住宅附属设施遵守 [住宅生成约定](LANE_RESIDENCE.md) 的配套区规则。先留足街道、主通道、横道和入户路线，按剩余用地配置停车和绿化。设施必须与碰撞、阴影、夜间路灯使用同一坐标。带玻璃或独立车漆的车辆即使停放也要通过完整绘制像素对比。
+
+### 沿街商铺
+主街西段的两个新地块由 scripts/market_plan.gd 管理。新店美术独立制作，禁止引用旧测试店的门、墙、货架或屋顶。共用引擎的碰撞、交互、光照和层切换接口。新增店种先确定远景轮廓、橱窗展示和货架动线，再做商品细节。关闭文字也应能按造型认出业态。
+分铺先确定开间和实际轮廓，再按业态布置通道、展架及收银柜。室内检测统一调用 EnterableShop.contains_point，禁用外包矩形代替真实轮廓。商住楼的双铺共享楼上住宅，两个收银柜及店门必须独立。详见 LANE_RESIDENCE.md。
+调用 MarketPlan.divide 分铺并消费实际 lot、outline、zones 与 local_colliders。西街只约束地块和住宅上层，避免将固定宽深、收银坐标、分铺数写入交互或测试。切片只在建图时创建。
+
+家具和门面使用独立种子流。先保留入口、收银横通道和后仓门，再分配墙柜及中岛。每件可用家具至少有一面能从店门走到。更改装饰时保留交互锚点与碰撞，外观模块不得侵入门洞。
+西街八种业态共用 MarketPlan.divide。新增业态需同步维护 Shop、TRADES、目标和最小宽深、ICONS、家具角色、外观配色、门扇、搜查掉落及通行测试。以实际剩余开间筛选可用店种，禁止缩小门宽或侵占通道以塞入设备。旧测试店的素材继续独立保留。
+
+### 道路与入口
+沿街地块先出门位，再由 StreetPlan.plan 规划路缘，最后登记碰撞、光源、投影和铺装。路灯按实际车道方向定向。入口、横向通路和车道口优先，空间不足时去掉设施。不能为摆满街景阻挡任何出入口。西街实装与复用参数见 LANE_RESIDENCE.md。
+
+### 第七阶段 · 区块规划
+先读 LANE_RESIDENCE.md 的“城市规划参数”。统一使用 scripts/city_rules.gd 的道路与地块约束。跨区边界由轴向和全局网格线编号派生，不能由相邻两个区块各抽一次。CityPlan.cell 只返回规划数据，CityPlan.populate 按地块调用原有生成器。现有地图接入西南环路，保留原西街及出生区，不把整张规划图一次实例化。
+
+外围地图由 scripts/city_stream.gd 按需接入。新增可变对象需同步检查卸载时的字段保存、重建顺序、空间索引释放和 tools/verify_stream.gd 的往返断言。详见 LANE_RESIDENCE.md 的“跨区动态加载”。禁止将整座城市的贴图和室内对象常驻内存。
+
+新增店面需登记 chunks.register_shop，底商的门由住宅负责。室外固定切片可以复用局部裁切和层排序，变化中的门、破损动画、活动家具继续逐帧绘制。区块专用店面贴图不能进入全局图集，验证时同时检查镜头旋转的最大帧耗时和商铺像素对照。
+
+外围城镇维护入口见 LANE_RESIDENCE.md 的“外围城镇与街道横断面”。修改实际世界先检查 CityPlan.cell(store,coord,true)、town_plan.gd 和 town_yard.gd。道路两侧共享方向和断面，沿街店铺连续排布，所有余地按功能分配。道具不能压入人行净空和停车出入口，优先保证通行。同步运行 verify_town、verify_stream 和 verify_stream_pixels。

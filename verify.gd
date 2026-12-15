@@ -191,6 +191,22 @@ func run() -> void:
 	var cart_all := seller.evaluate_cart([{"id": "scrap"}, {"id": "sponge"}, {"id": "pcb"}], 0)
 	assert(bool(cart_all.rule_met) and int(cart_all.cost) == 32 and int(cart_all.discount) == 8, "Buy-all cart (1+7+32=40) must discount 20% -> 32")
 
+	# Rule 29 Gate: Every item in ItemCatalog.SPECS must strictly use the 25-tag whitelist (ItemCatalog.STANDARD_TAGS)
+	assert(ItemCatalog.STANDARD_TAGS.size() == 25, "Expected 25 standard item tags")
+	for iid in ItemCatalog.SPECS.keys():
+		var tgs: Array = ItemCatalog.SPECS[iid].get("tags", [])
+		assert(not tgs.is_empty(), "Item %s must declare at least 1 standard tag" % iid)
+		var seen := {}
+		var cond_cnt := 0
+		for raw_t in tgs:
+			var tg := String(raw_t)
+			assert(ItemCatalog.is_valid_tag(tg), "Item %s has non-standard tag '%s' (Rule 29 whitelist violation)" % [iid, tg])
+			assert(not seen.has(tg), "Item %s has duplicate tag '%s'" % [iid, tg])
+			seen[tg] = true
+			if tg in ["全新", "二手", "破旧"]:
+				cond_cnt += 1
+		assert(cond_cnt <= 1, "Item %s has multiple condition tags (全新/二手/破旧)" % iid)
+
 	key(KEY_N)
 	await scene_changed
 	assert(current_scene.bag == 0 and current_scene.crowd.residents.size() == 0, "Peaceful reset failed")

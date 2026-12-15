@@ -1,6 +1,6 @@
 # Mini Diorama 2D · 工程入口
 
-新增或修改可见、可听内容及其运行链路时，先读 [AI_CONTEXT 规则 28](AI_CONTEXT.md) 和 [街区视听基线](FIELD_AV.md)。交付前执行 [质量验收](TESTING.md) 的 `python tools/check.py --quality 新英文编号`，复核同机位截图和游戏总线录音。
+新增或修改可见、可听内容及其运行链路时，先读 [AI_CONTEXT 规则 28](AI_CONTEXT.md) 和 [街区视听基线](FIELD_AV.md)。交付前执行 [质量验收](TESTING.md) 的 `python tools/check.py --quality 新英文编号`，复核同机位截图和游戏总线录音。Windows 上由助手验收时默认加 `--quiet`，在隔离桌面用实际显卡渲染，静音录制总线。用户明确要看或试听时再用前台窗口。
 
 **新增内容、扩展玩法或改动跨系统行为时，动手前必读 [新功能扩展流程](FEATURE_DEVELOPMENT.md)。** 先选最小实现路径，再按风险验证。单纯排障可直接用下方调试步骤。
 

@@ -40,6 +40,7 @@ static var peaceful_reset := false
 static var saved_view := {}
 
 var world := WorldData.new()
+var city_stream := preload("res://scripts/city_stream.gd").new()
 var chunk_store := WorldChunkStore.new()
 var crowd := CrowdSystem.new()
 var npc_manager := NpcManager.new()
@@ -48,11 +49,13 @@ var _trade_phase: String = ""   # "" | "open"
 var _world_view := preload("res://scripts/world_view.gd").new()
 var combat := CombatSystem.new()
 var rv := RvSystem.new()
-var apt := ApartmentBuildingSystem.new()
+var apt: ApartmentBuildingSystem
 var light_probe := LightingProbe.new()
 var hud := HudController.new()
 
 var _ground := Sprite2D.new()
+var _edge := Node2D.new()
+var _edge_mat := ShaderMaterial.new()
 var _shop_floor := Sprite2D.new()
 var _ground_mat := ShaderMaterial.new()
 var _renderer := StackRenderer2D.new()
@@ -60,6 +63,7 @@ var _light_layer := LightLayer2D.new()
 var _camera := Camera2D.new()
 var _tilt_mat := ShaderMaterial.new()
 var _aim_mask_mat := ShaderMaterial.new()
+var _guard_roof_t := 1.0
 var _shop_roof_t := 1.0
 var _shop_roof_alpha := 1.0
 
@@ -163,10 +167,14 @@ var _flying_pickups: Array[Dictionary] = []
 
 func _ready() -> void:
 	_setup_input_actions()
-	world.build_district()
+	if peaceful_reset and saved_view.has("seed"):
+		chunk_store.set_world_seed(saved_view.seed)
+	world.build_district(chunk_store)
+	city_stream.Surface.prepare_tiles()
 	_renderer.power_wires = world.power_wire_spans
+	_renderer.bind_district(world)
 	rv.setup()
-	apt.setup()
+	apt = world.apartments[0]
 	crowd.setup(world, rv, apt)
 
 	_ground_mat.shader = SHADER_GROUND
@@ -175,6 +183,35 @@ func _ready() -> void:
 	_ground.material = _ground_mat
 	_ground.z_index = -100
 	add_child(_ground)
+	_edge_mat.shader = preload("res://shaders/district_edge.gdshader")
+	_edge_mat.set_shader_parameter("map_half", _ground.texture.get_size() * .5)
+	_edge.material = _edge_mat
+	_edge.show_behind_parent = true
+	_edge.draw.connect(_draw_district_edge)
+	_ground.add_child(_edge)
+
+	if not world.south_block.is_empty():
+		var loop := Sprite2D.new()
+		var surface := preload("res://scripts/city_surface.gd")
+		loop.texture = surface.loop_texture(world.south_block)
+		loop.centered = false
+		loop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		loop.material = _ground_mat
+		loop.position = surface.extent(world.south_block).position
+		loop.z_index = -96
+		add_child(loop)
+	for street:Dictionary in [world.west_street,world.south_street]:
+		if street.is_empty():
+			continue
+		var paving := Sprite2D.new()
+		paving.texture = WorldData.StreetPlan.surface(street)
+		paving.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		paving.material = _ground_mat
+		paving.position = street.edge+street.axis*street.length*.5-street.normal*street.half
+		paving.rotation = street.axis.angle()
+		paving.scale.y = street.axis.cross(street.normal)
+		paving.z_index = -95
+		add_child(paving)
 
 	_shop_floor.texture = WorldData.TEX_SHOP_FLOOR
 	_shop_floor.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -194,12 +231,35 @@ func _ready() -> void:
 	for sh in world.enterable_shops:
 		var sf := Sprite2D.new()
 		sf.texture = sh.floor_tex
+		sf.vframes = sh.floor_rows
+		sf.frame = sh.finish_row
 		sf.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		sf.material = _ground_mat
 		sf.position = sh.center
 		sf.z_index = _shop_floor.z_index
 		add_child(sf)
 
+	for block in world.apartments:
+		if block is LaneResidence and block.has_court:
+			var path := Sprite2D.new()
+			path.texture = LaneResidence.GARDEN_PATH if block.garden else LaneResidence.PAVING
+			path.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			path.material = _ground_mat
+			var lot: Rect2i = LaneResidence.P.GARDEN_PATH if block.garden else LaneResidence.P.PAVING
+			path.position = block.origin + Vector2(lot.get_center())
+			path.z_index = _shop_floor.z_index
+			add_child(path)
+
+	if not world.court.is_empty():
+		var drive := Sprite2D.new()
+		drive.texture = WorldData.COURT_GROUND
+		drive.vframes = 2
+		drive.frame = int(world.court.extra)
+		drive.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		drive.material = _ground_mat
+		drive.position = Vector2(world.court.origin + WorldData.Court.SIZE/2)
+		drive.z_index = _shop_floor.z_index
+		add_child(drive)
 
 	_renderer.z_index = 0
 	add_child(_renderer)
@@ -216,7 +276,6 @@ func _ready() -> void:
 	add_child(_field_audio)
 	add_child(_world_music)
 	combat.gold_dropped.connect(_collect_ground_gold)
-	apt.setup()
 
 	var post_layer := CanvasLayer.new()
 	post_layer.layer = 1
@@ -301,6 +360,7 @@ func _ready() -> void:
 
 	if peaceful_reset and not saved_view.is_empty():
 		player_pos = saved_view.point
+		city_stream.tick(self,player_pos,true)
 		_player_angle = saved_view.facing
 		_lower_angle = saved_view.facing
 		_cam_angle = saved_view.yaw
@@ -312,6 +372,13 @@ func _ready() -> void:
 		_gust = saved_view.wind
 		_blur_enabled = saved_view.blur
 		model_index = saved_view.outfit
+		var location: Dictionary = saved_view.get("visitor", {})
+		if not location.is_empty():
+			var block := world.chunks.apartment_at(player_pos)
+			if block != null and block.building_id == location.building:
+				apt = block
+				crowd._apt = apt
+				player_pos = apt.restore_visitor(player_pos, location, _renderer.layer_spacing)
 		saved_view.clear()
 
 	crowd.populate_initial(player_pos, peaceful_reset)
@@ -324,11 +391,23 @@ func _ready() -> void:
 	npc_manager.spawn(MerchantNpc.make_order_vendor("order_repair", Vector2(14, 4), 3))
 	peaceful_reset = false
 
-	_cam_pos = player_pos
+	_cam_pos = player_pos + Vector2.UP.rotated(_cam_angle) * _current_actor_z()
 	_camera.position = _cam_pos
 	_camera.zoom = Vector2.ONE * _cam_zoom
 	_camera.rotation = _cam_angle
 	_update_lighting()
+
+
+# Four strips outside the playable sprite. Geometry is recorded once.
+func _draw_district_edge() -> void:
+	var size := _ground.texture.get_size()
+	var corner := -size * .5
+	const PAD := 256.0
+	var span := Vector2(size.x + 2.0 * PAD, PAD)
+	_edge.draw_rect(Rect2(corner - Vector2.ONE * PAD, span), Color.WHITE)
+	_edge.draw_rect(Rect2(corner + Vector2(-PAD, size.y), span), Color.WHITE)
+	_edge.draw_rect(Rect2(corner - Vector2(PAD, 0.0), Vector2(PAD, size.y)), Color.WHITE)
+	_edge.draw_rect(Rect2(corner + Vector2(size.x, 0.0), Vector2(PAD, size.y)), Color.WHITE)
 
 
 func _setup_input_actions() -> void:
@@ -364,6 +443,7 @@ func _update_lighting() -> void:
 	var sample := world.sample_lighting(_hour, _rain_intensity)
 	_renderer.shadow_gain = sample.shadow_gain
 	RenderingServer.set_default_clear_color(sample.bg)
+	_edge.self_modulate = sample.bg
 	_night_mix = sample.night_mix
 
 	_renderer.sun_dir = sample.sun_dir
@@ -540,13 +620,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_zoom_goal = 1.7
 				hud.show_perf()
 			KEY_N:
-				saved_view = {
-					"point": player_pos, "facing": _player_angle, "yaw": _cam_angle,
-					"zoom": _cam_zoom, "hour": _hour, "paused": _clock_paused,
-					"speed": _speed_mode, "wind": _gust, "blur": _blur_enabled, "outfit": model_index,
-				}
-				peaceful_reset = true
-				get_tree().reload_current_scene.call_deferred()
+				_restart_in_place()
 			KEY_SPACE:
 				if not _drag_table.is_empty():
 					_release_drag_table(true)
@@ -949,7 +1023,14 @@ func _has_line_of_sight(from_pos: Vector2, to_pos: Vector2, ignore_door: bool = 
 		return false
 	if not ignore_door and not world.barber.door_open and WorldChunkManager._segment_hits_rect(from_pos, to_pos, BarberShop.DOOR_RECT):
 		return false
+	var segment := Rect2(from_pos,to_pos-from_pos).abs()
 	for sh in world.enterable_shops:
+		if sh.local_mask and not segment.intersects(Rect2(sh.corner,sh.size).grow(4.0),true):
+			continue
+		if sh.local_mask and not apt.in_building:
+			for wall in sh.sight_walls:
+				if WorldChunkManager._segment_hits_rect(from_pos,to_pos,wall):
+					return false
 		if not ignore_door and not sh.door_open and WorldChunkManager._segment_hits_rect(from_pos, to_pos, sh.door_rect):
 			return false
 	if not ignore_door and not world.door_open and not world.door_broken:
@@ -983,6 +1064,18 @@ func _try_start_hotbar_reload() -> void:
 		hud.spawn_float_toast(xform * (player_pos + up_dir * 26.0), "请先将子弹拖入底部快捷栏", Color("e8846c"))
 		return
 	combat.start_reload(true)
+
+
+# Only the nearby stair core owns the player's room, camera and interaction.
+# The inactive building keeps its opened doors and searched containers.
+func _update_apartment(dt: float) -> void:
+	if not apt.in_building:
+		var nearby := world.chunks.apartment_at(player_pos, 24.0)
+		if nearby != null and apt != nearby:
+			apt = nearby
+			crowd._apt = apt
+	if apt.in_building or apt.roof_alpha < .9999 or apt.bounds.has_point(player_pos):
+		apt.update(player_pos, dt, _renderer.layer_spacing)
 
 
 func _current_actor_z() -> float:
@@ -1034,7 +1127,9 @@ func _on_backpack_item_dropped(item_id: String, item_name: String, count: int) -
 			"kind": item_id, "name": item_name,
 			"pos": drop_pos, "z_offset": drop_z, "count": count, "collected": false,
 			"bag_contents": drop_contents,
-			"apt_floor": (6 if apt.on_roof else apt.current_floor) if in_apt else 0,
+			"apt_building": apt.building_id if in_apt else "",
+			"apt_floor": apt.current_floor if in_apt else 0,
+			"apt_roof": in_apt and apt.on_roof,
 			"apt_unit": apt.active_unit_id if in_apt else 0,
 			"apt_room": apt.active_room if in_apt else "",
 		})
@@ -1103,18 +1198,23 @@ func _on_quick_wheel_action(action_id: String) -> void:
 			hud.smartwatch.open_closeup()
 
 
+func _restart_in_place() -> void:
+	saved_view = {
+		"point": player_pos, "facing": _player_angle, "yaw": _cam_angle,
+		"zoom": _zoom_goal if apt.in_building else _cam_zoom, "hour": _hour, "paused": _clock_paused,
+		"speed": _speed_mode, "wind": _gust, "blur": _blur_enabled, "outfit": model_index,
+		"seed": chunk_store.world_seed, "visitor": apt.visitor_state(),
+	}
+	peaceful_reset = true
+	get_tree().reload_current_scene.call_deferred()
+
+
 func _on_radio_menu_action(action_id: String) -> void:
 	match action_id:
 		"resume":
 			pass
 		"restart":
-			saved_view = {
-				"point": player_pos, "facing": _player_angle, "yaw": _cam_angle,
-				"zoom": _cam_zoom, "hour": _hour, "paused": _clock_paused,
-				"speed": _speed_mode, "wind": _gust, "blur": _blur_enabled, "outfit": model_index,
-			}
-			peaceful_reset = true
-			get_tree().reload_current_scene.call_deferred()
+			_restart_in_place()
 		"toggle_blur":
 			_blur_enabled = not _blur_enabled
 			_update_lighting()
@@ -1167,6 +1267,9 @@ func _route_pickup(
 
 func do_interact(target: Dictionary) -> void:
 	var target_pos: Vector2 = target.get("pos", WorldData.DOOR_POS)
+	if target.kind=="container" and target.ref.has("market_interior"):
+		if apt.in_building or not target.ref.market_interior.contains_point(player_pos):
+			return
 	if target.kind != "door" and target.kind != "barber_door" and target.kind != "shop_door" and target.kind != "locked_door" and target.kind != "apt_door" and target.kind != "apt_roof_door" and not _has_line_of_sight(player_pos, target_pos):
 		return
 	if _target_requires_light(String(target.kind)):
@@ -1214,6 +1317,8 @@ func do_interact(target: Dictionary) -> void:
 		crowd.emit_noise(target_pos, 75.0, 0.0, false)
 	elif target.kind == "apt_door":
 		var u: Dictionary = target.ref
+		if u.door_open and Rect2(u.door_pos - u.half, u.half * 2.0).grow(4.5).has_point(player_pos):
+			return
 		if bool(u.get("locked", false)) and not bool(u.get("broken", false)):
 			_aiming = false
 			_held = false
@@ -1243,7 +1348,8 @@ func do_interact(target: Dictionary) -> void:
 		player_pos = apt.toggle_roof_access(player_pos, _renderer.layer_spacing)
 		combat.play_sfx(SFX_DOOR, -4.0, 0.06)
 		var xp := get_viewport().get_canvas_transform() * (player_pos + Vector2.UP.rotated(_cam_angle) * (apt.player_z + 20.0))
-		hud.spawn_float_toast(xp, "已上楼顶天台" if apt.on_roof else "已返回 5.5F 楼道", Color("8ce0ff"))
+		var landing := "天台门厅" if apt.north_roof_landing else "%d.5F 楼道" % apt.floor_count
+		hud.spawn_float_toast(xp, "已上楼顶天台" if apt.on_roof else "已返回 " + landing, Color("8ce0ff"))
 		return
 	elif target.kind == "rv_door":
 		_aiming = false
@@ -1467,6 +1573,7 @@ func _process(delta: float) -> void:
 	_tick_ui_input(delta)
 	var world_dt := _simulation_delta(delta)
 	if world_dt > 0.0:
+		city_stream.tick(self,player_pos)
 		_simulate(world_dt, delta)
 	_world_music.update_score(delta, hud.backpack.cassette_deck, hud.backpack.turntable_deck, world_dt <= 0.0)
 	_field_audio.update_mix(delta, _night_mix, _rain_intensity, _shelter, world_dt <= 0.0, combat)
@@ -1537,11 +1644,13 @@ func _simulation_delta(delta: float) -> float:
 
 
 func _under_roof() -> bool:
+	if not world.court.is_empty() and world.court.interior.has_point(player_pos):
+		return true
 	for sh in world.enterable_shops:
-		if sh.interior.has_point(player_pos):
+		if not (sh.mixed and apt.in_building) and sh.contains_point(player_pos):
 			return true
 	return (rv.is_point_inside(player_pos) or WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)
-		or BarberShop.INTERIOR.has_point(player_pos) or apt.is_player_inside())
+		or BarberShop.INTERIOR.has_point(player_pos) or (apt.is_player_inside() and not apt.on_roof))
 
 
 func _simulate(world_dt: float, delta: float) -> void:
@@ -1593,7 +1702,7 @@ func _simulate(world_dt: float, delta: float) -> void:
 	)
 	_axe_pose.update(world_dt, combat, _show_axe_pose(_equipped_id()))
 	rv.tick_visuals(delta, player_pos)
-	apt.update(player_pos, world_dt, _renderer.layer_spacing)
+	_update_apartment(world_dt)
 	_rain_timer -= world_dt
 	if _rain_timer <= 0.0:
 		_rain_active = not _rain_active
@@ -1879,8 +1988,10 @@ func _tick_player(delta: float) -> void:
 	_door_angle = WorldData.step_shop_door(_door_angle, world.door_open, delta)
 	world.barber.tick(delta, player_pos)
 	for sh in world.enterable_shops:
-		sh.tick(delta, player_pos)
+		sh.tick(delta, Vector2.INF if sh.mixed and apt.in_building else player_pos)
 	var inside_shop := WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)
+	if not world.court.is_empty():
+		_guard_roof_t = WorldData.step_shop_roof(_guard_roof_t,world.court.interior.grow(3).has_point(player_pos),delta)
 	_shop_roof_t = WorldData.step_shop_roof(_shop_roof_t, inside_shop, delta)
 	_shop_roof_alpha = WorldData.shop_roof_opacity(_shop_roof_t)
 
@@ -2462,7 +2573,7 @@ func _tick_interaction() -> void:
 	_hovered_interact = {}
 	if _dead or _aiming or rv.driving or not _drag_table.is_empty() or _is_any_modal_ui_open() or hud.quick_wheel.is_open:
 		return
-	_find_hover_candidate()
+	_find_hover_candidate(get_global_mouse_position())
 	if not _hovered_interact.is_empty():
 		var hkind := String(_hovered_interact.get("kind", ""))
 		if _target_requires_light(hkind):
@@ -2488,7 +2599,9 @@ func _is_misc_pickup_hoverable(mp: Dictionary) -> bool:
 		if apt.in_building and apt.player_z > 4.0:
 			return false
 		return absf(float(mp.get("z_offset", 0.0)) - _current_actor_z()) <= 14.0
-	if af == 6:
+	if not apt.owns_drop(mp):
+		return false
+	if apt.is_roof_drop(mp):
 		return apt.on_roof
 	if not apt.in_building or apt.on_roof:
 		return false
@@ -2501,11 +2614,10 @@ func _is_misc_pickup_hoverable(mp: Dictionary) -> bool:
 	return absf(float(mp.get("z_offset", 0.0)) - apt.player_z) <= 14.0
 
 
-func _find_hover_candidate() -> void:
-	var mouse_world := get_global_mouse_position()
+func _find_hover_candidate(mouse_world: Vector2) -> void:
 	var inside_rv := rv.is_point_inside(player_pos)
 
-	# 0. Inside 1980s 5-Story Apartment Building (EXACT 3D stacked-volume hit test across 1F..5F at any 360-deg angle!)
+	# The active building supplies the hit volumes for this floor and room.
 	if apt.in_building:
 		# Check dropped items on the current stairwell / apartment floor FIRST!
 		for mp in world.misc_pickups:
@@ -2778,6 +2890,8 @@ func _find_hover_candidate() -> void:
 
 	# 5. Convenience Store Searchable Containers (exact stacked silhouette hit test!)
 	for cont in world.chunks.containers_near(world.searchable_containers, player_pos, MAX_DETECT_RANGE):
+		if cont.has("market_interior") and not cont.market_interior.contains_point(player_pos):
+			continue
 		var cpos: Vector2 = cont.pos
 		var ctex: Texture2D = cont.tex_opened if bool(cont.searched_world) else cont.tex_closed
 		if _mouse_in_stack(mouse_world, cpos, 0.0, ctex, int(cont.world_slices), Vector2.ONE, 1.0, 0.0, 2.0) and _has_line_of_sight(player_pos, cpos):
@@ -2848,7 +2962,13 @@ func _tick_camera(delta: float) -> void:
 		target_cam_pos = player_pos.lerp(active_shop_center, 0.22 * shop_k)
 	elif apt.in_building or apt.roof_alpha < 0.99:
 		var apt_k := clampf(1.0 - apt.roof_alpha, 0.0, 1.0)
-		target_zoom = lerpf(_zoom_goal, maxf(_zoom_goal, 2.85), apt_k) + bag_zoom_boost
+		var focus := maxf(_zoom_goal, 2.85)
+		if apt is LaneResidence:
+			# Leave the widest zoom available for orientation. At normal zoom
+			# follow the smaller rooms closely enough to read their furnishings.
+			var lift := 1.25 if apt.active_unit_id > 0 else .55
+			focus = minf(5.5, _zoom_goal + lift * smoothstep(1.55, 2.95, _zoom_goal))
+		target_zoom = lerpf(_zoom_goal, focus, apt_k) + bag_zoom_boost
 		target_cam_pos = player_pos + up_dir * apt.player_z
 	_cam_zoom = lerpf(_cam_zoom, target_zoom, minf(1.0, delta * 5.2))
 	_cam_pos = _cam_pos.lerp(target_cam_pos, minf(1.0, delta * 8.5))
@@ -2858,6 +2978,16 @@ func _tick_camera(delta: float) -> void:
 	_camera.position = _cam_pos + shake_off
 	_camera.rotation = _cam_angle
 	_camera.zoom = Vector2.ONE * _cam_zoom
+	var eye := Vector3(player_pos.x, player_pos.y, _current_actor_z())
+	var half_view := get_viewport_rect().size * (.5 / _cam_zoom)
+	var bounds := _camera.position.abs() + up_dir.orthogonal().abs() * half_view.x + up_dir.abs() * half_view.y
+	var extent := _ground.texture.get_size() * .5
+	_edge.visible = bounds.x >= extent.x - 1.0 or bounds.y >= extent.y - 1.0
+	if _edge.visible:
+		_edge_mat.set_shader_parameter("down", -up_dir)
+	_renderer.lens.update(delta, world, apt, rv, crowd.cars, eye,
+		_under_roof() and not apt.on_roof and not rv.driving, -up_dir, _camera.position,
+		half_view, _tilt_mat, _renderer.layer_spacing)
 
 
 # Vertical speed in cells per second for the three layers of rain_screen.
@@ -2880,6 +3010,10 @@ func _render_frame() -> void:
 	var facing_dir := Vector2.RIGHT.rotated(_player_angle)
 
 	_draw_items.append_array(world.chunks.props_in_view(_camera.position, _renderer.view_radius()))
+	if not world.guard_cover.is_empty() and _guard_roof_t > .001 and _camera.position.distance_to(world.guard_cover.pos) < _renderer.view_radius()+72:
+		world.guard_cover.z_offset = 30*_renderer.layer_spacing
+		world.guard_cover.opacity = WorldData.shop_roof_opacity(_guard_roof_t)
+		_draw_items.append(world.guard_cover)
 
 	_world_view.append_district(_draw_items, world, apt, _renderer, _hovered_interact, _active_search, _door_angle, _shop_roof_alpha)
 	for car in crowd.cars:
@@ -2914,7 +3048,9 @@ func _render_frame() -> void:
 		"no_shadow": true, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 	})
 	rv.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search, player_pos, _cam_angle)
-	apt.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search)
+	for block in world.apartments:
+		if _renderer.apartment_in_view(block):
+			block.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search)
 	npc_manager.append_draw_items(_draw_items)
 	# Outer silhouette outline when hovering or actively holding to trade with ANY MerchantNpc!
 	for npc in npc_manager.npcs:
@@ -3057,6 +3193,9 @@ func _render_frame() -> void:
 	# Unified Mathematical Occupancy-Map Lighting EVERYWHERE:
 	# Priority: Active Apartment Unit -> Inside RV (rotated 1:1!) -> Street & Convenience Store!
 	var occ_p := apt.get_occ_lighting_params(_renderer.layer_spacing)
+	_renderer.room_extent = occ_p.get("room", Vector4.ZERO)
+	_renderer.room_annexes = occ_p.get("annexes", PackedVector4Array())
+	_renderer.room_reveal = occ_p.get("reveal", 0.0)
 	if float(occ_p.active) > 0.5:
 		var r4: Vector4 = Vector4(occ_p.rect)
 		_renderer.occ_tex = occ_p.tex
@@ -3064,7 +3203,7 @@ func _render_frame() -> void:
 		_renderer.occ_ax = Vector2.RIGHT
 		_renderer.occ_ay = Vector2.DOWN
 		_renderer.occ_size = Vector2(r4.z, r4.w)
-		_renderer.occ_params = Vector4(float(occ_p.floor_z), float(occ_p.ceil_z), 2.0, 1.0)
+		_renderer.occ_params = Vector4(float(occ_p.floor_z), float(occ_p.ceil_z), 2.0, float(occ_p.active))
 	elif rv.is_point_inside(player_pos) and not rv.driving:
 		var inv_sc := 1.0 / RvSystem.RV_SCALE
 		var ax := Vector2.RIGHT.rotated(rv.angle) * inv_sc
@@ -3080,18 +3219,22 @@ func _render_frame() -> void:
 		# Shared district occupancy with a native-resolution facade and switchable doorway.
 		var active_occ: Texture2D = BarberShop.OCC_OPEN if world.barber.door_open else BarberShop.OCC_CLOSED
 		var best_shop_d := player_pos.distance_squared_to(BarberShop.CENTER)
+		var local_shop: EnterableShop
 		for sh in world.enterable_shops:
 			var sd := player_pos.distance_squared_to(sh.center)
-			if sh.interior.has_point(player_pos) or sd < best_shop_d:
+			if sh.local_mask and not Rect2(sh.corner,sh.size).grow(12).has_point(player_pos):
+				continue
+			if sh.contains_point(player_pos) or sd < best_shop_d:
 				best_shop_d = sd
+				local_shop = sh if sh.local_mask else null
 				active_occ = sh.occ_open if sh.door_open else sh.occ_closed
-				if sh.interior.has_point(player_pos):
+				if sh.contains_point(player_pos):
 					break
 		_renderer.occ_tex = active_occ
-		_renderer.occ_origin = Vector2(-480.0, -480.0)
+		_renderer.occ_origin = local_shop.corner if local_shop else Vector2(-480.0, -480.0)
 		_renderer.occ_ax = Vector2.RIGHT
 		_renderer.occ_ay = Vector2.DOWN
-		_renderer.occ_size = Vector2(960.0, 960.0)
+		_renderer.occ_size = local_shop.size if local_shop else Vector2(960.0, 960.0)
 		_renderer.occ_params = Vector4(0.0, 32.0 * _renderer.layer_spacing, 3.2, 1.0)
 
 	# Priority 0: Car-Headlight-Style Soft Tactical Flashlight (natural warm beam + casts real dynamic shadows on illuminated targets!)
@@ -3128,12 +3271,15 @@ func _render_frame() -> void:
 			"color": Color(1.0, 0.78, 0.38, 0.55 * mf_k),
 		})
 
+	var priority_count:=shader_lights.size()
 	# Priority 2: Night & Dusk dynamic lights (streetlights, shop interior, car headlights — no player flashlight!)
 	if _night_mix > 0.005:
 		var lamp_gain := smoothstep(0.005, 0.55, _night_mix) * (0.32 + 0.68 * _night_mix)
 		for lp in world.lamps:
 			# The bulb occupies the last two visible texels of slice 26.
-			var lamp_angle := (-lp).angle()
+			if world.lamp_angles.has(lp) and lp.distance_squared_to(_renderer.view_center)>pow(_renderer.view_radius()+160.0,2):
+				continue
+			var lamp_angle:float = world.lamp_angles.get(lp,(-lp).angle())
 			var bulb := lp + Vector2(2.0, -0.5).rotated(lamp_angle)
 			var bulb_z := 26.0 * _renderer.layer_spacing
 			_light_items.append({
@@ -3200,11 +3346,13 @@ func _render_frame() -> void:
 
 	_renderer.items = _draw_items
 	_renderer.dark_zombies = dark_z_list
+	if _night_mix>.005:
+		city_stream.night_lights(shader_lights,_light_items,world,_renderer.view_center,priority_count,_night_mix)
 	_renderer.active_lights = shader_lights
 	_renderer.player_pos_3d = Vector3(player_pos.x, player_pos.y, p_elev_z)
 	_renderer.outline_color = _hover_outline_color_for(_hovered_interact)
 	_renderer.sync_and_redraw(_ground_mat)
-	light_probe.sync_from_renderer(_renderer)
+	light_probe.sync_from_renderer(_renderer, occ_p.get("image"))
 
 	_light_layer.camera_rotation = _cam_angle
 	_light_layer.lights = _light_items

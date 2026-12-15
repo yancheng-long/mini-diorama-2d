@@ -8,6 +8,13 @@ shader_type canvas_item;
 //   * Real-time wall-occluded flashlight & spotlight shadow-casting everywhere (street, shop, RV, apartments!)
 
 #include "res://shaders/clouds.gdshaderinc"
+uniform float u_opening = 0.0;
+uniform vec4 u_room_extent = vec4(0.0); // center and half extents of the active room
+uniform float u_room_reveal = 0.0;
+uniform vec4 u_annexes[4]; // foyer, dining bay, bedroom lobby and loggia
+uniform int u_annex_count = 0;
+uniform vec3 u_plate_origin = vec3(0.0, 0.0, 1.0); // centre line, northing, pitch
+uniform vec4 u_plate_run = vec4(0.0); // half width/depth, centre offset, last solid height
 uniform float u_wetness = 0.0;
 uniform float u_night = 0.0;
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
@@ -20,6 +27,7 @@ uniform vec3 u_sun_color = vec3(1.10, 0.92, 0.74);
 uniform vec3 u_ambient_color = vec3(0.38, 0.40, 0.46);
 uniform vec2 u_up_dir = vec2(0.0, -1.0);
 uniform float u_wind_strength = 1.0;
+uniform float u_wind_phase = 0.0;
 uniform float u_leaf_phase = 0.0;
 uniform vec2 u_sun_proj = vec2(0.5, 0.3);
 uniform float u_shadow_step = 0.85;
@@ -40,9 +48,10 @@ uniform vec2 u_occ_origin = vec2(0.0, 0.0);
 uniform vec2 u_occ_ax = vec2(1.0, 0.0);
 uniform vec2 u_occ_ay = vec2(0.0, 1.0);
 uniform vec2 u_occ_size = vec2(1.0, 1.0);
-uniform vec4 u_occ_params = vec4(0.0, 0.0, 2.0, 0.0); // x=floor_z, y=ceil_z, z=step_len, w=active(0/1)
+uniform vec4 u_occ_params = vec4(0.0, 0.0, 2.0, 0.0); // floor, ceiling, ray step, field (0 off, 1 R, 2 RG)
 
 varying vec2 v_world_pos;
+varying vec2 v_local;
 varying vec2 v_axis_x;
 varying vec2 v_axis_y;
 varying vec4 v_custom; // standard slice: (z + 32) / 320, hit flash, material key, opacity
@@ -58,12 +67,31 @@ float sample_occ(vec2 world_xy) {
 }
 
 void vertex() {
-	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	v_local = VERTEX;
+	v_custom = COLOR;
 	vec2 ax = MODEL_MATRIX[0].xy;
 	vec2 ay = MODEL_MATRIX[1].xy;
 	v_axis_x = length(ax) > 0.0001 ? normalize(ax) : vec2(1.0, 0.0);
 	v_axis_y = length(ay) > 0.0001 ? normalize(ay) : vec2(0.0, 1.0);
-	v_custom = COLOR;
+	// Match the projected canopy shadow. Vertex motion keeps cached tree
+	// slices live, independent of the camera and cache refreshes.
+	if (v_custom.b > .01 && v_custom.b < .455 && v_custom.g > .0) {
+		float h = v_custom.r * 320.0 - 32.0;
+		vec2 origin = MODEL_MATRIX[3].xy - u_up_dir * h;
+		float fraction = (v_custom.b - .02) / .42;
+		float phase = u_wind_phase + dot(origin, vec2(.032, .021)) + fraction * 1.35;
+		float wave = sin(phase) + .30 * sin(phase * 1.97 + 1.15);
+		float amp = v_custom.g * clamp(u_wind_strength, .5, 1.65);
+		vec2 delta = vec2(.22 * wave, .1 * cos(phase * .82 + .4)) * amp;
+		float a = sin(phase * .75) * .004 * amp;
+		mat2 spin = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
+		VERTEX = spin * VERTEX + vec2(dot(delta, ax) / dot(ax, ax), dot(delta, ay) / dot(ay, ay));
+		v_axis_x = spin * v_axis_x;
+		v_axis_y = spin * v_axis_y;
+		v_custom.b = min(.45, v_custom.g * .45);
+		v_custom.g = 0.0;
+	}
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
 
 void fragment() {
@@ -97,7 +125,7 @@ void fragment() {
 		COLOR = vec4(0.02, 0.03, 0.05, v_custom.a * (1.0 - cloud_cover(floor_ray) * 0.76));
 	} else {
 	vec2 sample_uv = UV;
-	bool is_foliage = (v_custom.b > 0.01 && v_custom.b < 0.5);
+	bool is_foliage = (v_custom.b > 0.01 && v_custom.b < 0.455);
 	float leaf_w = is_foliage ? clamp(v_custom.b / 0.45, 0.0, 1.0) : 0.0;
 	if (is_foliage) {
 		// Level 2 GPU Micro Leaf Flutter: gentle natural leaf-only rustle with ZERO whole-tree wobble!
@@ -110,6 +138,77 @@ void fragment() {
 	float out_alpha = tex.a * v_custom.a;
 	if (out_alpha < 0.04) {
 		discard;
+	}
+
+	// The projected fragment already includes its height. Evaluate the same
+	// soft aperture on every layer; keep the pavement and the far side intact.
+	float world_z = v_custom.r * 320.0 - 32.0;
+	// A lower slice projecting inside the next opaque floor will be painted
+	// over. Reject it before tracing light rays. Preserve the entire soft
+	// aperture, the stairwell, the outer edge and every crossfading floor.
+	if (u_plate_run.w > 0.0 && world_z + 1.5 < u_plate_run.w) {
+		float pitch = u_plate_origin.z;
+		float plane_z = max(.5, floor((world_z + 1.5) / pitch + .5) + .5) * pitch;
+		vec2 q = v_world_pos - u_up_dir * plane_z - u_plate_origin.xy;
+		if (abs(abs(q.x) - u_plate_run.z) < u_plate_run.x && abs(q.y) < u_plate_run.y) {
+			vec2 delta = v_world_pos - (u_player_pos.xy + u_up_dir * u_player_pos.z);
+			if (u_opening <= .001 || dot(delta, delta) > 6400.0) {
+				discard;
+			}
+		}
+	}
+	float visibility = 1.0;
+	bool painted = v_custom.b > 0.84 && v_custom.b < 0.85;
+	bool structure = v_custom.b > 0.455 && v_custom.b < 0.52;
+	if (u_opening > 0.001 && (structure || is_foliage || painted)) {
+		vec2 offset = v_world_pos - (u_player_pos.xy + u_up_dir * u_player_pos.z);
+		float y = dot(offset, u_up_dir);
+		float dz = world_z - u_player_pos.z;
+		float front = min(dz - y, dz);
+		vec2 q = vec2(dot(offset, vec2(-u_up_dir.y, u_up_dir.x)), y - 9.0);
+		q /= vec2(66.0, 60.0);
+		float r2 = dot(q, q);
+		if (r2 < 1.0 && front > 0.4) {
+			float radius = sqrt(r2 / u_opening);
+			float open = smoothstep(0.4, 3.0, front) * (1.0 - smoothstep(.26, 1.0, radius));
+			// Compensate for many overlapping slices on solid roofs. Thin
+			// obstacles have fewer layers, so keep more of their edge detail.
+			float layers = structure && v_custom.b > 0.465 && v_custom.b < 0.485 ? 9.0 : 3.0;
+			visibility = (1.0 - open) / (1.0 + layers * open);
+			if (visibility < 0.001) { discard; }
+		}
+	}
+	// This section follows the fixed room boundary, never the player.
+	// Keep the near sill. Fade only the upper part of a neighbouring
+	// surface which actually projects across the current room's volume.
+	// The opposite wall, room contents and neighbouring rooms stay intact.
+	if (u_occ_params.w > 1.5 && structure && u_room_reveal > 0.001) {
+		float h = world_z - u_occ_params.x;
+		if (h > 6.0 && h < 34.0) {
+			// A non-rectangular hall must not include the closed rooms
+			// inside its bounding box. Test the same rectangles as its lid.
+			vec2 foot = v_world_pos - u_up_dir * world_z;
+			float z1 = max(0.0, h - 24.0);
+			float z2 = h - 2.0;
+			vec2 mid = foot + u_up_dir * ((z1 + z2) * 0.5);
+			vec2 reach = abs(u_up_dir) * ((z2 - z1) * 0.5);
+			vec2 side = vec2(-u_up_dir.y, u_up_dir.x);
+			float mask = 0.0;
+			for (int part = 0; part <= u_annex_count; ++part) {
+				vec4 room = u_room_extent;
+				if (part > 0) { room = u_annexes[part - 1]; }
+				vec2 base = foot - room.xy;
+				vec2 edge = abs(base) - room.zw;
+				vec2 room_edge = room.zw + reach - abs(mid - room.xy);
+				float clearance = dot(room.zw, abs(side)) - abs(dot(base, side));
+				float weight = smoothstep(-0.75, 0.5, max(edge.x, edge.y))
+					* smoothstep(0.0, 4.5, min(clearance, min(room_edge.x, room_edge.y)));
+				mask = max(mask, weight);
+			}
+			mask *= smoothstep(6.0, 15.0, h) * u_room_reveal;
+			visibility *= (1.0 - mask) / (1.0 + 7.0 * mask);
+			if (visibility < 0.001) { discard; }
+		}
 	}
 
 	if (v_custom.b > 0.85) {
@@ -135,7 +234,43 @@ void fragment() {
 		float inset = max(0.0, dot((left.rgb + right.rgb + up.rgb + down.rgb) * 0.25 - tex.rgb, LUMA));
 		float ao = 1.0 - min(inset * continuous * 1.35, 0.22);
 
-		float world_z = v_custom.r * 320.0 - 32.0;
+		// Architectural pigments are authored on the source strips. Never
+		// classify clothing, foliage, blood decals or signage by tint alone.
+		bool shopfront = v_custom.b > .493 && v_custom.b < .50;
+		bool masonry = v_custom.b > 0.465 && v_custom.b < 0.485;
+		bool fired = masonry && tex.r > 0.245 && tex.r > tex.g * 1.68 && tex.g > tex.b * 1.10;
+		bool tile = fired && v_custom.b > 0.475;
+		bool inset_pane = masonry && tex.a > 0.99 && tex.r < .15 && tex.b < .26
+				&& tex.b - tex.r > .058 && tex.g - tex.r > .028;
+		bool is_glass = inset_pane || (tex.a > .06 && tex.a < .81 && tex.b > tex.r + .034);
+		vec2 cell = floor(v_local) + vec2(.5);
+		if (tile) {
+			// Rolled clay profile across the pitch. Soften the original
+			// high-frequency speckle without blurring the crest or gutters.
+			float rib = mod(cell.x, 3.0) - 1.5;
+			float lip = step(3.0, mod(abs(cell.y), 4.0));
+			vec2 pitch = v_axis_y * sign(cell.y) * (.50 + lip * .19);
+			normal = normalize(vec3(pitch + v_axis_x * rib * .27 + n_xy * .16, 1.0));
+			vec3 wash = (left.rgb + right.rgb + up.rgb + down.rgb) * .25;
+			tex.rgb = mix(tex.rgb, wash, continuous * .39) * (1.09 - .07 * abs(rib) - .15 * lip);
+			ao = mix(ao, 1.0, .44);
+		} else if (fired) {
+			// Stretcher bond. Porous mortar keeps a matte, recessed seam.
+			float course = floor(world_z / 1.7 + .01);
+			float along = abs(grad_local.x) > abs(grad_local.y) ? cell.y : cell.x;
+			float joint = step(4.0, mod(along + 2.0 * mod(course, 2.0), 5.0));
+			float bevel = step(.48, fract(world_z / 1.7 + .01));
+			tex.rgb = mix(tex.rgb, vec3(.39,.31,.26), joint * .29);
+			ao *= 1.06 - bevel * .13 - joint * .095;
+			normal = normalize(normal + vec3(0.0,0.0,.11 - bevel * .18));
+		}
+		// Thin two-sided panes often have air on both sides. Recover a
+		// consistent vertical plane instead of reflecting as a horizontal lid.
+		if (is_glass && (masonry || shopfront)) {
+			vec2 across = !shopfront && abs(grad_local.x) > abs(grad_local.y) ? v_axis_x : v_axis_y;
+			across *= dot(across, u_up_dir) > 0.0 ? -1.0 : 1.0;
+			normal = normalize(vec3(across, 0.07));
+		}
 		vec2 base_xy = v_world_pos - u_up_dir * world_z;
 		vec3 pos_3d = vec3(base_xy, world_z);
 
@@ -236,6 +371,12 @@ void fragment() {
 
 				float day_lum = clamp(dot(u_sun_color, vec3(0.30, 0.55, 0.15)), 0.0, 1.2);
 				float day_k = smoothstep(0.18, 0.78, day_lum);
+				// A plan with a baked window field stores its longer-range sky
+				// exposure in G. The R channel retains the same hard blockers.
+				if (occ_active > 1.5) {
+					vec2 uv = (base_xy - u_occ_origin) / u_occ_size;
+					bounce = max(bounce, texture(u_occ_map, uv).g * day_k);
+				}
 				// Daytime: comfortable bright indoor daylight bounce (unified across RV, Shop & Apartments!)
 				// Nighttime: deep moody shadow requiring flashlight!
 				vec3 base_fill = u_ambient_color * mix(0.18, 0.62, day_k) * height_ao;
@@ -292,14 +433,12 @@ void fragment() {
 			}
 		}
 
-		bool is_glass = (tex.a > 0.06 && tex.a < 0.72);
-		bool painted = v_custom.b > 0.84 && v_custom.b < 0.85;
 		bool bulb = v_custom.b > 0.50 && v_custom.b < 0.52;
 		float film = is_indoor ? 0.0 : u_wetness * (0.22 + normal.z * 0.78);
 		vec3 view_dir = normalize(vec3(-u_up_dir.x * 0.55, -u_up_dir.y * 0.55, 0.84));
 		vec3 spec_accum = vec3(0.0);
-		float gloss = is_glass ? 0.54 : ((painted ? 0.105 : 0.018) + film * 0.07);
-		float gloss_power = is_glass ? 30.0 : (painted ? 18.0 : 9.0);
+		float gloss = is_glass ? 0.40 : ((painted ? 0.105 : (tile ? .049 : .018)) + film * (tile ? .13 : .07));
+		float gloss_power = is_glass ? 38.0 : ((painted || tile) ? 18.0 : 9.0);
 		vec3 h_sun = normalize(sun_d + view_dir);
 		float s_spec = pow(max(dot(normal, h_sun), 0.0), gloss_power);
 		spec_accum += direct * (s_spec * gloss * through_window);
@@ -375,19 +514,50 @@ void fragment() {
 			// A reflection samples sky in the reflected viewing direction rather
 			// than reusing the patch that casts a shadow at the pane.
 			vec3 reflected = reflect(-view_dir, normal);
-			float sky = cloud_cover(base_xy + reflected.xy * 94.0);
-			float fres = pow(1.0 - clamp(dot(normal, view_dir), 0.0, 1.0), 2.5);
-			vec3 sky_color = mix(u_ambient_color * vec3(0.65, 0.94, 1.24), vec3(0.77, 0.82, 0.86), sky);
-			lit += sky_color * (0.14 + 0.18 * fres) * through_window;
-			lit += mix(u_ambient_color, direct * through_window, 0.45) * (0.16 + fres * 0.43);
-			out_alpha = clamp(out_alpha + fres * 0.18, 0.0, 0.92);
+			float sky = cloud_cover(base_xy + reflected.xy * 94.0 + u_sun_proj * world_z);
+			float fres = pow(1.0 - clamp(abs(dot(normal, view_dir)), 0.0, 1.0), 3.0);
+			float sun_energy = dot(direct, LUMA);
+			vec3 sky_color = u_ambient_color * mix(vec3(.69, .99, 1.30), vec3(1.02,1.07,1.12), sky);
+			sky_color += direct * (0.11 + 0.13 * sky);
+			// A soft sky stripe and a thinner edge, anchored to the pane
+			// with only the reflection parallax responding to the camera.
+			float tangent = dot(base_xy, vec2(-normal.y, normal.x));
+			float z = world_z;
+			float pane_weight = 1.0;
+			if (shopfront) {
+				// The authored lobby has one translucent texel per slice.
+				// Adjacent slices overlap when projected. Feather their shared
+				// part so the pane has one optical thickness through a turn.
+				float facing = dot(v_axis_y, u_up_dir);
+				float pitch = clamp(abs(facing) * u_shadow_step, .01, .999);
+				float edge = abs(fract(v_local.y) - .5);
+				pane_weight = smoothstep(.0, min(.5, 1.0 - pitch), .5 - edge) * min(1.0, pitch * 2.0);
+				z += (fract(v_local.y) - .5) * sign(facing) / max(.3, abs(facing));
+			}
+			float phase = tangent * .034 + z * (shopfront ? -.030 : .023)
+					+ dot(view_dir.xy, vec2(-normal.y, normal.x)) * .46;
+			float band = abs(fract(phase) - .5);
+			float streak = .16 * (1.0 - smoothstep(.05, .21, band))
+					+ .12 * (1.0 - smoothstep(.0,.037,abs(band - .24)));
+			float gain = (inset_pane ? .20 : .10) + .30 * fres + streak * (.4 + sun_energy * .65);
+			lit *= vec3(.88, .95, 1.0);
+			if (shopfront) {
+				// Reflected sky above a darker street. Keep the interior visible
+				// below the transom and let only a thin highlight reach white.
+				float horizon = smoothstep(3.0, 23.0, z + 2.0 * sky);
+				gain += .08 + .37 * horizon + streak * 1.25;
+				out_alpha = min(.62, out_alpha + .07 * horizon + fres * .18 + streak * .50) * pane_weight;
+			} else if (!inset_pane) {
+				out_alpha = min(.89, out_alpha * .95 + fres * .105 + streak * .28);
+			}
+			lit += sky_color * gain * through_window;
 		}
 
 		// Soft filmic highlight shoulder: prevents noon sunlight white-out while keeping shadows & night untouched!
 		vec3 excess = max(lit - vec3(0.68), vec3(0.0));
 		lit = min(lit, vec3(0.68)) + excess / (1.0 + excess * 3.125);
 		lit = mix(lit, vec3(1.0, 0.96, 0.90), clamp(v_custom.g, 0.0, 1.0));
-		COLOR = vec4(lit, out_alpha);
+		COLOR = vec4(lit, out_alpha * visibility);
 	}
 	}
 }

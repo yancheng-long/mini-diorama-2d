@@ -27,7 +27,7 @@ var _occ_w: int = 0
 var _occ_h: int = 0
 
 
-func sync_from_renderer(renderer: StackRenderer2D) -> void:
+func sync_from_renderer(renderer: StackRenderer2D, source_image: Image = null) -> void:
 	_clouds = renderer.clouds
 	sun_dir = renderer.sun_dir
 	sun_color = renderer.sun_color
@@ -41,7 +41,9 @@ func sync_from_renderer(renderer: StackRenderer2D) -> void:
 	if renderer.occ_tex != _occ_tex_ref:
 		_occ_tex_ref = renderer.occ_tex
 		if _occ_tex_ref != null:
-			_occ_img = _occ_tex_ref.get_image()
+			# Procedural door masks already exist on the CPU. Reuse the same
+			# image instead of waiting for the just-uploaded GPU copy.
+			_occ_img = source_image if source_image != null else _occ_tex_ref.get_image()
 			if _occ_img != null:
 				_occ_w = _occ_img.get_width()
 				_occ_h = _occ_img.get_height()
@@ -51,7 +53,7 @@ func sync_from_renderer(renderer: StackRenderer2D) -> void:
 			_occ_h = 0
 
 
-func sample_occ(world_xy: Vector2) -> float:
+func sample_occ(world_xy: Vector2, skylight := false) -> float:
 	if _occ_img == null or _occ_w <= 0 or _occ_h <= 0:
 		return 0.0
 	var rel := world_xy - occ_origin
@@ -61,7 +63,8 @@ func sample_occ(world_xy: Vector2) -> float:
 		return 0.0
 	var px := clampi(int(uv.x * float(_occ_w)), 0, _occ_w - 1)
 	var py := clampi(int(uv.y * float(_occ_h)), 0, _occ_h - 1)
-	return _occ_img.get_pixel(px, py).r
+	var texel := _occ_img.get_pixel(px, py)
+	return texel.g if skylight else texel.r
 
 
 func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
@@ -119,6 +122,8 @@ func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
 
 			var day_lum := clampf(sun_color.r * 0.30 + sun_color.g * 0.55 + sun_color.b * 0.15, 0.0, 1.2)
 			var day_k := smoothstep(0.18, 0.78, day_lum)
+			if occ_params.w > 1.5:
+				bounce = maxf(bounce, sample_occ(world_xy, true) * day_k)
 			var fill_k := lerpf(0.18, 0.62, day_k)
 			var bounce_k := bounce * lerpf(0.18, 0.86, day_k)
 			var direct_k := (sun_ndl * 0.78 + 0.22) * sun_vis * lerpf(0.45, 0.96, day_k)

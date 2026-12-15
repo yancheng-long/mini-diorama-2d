@@ -1,13 +1,13 @@
 class_name StackTextureAtlas
 extends RefCounted
 
-## Zero-destructive runtime slice-based shelf packer for StackRenderer2D.
-## Packs all sprite-stack slices (including wide strips like 10080x90 RV body)
-## into a single 4096x4096 RGBA8 GPU ImageTexture with 1px transparent padding.
-## Result: thousands of interleaved Z-bucket slices share ONE OpenGL texture bind,
-## collapsing 2,200+ draw calls down to a tiny handful while keeping normals identical.
+## Lossless shelf packing for StackRenderer2D. The street and residential
+## floors interleave at every height. One wide Windows page costs as much
+## as the two 4096 pages it replaces. Seal it on upload so an unfamiliar
+## item or outfit never triggers another 128 MiB transfer.
 
 const ATLAS_SIZE := 4096
+const LATE_SIZE := 2048
 const PAD := 2
 
 var pages: Array[ImageTexture] = []
@@ -15,17 +15,25 @@ var _page_imgs: Array[Image] = []
 var _cur_x: int = PAD
 var _cur_y: int = PAD
 var _shelf_h: int = 0
-var _entries: Dictionary = {}   # Texture2D -> {page_tex, sw, sh, slices, rows, rects: Array[Vector2]}
+var _entries: Dictionary = {}   # Texture2D -> {page_tex, sw, sh, slices, rows, regions: Array[Rect2]}
 var _failed: Dictionary = {}    # Texture2D -> true (textures too large or unreadable)
 var _dirty_pages: Array[bool] = []
+var _uploaded := false
+var _width := ATLAS_SIZE
+var _height := ATLAS_SIZE
 
 
 func _init() -> void:
-	_new_page()
+	# The Windows art set already requires 10080-wide vehicle sheets.
+	# Keep smaller pages on non-desktop or dummy rendering backends.
+	var wide := OS.get_name() == "Windows" and DisplayServer.get_name() != "headless"
+	_new_page(ATLAS_SIZE * 2 if wide else ATLAS_SIZE, ATLAS_SIZE)
 
 
-func _new_page() -> void:
-	var img := Image.create(ATLAS_SIZE, ATLAS_SIZE, false, Image.FORMAT_RGBA8)
+func _new_page(width: int, height: int) -> void:
+	_width = width
+	_height = height
+	var img := Image.create(width, height, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	_page_imgs.append(img)
 	pages.append(ImageTexture.create_from_image(img))
@@ -54,6 +62,11 @@ func lookup(tex: Texture2D, slices: int, rows: int) -> Dictionary:
 		return {}
 	if _failed.has(tex):
 		return {}
+	# An unseen residential facade can occupy most of a late page.
+	# Sample its existing sheet directly instead of reading it back from
+	# the GPU and uploading another full page during a camera turn.
+	if _uploaded and slices == 32 and rows == 4 and tex.resource_path.begins_with("res://assets/sprites/lane_"):
+		return {}
 	return _pack_texture(tex, slices, rows)
 
 
@@ -61,7 +74,10 @@ func flush() -> void:
 	for i in _dirty_pages.size():
 		if _dirty_pages[i]:
 			pages[i].update(_page_imgs[i])
+			_uploaded = true
 			_dirty_pages[i] = false
+			if i < pages.size() - 1 or _width > ATLAS_SIZE:
+				_page_imgs[i] = null
 
 
 func _pack_texture(tex: Texture2D, slices: int, rows: int) -> Dictionary:
@@ -98,35 +114,39 @@ func _pack_texture(tex: Texture2D, slices: int, rows: int) -> Dictionary:
 	var sim_y := _cur_y
 	var sim_h := _shelf_h
 	var total := slices * rows
-	var fits := true
-	for _k in total:
-		if sim_x + sw + PAD > ATLAS_SIZE:
+	var fits := _page_imgs[page_idx] != null
+	for _k in (total if fits else 0):
+		if sim_x + sw + PAD > _width:
 			sim_x = PAD
 			sim_y += sim_h + PAD
 			sim_h = 0
-		if sim_y + sh + PAD > ATLAS_SIZE:
+		if sim_y + sh + PAD > _height:
 			fits = false
 			break
 		sim_x += sw + PAD
 		if sh > sim_h:
 			sim_h = sh
 	if not fits:
-		_new_page()
+		if not _dirty_pages[page_idx]:
+			_page_imgs[page_idx] = null
+		var small_grid := int((LATE_SIZE - PAD) / (sw + PAD)) * int((LATE_SIZE - PAD) / (sh + PAD))
+		var side := LATE_SIZE if total <= small_grid else ATLAS_SIZE
+		_new_page(side, side)
 		page_idx = _page_imgs.size() - 1
 
 	var dst_img := _page_imgs[page_idx]
-	var origins: Array[Vector2] = []
-	origins.resize(total)
+	var regions: Array[Rect2] = []
+	regions.resize(total)
 	for r in rows:
 		for s in slices:
-			if _cur_x + sw + PAD > ATLAS_SIZE:
+			if _cur_x + sw + PAD > _width:
 				_cur_x = PAD
 				_cur_y += _shelf_h + PAD
 				_shelf_h = 0
 			var ox := _cur_x
 			var oy := _cur_y
 			dst_img.blit_rect(src_img, Rect2i(s * sw, r * sh, sw, sh), Vector2i(ox, oy))
-			origins[r * slices + s] = Vector2(float(ox), float(oy))
+			regions[r * slices + s] = Rect2(ox, oy, sw, sh)
 			_cur_x += sw + PAD
 			if sh > _shelf_h:
 				_shelf_h = sh
@@ -138,7 +158,7 @@ func _pack_texture(tex: Texture2D, slices: int, rows: int) -> Dictionary:
 		"sh": float(sh),
 		"slices": slices,
 		"rows": rows,
-		"origins": origins,
+		"regions": regions,
 	}
 	_entries[tex] = entry
 	return entry

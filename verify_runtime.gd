@@ -314,6 +314,17 @@ func test_world(world: WorldData) -> void:
 		var shaded := false
 		for sc in world.shadow_casters:
 			var shift := proj * (float(sc.height)*0.85)
+			if sc.get("swept", false):
+				# Independent polygon reference for a full-height tower shadow.
+				var corners := PackedVector2Array()
+				for delta: Vector2 in [Vector2.ZERO, shift]:
+					var rect: Rect2 = sc.rect
+					for s: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
+						corners.append(rect.position + rect.size * s + delta)
+				if Geometry2D.is_point_in_polygon(p, Geometry2D.convex_hull(corners)):
+					shaded = true
+					break
+				continue
 			for k in [0.22,0.48,0.74,1.0]:
 				if sc.rect.has_point(p-shift*k):
 					shaded = true

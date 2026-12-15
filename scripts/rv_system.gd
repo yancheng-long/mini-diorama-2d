@@ -883,7 +883,8 @@ func _hits_world(test_pos: Vector2, test_angle: float, world: WorldData) -> bool
 	# Rounded 3-circle capsule hull (front / center / rear) — zero sharp-corner snagging!
 	var fwd := Vector2.RIGHT.rotated(test_angle)
 	for ax in [-28.0, 0.0, 28.0]:
-		if world.collides(test_pos + fwd * ax, 15.0, road_layer):
+		var probe: Vector2 = test_pos + fwd * ax
+		if world.collides(probe, 15.0, road_layer) or (road_layer == 0 and world.chunks.apartment_at(probe, 15.0) != null):
 			return true
 	return false
 
@@ -892,7 +893,8 @@ func _overlap_score(test_pos: Vector2, test_angle: float, world: WorldData) -> i
 	var fwd := Vector2.RIGHT.rotated(test_angle)
 	var score := 0
 	for ax in [-28.0, 0.0, 28.0]:
-		if world.collides(test_pos + fwd * ax, 15.0, road_layer):
+		var probe: Vector2 = test_pos + fwd * ax
+		if world.collides(probe, 15.0, road_layer) or (road_layer == 0 and world.chunks.apartment_at(probe, 15.0) != null):
 			score += 1
 	return score
 

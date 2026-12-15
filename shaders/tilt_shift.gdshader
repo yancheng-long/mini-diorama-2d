@@ -3,9 +3,15 @@ shader_type canvas_item;
 // The world is already composited here. The HUD is in a later canvas layer.
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 uniform bool blur_enabled = true;
-uniform float focus_y = 0.50;
-uniform float focus_band = 0.17;
-uniform float blur_strength = 3.9;
+uniform float focus_amount : hint_range(0.0, 1.0) = 1.0;
+uniform vec4 lens_camera; // projected center, half extents
+uniform vec2 lens_down = vec2(0.0, 1.0);
+uniform vec3 lens_actor;
+uniform float lens_indoor = 0.0;
+const int MAX_BLOCKS = 16;
+uniform int block_count = 0;
+uniform vec4 blocks[MAX_BLOCKS];
+uniform vec4 planes[MAX_BLOCKS]; // height, X slope, screen center X and half-width
 uniform float vignette_strength = 0.31;
 uniform float night_mix = 0.0;
 uniform float mist = 0.0;
@@ -22,18 +28,54 @@ vec3 spill(vec3 c, float threshold) {
 	return c * k;
 }
 
+// Intersect a parallel sight line with the visible buildings only. The
+// upper intersection is either a roof or a point partway up the facade.
+// All depths are continuous world heights, including half-storey landings.
+float focus_radius(vec2 uv) {
+	vec2 p = (uv - 0.5) * lens_camera.zw * 2.0;
+	vec2 right = vec2(lens_down.y, -lens_down.x);
+	vec2 projected = lens_camera.xy + right * p.x + lens_down * p.y;
+	vec2 ray = mix(vec2(-1.0), vec2(1.0), step(vec2(0.0), lens_down)) / max(vec2(0.0001), abs(lens_down));
+	float z = 0.0;
+	for (int i = 0; i < MAX_BLOCKS; i++) {
+		if (i >= block_count) { break; }
+		// Adjacent pixels usually skip the same buildings. The projected
+		// width is also a stable edge ramp when looking along a facade.
+		vec4 plane = planes[i];
+		float margin = plane.w - abs(p.x - plane.z);
+		if (margin <= 0.0) { continue; }
+		vec2 a = (blocks[i].xy - projected) * ray;
+		vec2 b = (blocks[i].zw - projected) * ray;
+		vec2 enter = min(a, b);
+		vec2 leave = max(a, b);
+		float top = min(plane.x + plane.y * projected.x, min(leave.x, leave.y));
+		float thickness = top - max(max(enter.x, enter.y), 0.0);
+		z = max(z, top * smoothstep(0.0, 3.5, min(thickness, margin)));
+	}
+	vec2 delta = projected - lens_actor.xy + lens_down * (lens_actor.z + 9.0);
+	vec2 local = vec2(dot(delta, right), dot(delta, lens_down));
+	vec2 frame = local / max(2.0 * lens_camera.zw, vec2(1.0));
+	float field = length(frame * vec2(0.80, 1.12));
+	float edge = smoothstep(mix(0.19, 0.13, lens_indoor), 0.55, field);
+	float levels = abs(z - (lens_actor.z + 10.0));
+	float vertical = smoothstep(12.0, 111.0, levels);
+	float r = edge * mix(2.65, 3.45, lens_indoor) + vertical * (2.15 - edge * 1.3);
+	return min(3.9, r) * smoothstep(24.0, 57.0, length(local));
+}
+
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	vec2 centered = uv - vec2(0.5, focus_y);
-	float radial = length(centered * vec2(0.82, 1.18));
-	float focus = mix(abs(centered.y), radial, 0.55);
-	float radius = blur_enabled ? smoothstep(focus_band, 0.48, focus) * blur_strength : 0.0;
+	float radius = blur_enabled ? focus_radius(uv) * focus_amount : 0.0;
+	// Keep the optical radius relative to the game's 720-line design
+	// canvas. Changing the window size must not pull the scene into focus.
+	float size_ratio = clamp(1.0 / (720.0 * SCREEN_PIXEL_SIZE.y), .62, 2.64);
+	float scale = log2(size_ratio);
 	vec3 col = textureLod(screen_texture, uv, 0.0).rgb;
 	// Blend four broad, mip-filtered samples. Avoid repeated wire silhouettes
 	// at the edge of the lens while keeping the player at native resolution.
 	if (radius > 0.04) {
-		float lod = log2(1.0 + radius * 0.83);
-		vec2 o = SCREEN_PIXEL_SIZE * radius * 0.54;
+		float lod = max(0.0, log2(1.0 + radius * 0.83) + scale);
+		vec2 o = SCREEN_PIXEL_SIZE * (radius * size_ratio * 0.54);
 		vec2 s = vec2(o.x, -o.y);
 		vec3 soft = textureLod(screen_texture, uv + o, lod).rgb;
 		soft += textureLod(screen_texture, uv - o, lod).rgb;
@@ -42,7 +84,6 @@ void fragment() {
 		col = mix(col, soft * 0.25, smoothstep(0.04, 1.6, radius));
 	}
 
-	float scale = clamp(log2(0.00138889 / SCREEN_PIXEL_SIZE.y), -0.7, 1.4);
 	float knee = mix(0.57, 0.26, night_mix);
 	vec3 small = textureLod(screen_texture, uv, 2.25 + scale).rgb;
 	vec3 medium = textureLod(screen_texture, uv, 3.95 + scale).rgb;

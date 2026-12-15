@@ -30,6 +30,7 @@ var player_pos_3d: Vector3 = Vector3.ZERO
 
 var camera_rotation: float = 0.0
 var layer_spacing: float = 0.85
+var lens := preload("res://scripts/street_lens.gd").new()
 var clouds := preload("res://scripts/cloud_field.gd").new()
 var wetness := 0.0
 var _sun_mat := ShaderMaterial.new()
@@ -69,12 +70,25 @@ var _shadow_node := Node2D.new()
 var _static_node := Node2D.new()
 var _static_items: Array[Dictionary] = []
 var _static_sig: int = -1
-var _static_textures: Dictionary = {}
+# Reuse only a contiguous suffix of the SAME sorted buckets. Move the
+# split up when a moving object reaches it, then fall back to the full pass
+# when elevated actors reach the last boundary. Never move a whole
+# building under actors. Cut at the lower edge of a rounded half-unit bin.
+const STREET_SPLIT := 24.0 - 0.5 / Z_BUCKET_SCALE
+# A resident can be lifted by 15 units and stretch to 1.2 times its height.
+# Keep that entire animation below one split instead of toggling every vault.
+const VAULT_SPLIT := 40.0 - 0.5 / Z_BUCKET_SCALE
+const BRIDGE_SPLIT := 56.0 - 0.5 / Z_BUCKET_SCALE
+var _cache_anchor := Vector2(INF, INF)
+var _draw_angle := INF
+var _split_z := STREET_SPLIT
+var _upper_bin := 0
+var _reuse_upper := false
+var _depth_order: Array[Vector2] = []
 
 
 var power_wires: Array[Array] = []
 var axe_charge_arc: Dictionary = {}
-var _dyn_items: Array[Dictionary] = []
 var _outline_group := CanvasGroup.new()
 var _outline_node := Node2D.new()
 var _fx_node := Node2D.new()
@@ -87,9 +101,16 @@ var _u_dark_z_dir: Array[Vector2] = []
 var _last_stack_occ_tex: Texture2D = null
 var _last_ground_occ_tex: Texture2D = null
 var _atlas := StackTextureAtlas.new()
+var _tower_shadows: Array[LaneResidence] = []
+var _prime_residences := false
+var _shadow_ground := PackedVector2Array()
+var room_extent := Vector4.ZERO
+var room_reveal := 0.0
+var room_annexes := PackedVector4Array()
 
 
 var _wire_node := Node2D.new()
+var _wire_mat := ShaderMaterial.new()
 var _wire_angle := INF
 var _wire_count := -1
 
@@ -173,6 +194,8 @@ func _ready() -> void:
 	_outline_node.draw.connect(_draw_outlines)
 	_outline_group.add_child(_outline_node)
 
+	_wire_mat.shader = preload("res://shaders/wire_clearance.gdshader")
+	_wire_node.material = _wire_mat
 	_wire_node.z_index = 10
 	_wire_node.draw.connect(_draw_wires)
 	add_child(_wire_node)
@@ -181,21 +204,59 @@ func _ready() -> void:
 	_fx_node.draw.connect(_draw_fx)
 	add_child(_fx_node)
 
-	_static_node.z_index = -1
+	_static_node.z_index = 1
 	_static_node.use_parent_material = true
 	_static_node.draw.connect(_draw_static_cache)
 	add_child(_static_node)
 
 
-func _static_candidate(_tex: Texture2D) -> bool:
-	# Keep ALL 3D sprite stacks (buildings, enterable shops, poles, phone booths, actors, vehicles)
-	# in the SAME unified 640 Z-bucket pass (z_index = 0). Splitting tall world geometry onto
-	# _static_node (z_index = -1) breaks 360-deg Z-slice occlusion against dynamic actors, upper floors & roofs!
-	return false
-
-
 func view_radius() -> float:
 	return view_half_extents.length() + 340.0
+
+
+func bind_district(world: WorldData) -> void:
+	lens.bind(world, layer_spacing)
+	_cache_anchor = Vector2(INF, INF)
+	# Immutable street props only. Radius includes all rotations, contacts,
+	# grade, foliage and the longest point-light shadow (1.85 times height).
+	# The player, moving cars, doors, loot and actors never use these bounds.
+	for prop in world.static_props:
+		if prop.has("fixed_span"):
+			continue
+		prop.erase("slice_run")
+		var tex: Texture2D = prop.tex
+		if world.ready_districts.is_empty():
+			_atlas.prepare(tex,prop.slices,prop.rows)
+		var size := tex.get_size() * Vector2(prop.scale) / Vector2(prop.slices, prop.rows)
+		var pad := 12.0 + absf(float(prop.get("surface_grade", 0.0))) * size.x
+		pad += absf(float(prop.get("wind_sway", 0.0))) * 3.0 + Vector2(prop.lean_vec).length() * 5.0
+		pad += absf(float(prop.get("z_offset", 0.0)))
+		var reach := (int(prop.slices) - 1) * float(prop.spacing_mul) * Vector2(prop.scale).y
+		prop["fixed_span"] = Vector2(size.length() * .5 + pad, reach * (1.0 if prop.get("no_shadow", false) else 1.85))
+	var edge := WorldData.TEX_GROUND.get_size() * .5
+	if not world.ready_districts.is_empty():
+		edge = Vector2(world.world_half_w,world.world_half_h)
+	_shadow_ground = PackedVector2Array([-edge, Vector2(edge.x, -edge.y), edge, Vector2(-edge.x, edge.y)])
+	_tower_shadows.clear()
+	for block in world.apartments:
+		if block is LaneResidence:
+			_tower_shadows.append(block)
+	if world.ready_districts.is_empty():
+		_prime_residences = not _tower_shadows.is_empty()
+
+
+func apartment_in_view(block: ApartmentBuildingSystem) -> bool:
+	# Test the complete rotated projection including eaves, court furniture,
+	# and the local shadows of low props. The distant sun shadow is independent.
+	var lot: Rect2 = block.render_bounds
+	var up := Vector2.UP.rotated(camera_rotation)
+	var right := up.orthogonal()
+	var rel := lot.get_center() - view_center
+	var half_size := lot.size * .5
+	if absf(rel.dot(right)) > view_half_extents.x + half_size.dot(right.abs()) + 44.0:
+		return false
+	var height := block.roof_deck_z(layer_spacing) + block.slice_step(layer_spacing) * 27.0
+	return absf(rel.dot(up) + height * .5) <= view_half_extents.y + half_size.dot(up.abs()) + height * .5 + 44.0
 
 
 # One typed light buffer is shared by both lit materials and the CPU
@@ -216,6 +277,25 @@ func _prepare_lights() -> int:
 	return count
 
 
+func _submit_floor_cover() -> void:
+	# A single pair of wings is enough as a conservative optimisation.
+	# Additional districts and moving actors never rely on this for visibility.
+	for block in _tower_shadows:
+		if not apartment_in_view(block):
+			continue
+		if block.modular or block.loft or block.garden:
+			continue
+		var plate := block.solid_wing()
+		var half_span := plate.size * .5
+		var pitch := block.slice_step(layer_spacing) * ApartmentBuildingSystem.STORY_SLICES
+		var center := plate.get_center()
+		_stack_mat.set_shader_parameter("u_plate_origin", Vector3(block.origin.x, center.y, pitch))
+		_stack_mat.set_shader_parameter("u_plate_run", Vector4(half_span.x, half_span.y,
+			block.origin.x - center.x, block.solid_top(layer_spacing)))
+		return
+	_stack_mat.set_shader_parameter("u_plate_run", Vector4.ZERO)
+
+
 func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	var up_dir := Vector2.UP.rotated(camera_rotation)
 	_view_up = up_dir
@@ -223,21 +303,119 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	var down_dir := -up_dir
 	# Rotation-safe frustum radius so rotating the camera NEVER pops wide buildings or items near edges!
 	var view_rad := view_radius()
+	if view_center.distance_squared_to(_cache_anchor) > 16.0:
+		_cache_anchor = view_center
+	var drift := view_center - _cache_anchor
 
-	_visible_cache.clear()
-	for item in items:
+	_depth_order.clear()
+	for idx in items.size():
+		var item := items[idx]
 		var op: float = item.get("opacity", 1.0)
 		if op <= 0.004:
 			continue
 		var p: Vector2 = item.pos
 		if absf(p.x - view_center.x) > view_rad or absf(p.y - view_center.y) > view_rad:
 			continue
-		item._depth = down_dir.dot(p) + float(item.get("depth_bias", 0.0))
-		# Godot sort_custom is unstable. Keep equal-depth props in submission
-		# order even when residents cross their depth or enter the view.
-		item._draw_order = _visible_cache.size()
+		# Let the initial atlas fill remain independent of fine camera motion.
+		# Reject offscreen scenery before building the depth and shadow lists.
+		if not _prime_residences and item.has("fixed_span"):
+			var span: Vector2 = item.fixed_span
+			var radius := span.x + span.y * layer_spacing
+			var rel := p - view_center
+			if absf(rel.dot(_view_right)) > view_half_extents.x + radius or absf(rel.dot(up_dir)) > view_half_extents.y + radius:
+				continue
+		# Native lexicographic sort. Submission index resolves every depth tie.
+		var depth := down_dir.dot(p) + float(item.get("depth_bias", 0.0))
+		_depth_order.append(Vector2(depth, idx))
+	_depth_order.sort()
+	_visible_cache.clear()
+	_static_items.clear()
+	# A rotating view changes every upper transform. Bucket it once together
+	# with the street, with the same per-slice clipping and depth ties. The
+	# first stable frame records a reusable suffix at the new orientation.
+	_reuse_upper = camera_rotation == _draw_angle
+	_draw_angle = camera_rotation
+	_split_z = STREET_SPLIT
+	for order in _depth_order:
+		var item := items[int(order.y)]
 		_visible_cache.append(item)
-	_visible_cache.sort_custom(_sort_depth)
+		_atlas.prepare(item.tex, item.slices, item.rows)
+		if not _reuse_upper:
+			continue
+		var z: float = item.get("z_offset", 0.0)
+		var step := float(item.spacing_mul) * layer_spacing * Vector2(item.scale).y
+		var top := z + (int(item.slices) - 1) * step
+		if top < STREET_SPLIT:
+			continue
+		var material_key: float = lens.surface.get(item.tex, 0.0)
+		# Cull the upper sweep before hashing, not when replaying it. Panning
+		# only changes the cache when another roof can actually enter the frame.
+		var tex: Texture2D = item.tex
+		var size := tex.get_size() / Vector2(item.slices, item.rows)
+		var radius := (size * Vector2(item.scale)).length() * .5 + Vector2(item.lean_vec).length() * 5.0 + 8.0
+		var p: Vector2 = item.pos
+		if item.has("surface_grade"):
+			radius += absf(float(item.surface_grade)) * size.x
+		# Keep four units of camera shake inside the eight-unit safety margin
+		# without changing the cached set. Actual draw transforms remain exact.
+		p += drift
+		if not item.has("indoor_shadow") and not _sweep_reaches_view(p + up_dir * maxf(z, STREET_SPLIT), p + up_dir * top, radius):
+			continue
+		var scenery := material_key != 0.0 or item.has("wind_sway") or tex == WorldData.TEX_RV_ROOF
+		if (not scenery or item.has("split_layer") or item.has("glass_panes")
+				or item.has("crack_stage") or item.has("indoor_shadow") or item.has("holo") or item.get("outline_only", false)):
+			_split_z = maxf(_split_z, VAULT_SPLIT if top < VAULT_SPLIT else BRIDGE_SPLIT)
+			_reuse_upper = top < BRIDGE_SPLIT
+			continue
+		_static_items.append(item)
+	# The cut can rise during a vault. Changes below the new cut cannot
+	# invalidate a cached roof and must not re-record its drawing commands.
+	var sig := hash(Vector2(camera_rotation, layer_spacing))
+	for item in _static_items:
+		var z: float = item.get("z_offset", 0.0)
+		var step := float(item.spacing_mul) * layer_spacing * Vector2(item.scale).y
+		if z + (int(item.slices) - 1) * step < _split_z:
+			continue
+		sig = hash([sig, item.tex, item.pos, item.rot, item.scale, item.row, item.rows, item.lean_vec,
+			item.slices, step, item.lod_step, z, item.get("wind_sway"), item.get("wind_trunk_frac"),
+			item.get("sub_rect"), item.get("surface_grade"), item.get("opacity"), item.get("painted"), item.flash])
+	# Stages of a resident can change en route without its position changing.
+	# Include the small shared roster and trees before sealing the initial
+	# page, independently of which ones happen to be in the starting view.
+	if _prime_residences:
+		for tex in WorldData.TEX_TREE_REAL:
+			_atlas.prepare(tex, 44, 1)
+		for tex in WorldData.TEX_OUTFITS:
+			_atlas.prepare(tex, 24, 15)
+		for tex in WorldData.TEX_ZOMBIES + [WorldData.TEX_ZOMBIE_BURN_1,
+				WorldData.TEX_ZOMBIE_BURN_2, WorldData.TEX_ZOMBIE_SKELETON]:
+			_atlas.prepare(tex, 24, 23)
+		_tower_shadows[0].prepare_textures(_atlas, layer_spacing)
+		# Seal shared facade variants and shop doors before camera rotation.
+		for run in LaneResidence.RUNS:
+			_atlas.prepare(run,28,4)
+		for lintel in LaneResidence.LINTELS:
+			_atlas.prepare(lintel,28,1)
+		for part in WorldData.Buildings.PARTS:
+			_atlas.prepare(part.base,16,2)
+			_atlas.prepare(part.shell,32,4)
+		for roof in WorldData.Buildings.ROOFS:
+			_atlas.prepare(roof.tex,29,1)
+		for porch in [LaneResidence.PORCH,LaneResidence.LOFT_PORCH,LaneResidence.GARDEN_PORCH]:
+			_atlas.prepare(porch,12,1)
+		_atlas.prepare(LaneResidence.GARDEN_COURT,18,1)
+		_atlas.prepare(WorldData.GUARD_ROOF,7,1)
+		for door in EnterableShop.MARKET_DOORS:
+			_atlas.prepare(door,EnterableShop.DOOR_SLICES,1)
+		_prime_residences = false
+	_atlas.flush()
+	_upper_bin = roundi((_split_z + Z_MIN_OFFSET) * Z_BUCKET_SCALE)
+	sig = hash(Vector2i(sig, _upper_bin))
+	var was_visible := _static_node.visible
+	_static_node.visible = _reuse_upper and not _static_items.is_empty()
+	if _static_node.visible and (sig != _static_sig or not was_visible):
+		_static_node.queue_redraw()
+	_static_sig = sig
 
 	var count := _prepare_lights()
 
@@ -246,6 +424,7 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 
 	clouds.submit(_stack_mat)
 	_stack_mat.set_shader_parameter("u_wetness", wetness)
+	_stack_mat.set_shader_parameter("u_opening", lens.opening)
 	_stack_mat.set_shader_parameter("u_night", night_mix)
 	_stack_mat.set_shader_parameter("u_sun_dir", sun_dir)
 	_stack_mat.set_shader_parameter("u_sun_color", sun_v3)
@@ -253,6 +432,7 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	_stack_mat.set_shader_parameter("u_up_dir", up_dir)
 	_stack_mat.set_shader_parameter("u_wind_strength", wind_strength)
 	_stack_mat.set_shader_parameter("u_leaf_phase", _leaf_phase)
+	_stack_mat.set_shader_parameter("u_wind_phase", fposmod(wind_time * 1.35, TAU * 100.0))
 	_stack_mat.set_shader_parameter("u_sun_proj", WorldData.shadow_proj_vec(sun_dir))
 	_stack_mat.set_shader_parameter("u_shadow_step", layer_spacing)
 	_stack_mat.set_shader_parameter("u_light_count", count)
@@ -274,6 +454,12 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 
 	_stack_mat.set_shader_parameter("u_occ_size", occ_size)
 	_stack_mat.set_shader_parameter("u_occ_params", occ_params)
+	_stack_mat.set_shader_parameter("u_room_extent", room_extent)
+	_stack_mat.set_shader_parameter("u_room_reveal", room_reveal)
+	_stack_mat.set_shader_parameter("u_annex_count", room_annexes.size())
+	if not room_annexes.is_empty():
+		_stack_mat.set_shader_parameter("u_annexes", room_annexes)
+	_submit_floor_cover()
 	_stack_mat.set_shader_parameter("u_player_pos", player_pos_3d)
 	_stack_mat.set_shader_parameter("u_dark_z_count", dz_count)
 	_stack_mat.set_shader_parameter("u_dark_z_pos", _u_dark_z_pos)
@@ -324,39 +510,10 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 
 	_contacts.queue_redraw()
 	_blood_node.queue_redraw()
-	_static_items.clear()
-	_dyn_items.clear()
-	var s_sig := hash(Vector2(camera_rotation, layer_spacing))
-	for item in _visible_cache:
-		var t_ref: Texture2D = item.tex
-		_atlas.prepare(t_ref, item.slices, item.rows)
-		var is_cacheable := (
-			t_ref != null and _static_candidate(t_ref)
-			and float(item.get("wind_sway", 0.0)) <= 0.0
-			and not bool(item.get("outline_only", false))
-			and not bool(item.get("indoor_shadow", false))
-			and not item.has("glass_panes")
-			and int(item.get("crack_stage", 0)) == 0
-			and float(item.get("flash", 0.0)) <= 0.001
-			and float(item.get("holo", 0.0)) <= 0.001
-			and float(item.get("z_offset", 0.0)) <= 0.5
-		)
-		if is_cacheable:
-			_static_items.append(item)
-			# Include order, asset identity and transforms. Equal-size swapped sprites
-			# and same-depth ties must invalidate the draw commands.
-			s_sig = hash([s_sig, t_ref, item.pos, item.rot, item.scale, item.row, item.rows,
-				item.slices, item.spacing_mul, item.lod_step, item.get("z_offset"),
-				item.get("sub_rect"), item.get("opacity")])
-		else:
-			_dyn_items.append(item)
-	_atlas.flush()
-	if s_sig != _static_sig:
-		_static_sig = s_sig
-		_static_node.queue_redraw()
 	queue_redraw()
 	_outline_mat.set_shader_parameter("outline_color", outline_color)
 	_outline_node.queue_redraw()
+	_wire_mat.set_shader_parameter("body", Vector2(player_pos_3d.x, player_pos_3d.y) + up_dir * (player_pos_3d.z + 9.0))
 	if _wire_angle != camera_rotation or _wire_count != power_wires.size():
 		_wire_angle = camera_rotation
 		_wire_count = power_wires.size()
@@ -460,11 +617,30 @@ func _sweep_reaches_view(start: Vector2, end: Vector2, radius: float) -> bool:
 	return minf(ay, by) <= limit_y and maxf(ay, by) >= -limit_y
 
 
+# Project the complete envelope once, clipping to the physical district.
+# Even at low sun the building cannot stamp a shadow on the diorama matte.
+func _project_shell(rect: Rect2, offset: Vector2) -> void:
+	var a := rect.position
+	var b := Vector2(rect.end.x, rect.position.y)
+	var c := rect.end
+	var d := Vector2(rect.position.x, rect.end.y)
+	var swept := Geometry2D.convex_hull(PackedVector2Array([
+		a, b, c, d, a + offset, b + offset, c + offset, d + offset]))
+	swept.resize(swept.size() - 1)  # Godot repeats the first point at the end.
+	for face in Geometry2D.intersect_polygons(swept, _shadow_ground):
+		_sun_shadow_node.draw_colored_polygon(face, Color(.02, .03, .05))
+
+
 func _draw_sun_shadows() -> void:
 	# Directional Sun Shadows (CanvasGroup self_modulate smoothly fades them in at dawn & out at dusk!)
 	var proj := WorldData.shadow_proj_vec(sun_dir)
+	for block in _tower_shadows:
+		var offset := proj * block.roof_deck_z(layer_spacing)
+		if _sweep_reaches_view(block.origin, block.origin + offset, block.bounds.size.length() * .5):
+			_sun_shadow_node.draw_set_transform(Vector2.ZERO)
+			_project_shell(block.bounds, offset)
 	for item in _visible_cache:
-		if item.get("no_shadow", false) or item.get("z_offset", 0.0) > 4.0:
+		if item.get("no_shadow", false) or item.has("projected_shell") or item.get("z_offset", 0.0) > 4.0:
 			continue
 		var op: float = float(item.get("opacity", 1.0))
 		if op <= 0.02:
@@ -499,14 +675,20 @@ func _draw_sun_shadows() -> void:
 		var ae := _atlas.lookup(tex, slices, rows)
 		var use_atlas := not ae.is_empty()
 		var draw_tex: Texture2D = ae.tex if use_atlas else tex
-		var origins: Array = ae.origins if use_atlas else []
+		var regions: Array = ae.regions if use_atlas else []
+		var full := use_atlas and not item.has("sub_rect")
+		var angle: float = item.rot
 		var i := 0
 		while i < slices:
 			var is_up := (split_l >= 0 and i >= split_l)
 			var r_use := u_row if is_up else row
-			var ang_use := u_rot if is_up else float(item.rot)
-			var src_pos := (Vector2(origins[r_use * slices + i]) + sub.position) if use_atlas else Vector2(i * sw + sub.position.x, r_use * sh + sub.position.y)
-			var src := Rect2(src_pos, sub.size)
+			var ang_use := u_rot if is_up else angle
+			var src: Rect2
+			if full:
+				src = regions[r_use * slices + i]
+			else:
+				var src_pos := (regions[r_use * slices + i] as Rect2).position if use_atlas else Vector2(i * sw, r_use * sh)
+				src = Rect2(src_pos + sub.position, sub.size)
 			var off := proj * (float(i) * step_h)
 			var cur_stride := stride
 			if wind_sway > 0.0:
@@ -606,14 +788,14 @@ func _draw_light_shadows() -> void:
 			var ae := _atlas.lookup(tex, slices, rows)
 			var use_atlas := not ae.is_empty()
 			var draw_tex: Texture2D = ae.tex if use_atlas else tex
-			var origins: Array = ae.origins if use_atlas else []
+			var regions: Array = ae.regions if use_atlas else []
+			var angle: float = item.rot
 			var i := 0
 			while i < slices:
 				var is_up := (split_l >= 0 and i >= split_l)
 				var r_use := u_row if is_up else row
-				var ang_use := u_rot if is_up else float(item.rot)
-				var src_pos := Vector2(origins[r_use * slices + i]) if use_atlas else Vector2(i * sw, r_use * sh)
-				var src := Rect2(src_pos, Vector2(sw, sh))
+				var ang_use := u_rot if is_up else angle
+				var src: Rect2 = regions[r_use * slices + i] if use_atlas else Rect2(i * sw, r_use * sh, sw, sh)
 				var off := projection * (float(i) * step_h * len_scale)
 				_shadow_node.draw_set_transform(p + off, ang_use, upper_scale if is_up else sc)
 				_shadow_node.draw_texture_rect_region(draw_tex, dst, src, sh_col)
@@ -632,7 +814,7 @@ func _draw_glass_pane(pane: PackedVector3Array, band: int, tex: Texture2D, origi
 	var colors := PackedColorArray()
 	for vertex: Vector3 in vertices:
 		points.append(origin + Vector2(vertex.x, vertex.y) + up_dir * vertex.z)
-		colors.append(Color((vertex.z + Z_MIN_OFFSET) / 320.0, 0.0, 0.0, 1.0))
+		colors.append(Color((vertex.z + Z_MIN_OFFSET) / 320.0, 0.0, lens.PANE, 1.0))
 	if absf((points[1] - points[0]).cross(points[3] - points[0])) <= 0.001:
 		return
 	var uvs := PackedVector2Array([Vector2(0.0, 1.0 - t0), Vector2(1.0, 1.0 - t0), Vector2(1.0, 1.0 - t1), Vector2(0.0, 1.0 - t1)])
@@ -640,72 +822,10 @@ func _draw_glass_pane(pane: PackedVector3Array, band: int, tex: Texture2D, origi
 	draw_polygon(points, colors, uvs, tex)
 
 
-func _draw_static_cache() -> void:
-	# Rebuilt ONLY when camera rotates/pans across a cell or a static prop opacity changes!
-	# Godot replays the compiled C++ RenderList on all other frames at ~0.05 ms CPU cost.
-	var up_dir := Vector2.UP.rotated(camera_rotation)
-	for b in Z_BUCKETS:
-		(_z_buckets[b] as Array).clear()
-	var n := _static_items.size()
-	var s_meta: Array[Dictionary] = []
-	s_meta.resize(n)
-	for idx in n:
-		var item := _static_items[idx]
-		var tex: Texture2D = item.tex
-		var slices: int = item.slices
-		var rows: int = item.rows
-		var row: int = item.row
-		var sw := float(tex.get_width()) / float(slices)
-		var sh := float(tex.get_height()) / float(rows)
-		var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
-		var sc: Vector2 = item.scale
-		var step := layer_spacing * float(item.spacing_mul) * sc.y
-		var base_z: float = item.get("z_offset", 0.0)
-		var lod_step: int = item.lod_step
-		var ae := _atlas.lookup(tex, slices, rows)
-		s_meta[idx] = {
-			"tex": tex, "atlas_tex": ae.get("tex", null), "atlas_origins": ae.get("origins", []),
-			"sw": sw, "sh": sh, "sub": sub,
-			"dst": Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y),
-			"pos": Vector2(item.pos), "rot": float(item.rot), "sc": sc,
-			"row": row, "slices": slices, "opacity": float(item.get("opacity", 1.0)),
-			"lamp": tex == WorldData.TEX_LAMP,
-		}
-		var i := 0
-		while i < slices:
-			var z_h := base_z + float(i) * step
-			var bin := clampi(int(round((z_h + Z_MIN_OFFSET) * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
-			var bucket: Array = _z_buckets[bin]
-			bucket.append(idx)
-			bucket.append(i)
-			bucket.append(z_h)
-			i += lod_step
-	for b in Z_BUCKETS:
-		var bucket: Array = _z_buckets[b]
-		var b_len := bucket.size()
-		if b_len == 0:
-			continue
-		var k := 0
-		while k < b_len:
-			var idx: int = bucket[k]
-			var i: int = bucket[k + 1]
-			var z_h: float = bucket[k + 2]
-			k += 3
-			var m := s_meta[idx]
-			var sub: Rect2 = m.sub
-			var a_tex: Texture2D = m.atlas_tex
-			var use_atlas := a_tex != null
-			var src_pos := Vector2(m.atlas_origins[int(m.row) * int(m.slices) + i]) + sub.position if use_atlas else Vector2(i * float(m.sw) + sub.position.x, int(m.row) * float(m.sh) + sub.position.y)
-			var lamp_channel := 0.51 if m.lamp and i == 26 else 0.0
-			var enc := Color(clampf((z_h + Z_MIN_OFFSET) / 320.0, 0.0, 1.0), 0.0, lamp_channel, float(m.opacity))
-			_static_node.draw_set_transform(Vector2(m.pos) + up_dir * z_h, float(m.rot), Vector2(m.sc))
-			_static_node.draw_texture_rect_region(a_tex if use_atlas else m.tex, m.dst, Rect2(src_pos, sub.size), enc)
-
-
 class StackFrame:
 	var tex: Texture2D
 	var atlas_tex: Texture2D
-	var atlas_origins: Array
+	var atlas_rid: RID
 	var sw: float
 	var sh: float
 	var sub: Rect2
@@ -715,7 +835,7 @@ class StackFrame:
 	var slices: int
 	var has_grade: bool
 	var grade: float
-	var holo: float
+	var material_key: float
 	var dst: Rect2
 	var sc: Vector2
 	var upper_scale: Vector2
@@ -732,9 +852,83 @@ class StackFrame:
 	var inv_max: float
 	var glass_panes: Array
 	var glass_tex: Texture2D
-	var plain_atlas: bool
+	var atlas_stack: bool
+	var cropped: bool
+	var regions: Array[Rect2]
+	var basis: Transform2D
+	var upper_basis: Transform2D
 	var row_start: int
 	var upper_start: int
+
+
+# A settled facade can keep the same slice rectangles, bins and material
+# inputs while the camera spins. Project its translation at draw time.
+# Cached data belongs to the immutable item and dies with the district or
+# exterior plan. A new atlas, spacing, texture or material invalidates it.
+class FixedSlice:
+	var basis: Transform2D
+	var region: Rect2
+	var dest: Rect2
+	var texture: RID
+	var z: float
+	var bin: int
+	var tint: Color
+
+
+class SliceRun:
+	var atlas_id: int
+	var texture: Texture2D
+	var step: float
+	var key: float
+	var layers: Array[FixedSlice] = []
+
+
+var _fixed_enabled := true
+
+
+func _build_run(item: Dictionary, tex: Texture2D, step: float, key: float, base_z: float,
+		extent: Vector2, wind: float) -> SliceRun:
+	var slices: int = item.slices
+	var ae := _atlas.lookup(tex, slices, item.rows)
+	# Runtime shop sheets already contain every slice. Keep their RIDs
+	# on the owning item so unloading never leaves an atlas reference.
+	var direct := ae.is_empty() and wind == 0.0 and not item.has("sub_rect")
+	if ae.is_empty() and not direct:
+		return null
+	var record := SliceRun.new()
+	record.atlas_id = _atlas.get_instance_id()
+	record.texture = tex
+	record.key = key
+	record.step = step
+	var first: int = item.row * slices
+	var trunk: float = item.get("wind_trunk_frac", .34)
+	var inv := 1.0 / float(maxi(1, slices - 1))
+	var alpha: float = item.get("opacity", 1.0)
+	var basis := Transform2D(item.rot, item.scale, 0.0, item.pos)
+	var dest := Rect2(-extent * .5, extent)
+	var rid: RID = tex.get_rid() if direct else ae.tex.get_rid()
+	for i in slices:
+		var cell := FixedSlice.new()
+		var z := base_z + i * step
+		cell.bin = clampi(roundi((z + Z_MIN_OFFSET) * Z_BUCKET_SCALE), 0, Z_BUCKETS - 1)
+		# The ordinary path transports Z in a Vector3. Round at exactly that
+		# boundary, after binning, to keep rotated texels bit-identical.
+		cell.z = Vector3(0, 0, z).z
+		cell.basis = basis
+		cell.dest = dest
+		cell.texture = rid
+		cell.region = Rect2(Vector2(i,item.row)*extent,extent) if direct else ae.regions[first + i]
+		if item.has("sub_rect"):
+			cell.region = Rect2(cell.region.position + item.sub_rect.position,extent)
+		cell.tint = Color((cell.z + Z_MIN_OFFSET) / 320.0, item.flash, key, alpha)
+		if wind > 0.0:
+			var frac := i * inv
+			var weight := smoothstep(trunk, 1.0, frac)
+			cell.tint.b = .02 + .42 * frac if weight > .025 else lens.PROP
+			cell.tint.g = weight * wind if weight > .025 else 0.0
+		record.layers.append(cell)
+	item["slice_run"] = record
+	return record
 
 
 # Reuse typed per-object metadata across all slices and frames.
@@ -742,19 +936,32 @@ var _frames: Array[StackFrame] = []
 
 
 func _draw() -> void:
-	# Exact Global Z-Slice Painter's Algorithm (dynamic items only; static props live in _static_node!):
-	var up_dir := Vector2.UP.rotated(camera_rotation)
+	_draw_layers(self, _visible_cache, false)
 
-	for b in Z_BUCKETS:
+
+func _draw_static_cache() -> void:
+	_draw_layers(_static_node, _static_items, true)
+
+
+func _draw_layers(target: Node2D, d_list: Array[Dictionary], upper_pass: bool) -> void:
+	var up_dir := _view_up
+	var canvas := target.get_canvas_item()
+	var first := _upper_bin if upper_pass else 0
+	var last := _upper_bin if _reuse_upper and not upper_pass else Z_BUCKETS
+	for b in range(first, last):
 		(_z_buckets[b] as Array).clear()
 
-	# Pre-compute per-item metadata once and push each slice into its exact height bucket
-	var d_list := _dyn_items
 	while _frames.size() < d_list.size():
 		_frames.append(StackFrame.new())
 	for idx in d_list.size():
 		var item := d_list[idx]
 		if bool(item.get("outline_only", false)):
+			continue
+		var base_z: float = item.get("z_offset", 0.0)
+		var has_grade := item.has("surface_grade")
+		# The first six concrete strips are sorted six units below their
+		# geometric center. A road edge may straddle the replay boundary.
+		if _reuse_upper and not upper_pass and base_z - (6.0 if has_grade else 0.0) >= _split_z:
 			continue
 		var tex: Texture2D = item.tex
 		var slices: int = item.slices
@@ -765,30 +972,82 @@ func _draw() -> void:
 		var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
 		var sc: Vector2 = item.scale
 		var step := layer_spacing * float(item.spacing_mul) * sc.y
-		var base_z: float = item.get("z_offset", 0.0)
 		var lod_step: int = item.lod_step
 		var inv_max := 1.0 / float(maxi(1, slices - 1))
 		var lean := Vector2(item.lean_vec)
 		var sway := float(item.get("wind_sway", 0.0))
-		var has_grade := item.has("surface_grade")
 		var grade := float(item.get("surface_grade", 0.0))
 		var indoor_shadow := bool(item.get("indoor_shadow", false))
 		var crack_stage := int(item.get("crack_stage", 0))
 		var p: Vector2 = item.pos
-		var start := p + up_dir * base_z
-		var end := start + up_dir * (step * float(slices - 1)) + lean * 5.0
-		var radius := (sub.size * sc).length() * 0.5 + 3.0 + absf(sway)
-		if grade != 0.0:
-			radius += (absf(sub.size.x * sc.x) * 0.5 + 1.0) * absf(grade)
-		# Indoor shadows and crack strokes can extend beyond the sprite footprint.
-		if not indoor_shadow and crack_stage == 0 and not _sweep_reaches_view(start, end, radius):
+		var i := 0
+		var stop := slices
+		var top := base_z + float(slices - 1) * step
+		if upper_pass and top < _split_z:
 			continue
+		if _reuse_upper and top >= _split_z and step > 0.0:
+			# Resolve a boundary slice with the same rounding as insertion.
+			var split := maxi(0, floori((_split_z - base_z) / (step * lod_step))) * lod_step
+			if roundi((base_z + split * step + Z_MIN_OFFSET) * Z_BUCKET_SCALE) < _upper_bin:
+				split += lod_step
+			# Sort height is still monotonic on a graded strip. The first
+			# six slices may remain below the cut even if their center is above.
+			if has_grade:
+				while split < 6 and roundi((base_z + split * step - 6.0 + Z_MIN_OFFSET) * Z_BUCKET_SCALE) < _upper_bin:
+					split += lod_step
+			if upper_pass:
+				i = split
+			else:
+				stop = mini(stop, split)
+		# Glass bands have their own depth bins. Reject the whole vehicle
+		# only when both the body and all inset panes miss the viewport.
+		if item.has("glass_panes") and not upper_pass:
+			var radius := (sub.size * sc).length() * .5 + lean.length()*5.0 + 4.0
+			if not _sweep_reaches_view(p + up_dir*base_z,p + up_dir*top,radius):
+				continue
+		# The cached suffix must survive camera translation. For everything
+		# else clip the slice span along camera up, without shifting its LOD phase.
+		if not upper_pass and not indoor_shadow and crack_stage == 0 and not item.has("glass_panes"):
+			var rel := p - view_center
+			var x := absf(rel.dot(_view_right))
+			var y := rel.dot(up_dir) + base_z
+			var extent := (sub.size * sc).abs() * .5
+			var extra := 3.0 + absf(sway) + lean.length() * 5.0 + (extent.x + 1.0) * absf(grade)
+			var tight := sway == 0.0 and not item.has("split_layer") and not has_grade
+			var half_size := Vector2.ONE * extent.length()
+			if tight:
+				var axis := Vector2.RIGHT.rotated(item.rot - camera_rotation).abs()
+				half_size = Vector2(axis.dot(extent), axis.x * extent.y + axis.y * extent.x)
+			elif item.has("upper_scale"):
+				half_size = Vector2.ONE * maxf(half_size.x, (sub.size * Vector2(item.upper_scale)).length() * .5)
+			var h := view_half_extents.y + half_size.y + extra
+			if x > view_half_extents.x + half_size.x + extra or y > h or y + step * (stop - 1) < -h:
+				continue
+			if step > 0.0:
+				i = maxi(0, ceili((-h - y) / (step * lod_step))) * lod_step
+				stop = mini(stop, floori((h - y) / step) + 1)
+		# Parked bodies still need paint tint and independently sorted glass panes.
+		if (_fixed_enabled and (item.has("fixed_span") or item.has("static_slab"))
+				and not item.has("glass_panes") and not item.get("painted",false)
+				and not has_grade and lean == Vector2.ZERO and crack_stage == 0):
+			var key: float = lens.surface.get(tex, 0.0)
+			var run: SliceRun = item.get("slice_run")
+			if run == null or run.texture != tex or run.step != step or run.key != key or run.atlas_id != _atlas.get_instance_id():
+				run = _build_run(item, tex, step, key, base_z, sub.size, sway)
+			if run != null:
+				while i < stop:
+					var cell := run.layers[i]
+					(_z_buckets[cell.bin] as Array).append(cell)
+					i += lod_step
+				continue
 		var ae := _atlas.lookup(tex, slices, rows)
 		var frame := _frames[idx]
-		frame.plain_atlas = not ae.is_empty() and sway <= 0.0 and not has_grade and crack_stage == 0
+		frame.atlas_stack = not ae.is_empty() and not has_grade and crack_stage == 0
+		frame.cropped = item.has("sub_rect")
 		frame.tex = tex
 		frame.atlas_tex = ae.get("tex")
-		frame.atlas_origins = ae.get("origins", [])
+		if not ae.is_empty():
+			frame.regions = ae.regions
 		frame.sw = sw
 		frame.sh = sh
 		frame.sub = sub
@@ -799,7 +1058,9 @@ func _draw() -> void:
 		frame.has_grade = has_grade
 		frame.grade = grade
 		# Blue 0.50..0.52 marks the lamp, 0.84..0.85 marks painted panels.
-		frame.holo = 0.845 if item.get("painted", false) else item.get("holo", 0.0)
+		frame.material_key = 0.845 if item.get("painted", false) else item.get("holo", 0.0)
+		if frame.material_key == 0.0:
+			frame.material_key = lens.surface.get(tex, 0.0)
 		frame.dst = Rect2(-sub.size * 0.5, sub.size)
 		frame.sc = sc
 		frame.row = row
@@ -813,6 +1074,11 @@ func _draw() -> void:
 		frame.u_row = item.get("upper_row", row)
 		frame.row_start = row * slices
 		frame.upper_start = frame.u_row * slices
+		if frame.atlas_stack:
+			frame.atlas_rid = frame.atlas_tex.get_rid()
+			frame.basis = Transform2D(frame.rot, sc, 0.0, p)
+			if frame.split_l >= 0:
+				frame.upper_basis = Transform2D(frame.u_rot, frame.upper_scale, 0.0, p)
 		frame.wind_sway = sway
 		frame.wind_trunk_frac = item.get("wind_trunk_frac", 0.34)
 		frame.inv_max = inv_max
@@ -824,61 +1090,63 @@ func _draw() -> void:
 				var pane: PackedVector3Array = panes[pane_idx]
 				for band in 2:
 					var z := lerpf(pane[0].z, pane[2].z, 0.25 + float(band) * 0.5)
-					var glass_bin := clampi(int(round((z + Z_MIN_OFFSET) * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
+					var glass_bin := clampi(roundi((z + Z_MIN_OFFSET) * Z_BUCKET_SCALE), 0, Z_BUCKETS - 1)
 					var glass_bucket: Array = _z_buckets[glass_bin]
-					glass_bucket.append(idx)
-					glass_bucket.append(-2 - pane_idx * 2 - band)
-					glass_bucket.append(z)
+					glass_bucket.append(Vector3(idx, -2 - pane_idx * 2 - band, z))
 		if indoor_shadow:
 			# Place shadow at base_z + 1.35 -> strictly ABOVE the 2-slice floor slab (z=0..1 -> +0.89)
 			# and strictly UNDER the character's body! Works on Ground, 1F..5F, Balconies, Rooftop & RV!
 			var sh_z := base_z + 1.35
-			var sh_bin := clampi(int(round((sh_z + Z_MIN_OFFSET) * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
+			var sh_bin := clampi(roundi((sh_z + Z_MIN_OFFSET) * Z_BUCKET_SCALE), 0, Z_BUCKETS - 1)
 			var sb: Array = _z_buckets[sh_bin]
-			sb.append(idx)
-			sb.append(-1)
-			sb.append(sh_z)
-		var i := 0
-		while i < slices:
+			sb.append(Vector3(idx, -1, sh_z))
+		while i < stop:
 			var z_h := base_z + float(i) * step
 			var sort_z := z_h
 			if i < 6 and has_grade:
 				# Adjacent ramp strips can differ in center Z by an entire strip's rise.
 				# Their concrete undersides must still sort behind the shared asphalt.
 				sort_z -= 6.0
-			var bin := clampi(int(round((sort_z + Z_MIN_OFFSET) * Z_BUCKET_SCALE)), 0, Z_BUCKETS - 1)
+			var bin := clampi(roundi((sort_z + Z_MIN_OFFSET) * Z_BUCKET_SCALE), 0, Z_BUCKETS - 1)
 			var bucket: Array = _z_buckets[bin]
-			bucket.append(idx)
-			bucket.append(i)
-			bucket.append(z_h)
+			bucket.append(Vector3(idx, i, z_h))
 			i += lod_step
 
 	# Draw all buckets strictly from lowest Z to highest Z!
-	var sun_proj := WorldData.shadow_proj_vec(sun_dir)
 	var sun_str := clampf(1.0 - night_mix * 1.15, 0.0, 1.0)
 	var sun_fade := shadow_gain * smoothstep(0.02, 0.42, sun_str)
-	for b in Z_BUCKETS:
+	for b in range(first, last):
 		var bucket: Array = _z_buckets[b]
-		var b_len := bucket.size()
-		if b_len == 0:
-			continue
-		var k := 0
-		while k < b_len:
-			var idx: int = bucket[k]
-			var i: int = bucket[k + 1]
-			var z_h: float = bucket[k + 2]
-			k += 3
-
-			var m := _frames[idx]
-			if i >= 0 and m.plain_atlas:
-				# Common path includes split poses and lean. Keep the same Z and
-				# sub-rect math as the material effects path below.
+		for packet in bucket:
+			if packet is FixedSlice:
+				var cell: FixedSlice = packet
+				RenderingServer.canvas_item_add_set_transform(canvas, cell.basis.translated(up_dir * cell.z))
+				RenderingServer.canvas_item_add_texture_rect_region(canvas, cell.dest, cell.texture, cell.region, cell.tint, false, true)
+				continue
+			var slice: Vector3 = packet
+			var m := _frames[int(slice.x)]
+			var i := int(slice.y)
+			var z_h := slice.z
+			if i >= 0 and m.atlas_stack:
+				# Atlas regions and the lower/upper pose transforms are shared
+				# across all slices. Wind still follows the original per-layer curve.
 				var upper := m.split_l >= 0 and i >= m.split_l
-				var origin: Vector2 = m.atlas_origins[(m.upper_start if upper else m.row_start) + i]
-				var pos := m.pos + up_dir * z_h + m.lean_vec * (float(i) * m.inv_max * 5.0)
-				draw_set_transform(pos, m.u_rot if upper else m.rot, m.upper_scale if upper else m.sc)
-				draw_texture_rect_region(m.atlas_tex, m.dst, Rect2(origin + m.sub.position, m.sub.size),
-					Color(clampf((z_h + Z_MIN_OFFSET) / 320.0, 0.0, 1.0), m.flash, m.holo, m.opacity))
+				var src := m.regions[(m.upper_start if upper else m.row_start) + i]
+				if m.cropped:
+					src = Rect2(src.position + m.sub.position, m.sub.size)
+				var offset := up_dir * z_h
+				var enc := Color((z_h + Z_MIN_OFFSET) / 320.0, m.flash, m.material_key, m.opacity)
+				if m.lean_vec != Vector2.ZERO:
+					offset += m.lean_vec * (float(i) * m.inv_max * 5.0)
+				if m.wind_sway > 0.0:
+					var frac := i * m.inv_max
+					var weight := smoothstep(m.wind_trunk_frac, 1.0, frac)
+					enc.b = .02 + .42 * frac if weight > .025 else lens.PROP
+					enc.g = weight * m.wind_sway if weight > .025 else 0.0
+				# Atlas pages own stable RIDs for the renderer's lifetime.
+				# Submit the same two CanvasItem commands directly per slice.
+				RenderingServer.canvas_item_add_set_transform(canvas, (m.upper_basis if upper else m.basis).translated(offset))
+				RenderingServer.canvas_item_add_texture_rect_region(canvas, m.dst, m.atlas_rid, src, enc, false, true)
 				continue
 			if i < -1:
 				var band_index := -i - 2
@@ -899,8 +1167,8 @@ func _draw() -> void:
 					# the reserved blue interval to align clouds on upper floors.
 					var floor_key := 0.54 + clampf(z_h, -10.0, 200.0) * 0.001
 					var s_enc := Color(float(s_row) / 25.0, float(s_rows) / 25.0, floor_key, 0.36 * sun_fade * s_op)
-					draw_set_transform(s_base, float(m.rot), s_sc)
-					draw_texture_rect_region(s_tex, q_dst, src0, s_enc)
+					target.draw_set_transform(s_base, float(m.rot), s_sc)
+					target.draw_texture_rect_region(s_tex, q_dst, src0, s_enc)
 				continue
 			var tex: Texture2D = m.tex
 			var sub: Rect2 = m.sub
@@ -912,18 +1180,18 @@ func _draw() -> void:
 			var is_up: bool = (int(m.split_l) >= 0 and i >= int(m.split_l))
 			var r_use: int = int(m.u_row) if is_up else int(m.row)
 			var ang_use: float = float(m.u_rot) if is_up else float(m.rot)
-			var b_enc: float = m.holo
+			var b_enc: float = m.material_key
 			var w_sway: float = float(m.wind_sway)
 			if w_sway > 0.0:
 				var ws := _tree_wind_sample(m.pos, frac, w_sway, float(m.wind_trunk_frac))
 				layer_pos += Vector2(ws.x, ws.y)
 				ang_use += ws.z
 				if b_enc < 0.5:
-					b_enc = clampf(ws.w * 0.45, 0.0, 0.45)
+					b_enc = clampf(ws.w * 0.45, 0.0, 0.45) if ws.w > .025 else lens.PROP
 			var a_tex: Texture2D = m.atlas_tex
 			var use_atlas := a_tex != null
-			var src_pos := Vector2(m.atlas_origins[r_use * int(m.slices) + i]) + sub.position if use_atlas else Vector2(i * float(m.sw) + sub.position.x, r_use * float(m.sh) + sub.position.y)
-			var src := Rect2(src_pos, sub.size)
+			var src_pos := m.regions[r_use * m.slices + i].position if use_atlas else Vector2(i * m.sw, r_use * m.sh)
+			var src := Rect2(src_pos + sub.position, sub.size)
 
 			var enc := Color(clampf((z_h + Z_MIN_OFFSET) / 320.0, 0.0, 1.0), float(m.flash), b_enc, opacity)
 			if m.has_grade:
@@ -937,10 +1205,10 @@ func _draw() -> void:
 				dst.position.x -= bleed
 				dst.size.x += bleed * 2.0
 				var slope_axis := Vector2.RIGHT + up_dir * float(m.grade)
-				draw_set_transform_matrix(Transform2D(slope_axis * sc.x, Vector2.DOWN * sc.y, layer_pos))
+				target.draw_set_transform_matrix(Transform2D(slope_axis * sc.x, Vector2.DOWN * sc.y, layer_pos))
 			else:
-				draw_set_transform(layer_pos, ang_use, m.upper_scale if is_up else sc)
-			draw_texture_rect_region(a_tex if use_atlas else tex, dst, src, enc)
+				target.draw_set_transform(layer_pos, ang_use, m.upper_scale if is_up else sc)
+			target.draw_texture_rect_region(a_tex if use_atlas else tex, dst, src, enc)
 			# Progressive dark fracture cracks on damaged destructible doors & movable props (zero extra textures!)
 			var c_stage: int = m.crack_stage
 			if c_stage >= 1 and (i == int(m.slices) - 1 or i == int(m.slices) / 2):
@@ -974,6 +1242,7 @@ func _draw_outlines() -> void:
 		var outline: float = float(item.outline)
 		if outline <= 0.01:
 			continue
+		var base_z: float = item.get("z_offset", 0.0)
 		var tex: Texture2D = item.tex
 		var slices: int = item.slices
 		var rows: int = item.rows
@@ -983,7 +1252,6 @@ func _draw_outlines() -> void:
 		var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
 		var sc: Vector2 = item.scale
 		var step := layer_spacing * float(item.spacing_mul) * sc.y
-		var base_z: float = item.get("z_offset", 0.0)
 		var lean_vec: Vector2 = item.lean_vec
 		var dst := Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y)
 		var inv_max := 1.0 / float(maxi(1, slices - 1))
@@ -1116,9 +1384,3 @@ func _draw_fx() -> void:
 		if bool(sr.get("loud", false)) and rad > 7.0:
 			var col_inner := Color(c.r, c.g, c.b, c.a * fade * 0.52)
 			_fx_node.draw_arc(center, rad * 0.56, 0.0, TAU, 14, col_inner, 0.95)
-
-
-func _sort_depth(a: Dictionary, b: Dictionary) -> bool:
-	var da: float = a._depth
-	var db: float = b._depth
-	return a._draw_order < b._draw_order if da == db else da < db

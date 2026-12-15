@@ -152,7 +152,8 @@ static func create_instance(
 	half_ext: Vector2,
 	tex_closed: Texture2D,
 	tex_opened: Texture2D,
-	ui_tex: Texture2D
+	ui_tex: Texture2D,
+	custom_stock_rng: RandomNumberGenerator = null
 ) -> Dictionary:
 	var spec := get_spec(ctype)
 	var zones: Array[Dictionary] = []
@@ -163,8 +164,14 @@ static func create_instance(
 	for zi in zone_defs.size():
 		var zd: Dictionary = zone_defs[zi]
 		var z_items: Array[Dictionary] = []
-		var dur := randf_range(float(spec.zone_search_min), float(spec.zone_search_max))
-		if randf() > float(spec.get("zone_empty_chance", 0.2)):
+		# A building with its own stock table supplies the zone timing stream
+		# too. Do not roll and discard generic loot or perturb global gameplay.
+		var dur: float
+		if custom_stock_rng:
+			dur = custom_stock_rng.randf_range(spec.zone_search_min, spec.zone_search_max)
+		else:
+			dur = randf_range(spec.zone_search_min, spec.zone_search_max)
+		if custom_stock_rng == null and randf() > float(spec.get("zone_empty_chance", 0.2)):
 			var roll_cnt := 1 if randf() < 0.62 else mini(int(spec.get("max_items_per_zone", 2)), 2)
 			for _k in roll_cnt:
 				var entry := _roll_loot_entry(spec.loot_table)
@@ -198,7 +205,7 @@ static func create_instance(
 		})
 
 	# Guarantee minimum loot so a fresh fridge is never completely empty
-	var min_total := int(spec.get("min_total_items", 2))
+	var min_total := 0 if custom_stock_rng else int(spec.get("min_total_items", 2))
 	while total_items < min_total and zones.size() > 0:
 		var pick_zi := randi() % zones.size()
 		var entry := _roll_loot_entry(spec.loot_table)

@@ -37,7 +37,9 @@ func _is_misc_pickup_visible(mp: Dictionary, apt: ApartmentBuildingSystem) -> bo
 	var af := int(mp.get("apt_floor", 0))
 	if af <= 0:
 		return true
-	if af == 6:
+	if not apt.owns_drop(mp):
+		return false
+	if apt.is_roof_drop(mp):
 		return apt.roof_alpha > 0.08
 	if af > apt.floor_alpha.size() or apt.floor_alpha[af - 1] <= 0.08:
 		return false
@@ -54,7 +56,18 @@ func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: Apar
 		_renderer: StackRenderer2D, _hovered_interact: Dictionary, _active_search: Dictionary,
 		_door_angle: float, _shop_roof_alpha: float) -> void:
 	world.barber.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact.get("kind", "") == "barber_door")
+	# Bound the complete storefront, including roof and oblique shadows.
+	var right := Vector2.RIGHT.rotated(_renderer.camera_rotation)
+	var down := right.orthogonal()
 	for sh in world.enterable_shops:
+		if sh.local_mask:
+			var rel:Vector2 = sh.center - _renderer.view_center
+			var half:Vector2 = sh.size * .5
+			var margin:float = 16.0 + (sh.SHELL_SLICES + sh.roof_slices) * _renderer.layer_spacing * 1.85
+			if absf(rel.dot(right)) > _renderer.view_half_extents.x + half.dot(right.abs()) + margin:
+				continue
+			if absf(rel.dot(down)) > _renderer.view_half_extents.y + half.dot(down.abs()) + margin:
+				continue
 		var sh_hov: bool = (String(_hovered_interact.get("kind", "")) == "shop_door" and _hovered_interact.get("ref") == sh)
 		sh.append_draw_items(_draw_items, _renderer.layer_spacing, sh_hov)
 
@@ -105,7 +118,7 @@ func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: Apar
 				continue
 			var hidden_by_shop := false
 			for sh in world.enterable_shops:
-				if sh.interior.has_point(cpos) and sh.roof_alpha >= 0.99:
+				if sh.contains_point(cpos) and sh.roof_alpha >= 0.99:
 					hidden_by_shop = true
 					break
 			if hidden_by_shop:
@@ -189,7 +202,12 @@ func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: Apar
 		})
 
 	for mp in world.misc_pickups:
-		if mp.collected or not _is_misc_pickup_visible(mp, apt):
+		if mp.collected:
+			continue
+		var building := apt
+		if int(mp.get("apt_floor", 0)) > 0 and not apt.owns_drop(mp):
+			building = world.chunks.apartment_at(mp.pos)
+		if building == null or not _is_misc_pickup_visible(mp, building):
 			continue
 		var vis := RvSystem.pickup_visual(String(mp.kind))
 		var mpout := 1.0 if (String(_hovered_interact.get("kind", "")) == "misc_pickup" and _hovered_interact.get("ref") == mp) else 0.0
@@ -242,12 +260,14 @@ func append_crowd(_draw_items: Array[Dictionary], crowd: CrowdSystem, apt: Apart
 	for actor in crowd.residents:
 		var z_apt_st := int(actor.get("apt_stage", -1))
 		var z_apt_u := int(actor.get("apt_unit", 0))
+		if z_apt_st >= 1 and not apt.bounds.has_point(actor.pos):
+			continue
 		if z_apt_u > 0:
-			var in_door_seam := absf(float(actor.pos.x) - ApartmentBuildingSystem.APT_POS.x) <= 30.0
-			if apt.active_unit_id != z_apt_u and not (in_door_seam and apt.in_building and apt.stair_half_alpha[clampi(z_apt_st, 0, 10)] > 0.08):
+			var in_door_seam := absf(float(actor.pos.x) - apt.origin.x) <= 30.0
+			if apt.active_unit_id != z_apt_u and not (in_door_seam and apt.in_building and apt.stair_half_alpha[clampi(z_apt_st, 0, apt.top_stage)] > 0.08):
 				continue
 		elif z_apt_st >= 0:
-			if (not apt.in_building and z_apt_st >= 1) or apt.stair_half_alpha[clampi(z_apt_st, 0, 10)] <= 0.08:
+			if (not apt.in_building and z_apt_st >= 1) or apt.stair_half_alpha[clampi(z_apt_st, 0, apt.top_stage)] <= 0.08:
 				continue
 		var flat_corpse: bool = actor.fallen and float(actor.fall_t) >= 0.16
 		var hit_k := clampf(float(actor.hit_t) / 0.24, 0.0, 1.0)

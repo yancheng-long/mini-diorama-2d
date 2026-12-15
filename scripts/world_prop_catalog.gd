@@ -12,6 +12,20 @@ extends RefCounted
 static func get_catalog() -> Dictionary:
 	return {
 		# === 1. 街景小物件 (street_furniture) ===
+		"lane_bikes": {
+			"name": "弄堂自行车架", "category": "street_furniture", "zone": "courtyard",
+			"tex": preload("res://assets/sprites/lane_bikes.png"), "slices": 14, "rows": 2,
+			"col_size": Vector2(LaneResidence.P.RACK.size), "clearance_r": 32.0,
+			"min_spacing": 76.0, "shadow_h": 13.0,
+			"rule": "沿山墙平行放置，避开单元门、人行道和转角",
+		},
+		"lane_plaque": {
+			"name": "桂花里搪瓷里弄牌", "category": "street_furniture", "zone": "courtyard",
+			"tex": preload("res://assets/sprites/lane_plaque.png"), "slices": 22,
+			"col_size": Vector2(LaneResidence.P.PLAQUE.size), "clearance_r": 7.0,
+			"min_spacing": 120.0, "shadow_h": 21.0,
+			"rule": "放在花坛背面，字面朝向进弄的人行道",
+		},
 		"yj_guardrail": {
 			"name": "灰铁双杠人行护栏",
 			"category": "street_furniture",
@@ -150,9 +164,9 @@ static func get_catalog() -> Dictionary:
 			"name": "永嘉路红砖门套花园洋房(分层模块化+锁死铁门)",
 			"category": "buildings",
 			"zone": "block_frontage",
-			"tex": WorldData.TEX_BLDG_YJ_VILLA_1F,
+			"tex": WorldData.Buildings.FRONTAGES.villa.base,
 			"slices": 36,
-			"col_size": Vector2(106.0, 86.0),
+			"col_size": WorldData.Buildings.FRONTAGES.villa.size,
 			"clearance_r": 58.0,
 			"min_spacing": 112.0,
 			"shadow_h": 118.0,
@@ -162,9 +176,9 @@ static func get_catalog() -> Dictionary:
 			"name": "永嘉路拉毛粉墙底商洋房(遮阳棚+中文牌匾+锁死门)",
 			"category": "buildings",
 			"zone": "block_frontage",
-			"tex": WorldData.TEX_BLDG_YJ_SHOP_1F,
+			"tex": WorldData.Buildings.FRONTAGES.shophouse.base,
 			"slices": 36,
-			"col_size": Vector2(112.0, 82.0),
+			"col_size": WorldData.Buildings.FRONTAGES.shophouse.size,
 			"clearance_r": 60.0,
 			"min_spacing": 116.0,
 			"shadow_h": 116.0,
@@ -174,9 +188,9 @@ static func get_catalog() -> Dictionary:
 			"name": "80-90年代水刷石玻璃底商大楼(困尸玻璃大厅)",
 			"category": "buildings",
 			"zone": "block_frontage",
-			"tex": WorldData.TEX_BLDG_YJ_LOBBY_1F,
+			"tex": WorldData.Buildings.FRONTAGES.lobby_glass.base,
 			"slices": 36,
-			"col_size": Vector2(116.0, 92.0),
+			"col_size": WorldData.Buildings.FRONTAGES.lobby_glass.size,
 			"clearance_r": 62.0,
 			"min_spacing": 120.0,
 			"shadow_h": 140.0,
@@ -239,8 +253,10 @@ static func make_prop_bundle(prop_id: String, pos: Vector2, rot: float = 0.0, rn
 		var s := rng.randf_range(0.84, 1.20) if rng != null else 1.0
 		sc = Vector2(s, s)
 		sp_mul = s
+	var rows := int(spec.get("rows", 1))
 	var item := {
-		"tex": tex, "slices": int(spec.slices), "rows": 1, "row": 0,
+		"tex": tex, "slices": int(spec.slices), "rows": rows,
+		"row": rng.randi_range(0, rows - 1) if rng and rows > 1 else 0,
 		"pos": pos, "rot": rot, "scale": sc,
 		"spacing_mul": sp_mul, "flash": 0.0, "outline": 0.0,
 		"lean_vec": Vector2.ZERO, "z_offset": 0.0, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,

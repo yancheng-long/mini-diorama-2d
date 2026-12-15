@@ -14,6 +14,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "audit"
+QUIET = False
 
 
 def locate():
@@ -34,7 +35,14 @@ def run(exe, label, args, expected=None, timeout=120):
     log = OUT / (label + ".log")
     cmd = [str(exe), "--path", str(ROOT), *args]
     with log.open("wb") as f:
-        result = subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=timeout)
+        if QUIET:
+            if __package__:
+                from . import quiet_windows
+            else:
+                import quiet_windows
+            result = quiet_windows.run(cmd, ROOT, f, timeout)
+        else:
+            result = subprocess.run(cmd, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=timeout)
     text = log.read_text(encoding="utf8", errors="replace")
     print(label, log, flush=True)
     errors = [line for line in text.splitlines()
@@ -51,7 +59,8 @@ def run(exe, label, args, expected=None, timeout=120):
         run(exe, "import_recheck", args, timeout=timeout)
         return
     if result.returncode or errors or (expected and expected not in text):
-        sys.exit(text[-1800:] + "\n" + "\n".join(errors[:5]) + "\nFAILED " + label)
+        sys.exit(text[-1800:] + "\n" + "\n".join(errors[:5])
+                 + f"\nFAILED {label} (exit code {result.returncode})")
     print("\n".join(line for line in text.splitlines() if line.startswith(("PASS", "10000", "5000"))))
 
 
@@ -61,8 +70,12 @@ def verify_av(exe, name):
         sys.exit("--av needs an identifier starting with a letter.")
     sky = name + "_sky"
     if any((OUT / (name + suffix)).exists()
-           for suffix in ("_sky.csv", "_sky.log", "_field_mix.wav", "_devices.wav")):
+           for suffix in ("_sky.csv", "_sky.log", "_lens.log", "_lens_street.png", "_field_mix.wav", "_devices.wav")):
         sys.exit("Use a new --av identifier to preserve previous captures.")
+    lens = name + "_lens"
+    run(exe, lens, ["--fixed-fps", "60", "--quit-after", "750",
+                    "--script", "tools/bench_lens.gd", "--", lens, "verify"],
+        "PASS street lens, focus, cache and transitions", 180)
     run(exe, sky, ["--fixed-fps", "60", "--quit-after", "650",
                    "--script", "tools/verify_sky.gd"], "PASS rain phase over 24h")
     run(exe, "bench_" + sky, ["--fixed-fps", "60", "--quit-after", "2600",
@@ -83,7 +96,7 @@ def verify_av(exe, name):
 def verify_score(exe, name):
     if not re.fullmatch("[A-Za-z][A-Za-z0-9_]*", name) or any(
             (OUT / (name + suffix + ext)).exists()
-            for suffix in ("_score", "_base") for ext in (".log", ".wav")):
+            for suffix in ("_score", "_base", "_calm") for ext in (".log", ".wav")):
         sys.exit("Choose a fresh score capture name.")
     run(exe, name + "_score", ["--max-fps", "60", "--quit-after", "7200",
         "--script", "tools/verify_score.gd", "--", name], "PASS swap, pause and eject", 185)
@@ -101,9 +114,24 @@ def verify_score(exe, name):
             if i > 2 and any(max(map(abs, pcm[c::2])) < 32 for c in (0, 1)):
                 sys.exit(f"Silent score at {i / 10}s")
     print("PASS stereo score continuity")
-    run(exe, name + "_base", ["--max-fps", "60", "--quit-after", "4520",
+    run(exe, name + "_base", ["--max-fps", "60", "--quit-after", "6200",
         "--script", "tools/verify_base_music.gd", "--", name],
         "PASS base instruments, metal fill, tapes, eject and vinyl", 140)
+    with wave.open(str(OUT / (name + "_calm.wav")), "rb") as f:
+        rate = f.getframerate()
+        if f.getnchannels() != 2 or f.getsampwidth() != 2 or f.getnframes() < 19 * rate:
+            sys.exit("Missing empty-deck piano capture")
+        pcm = array.array("h", f.readframes(f.getnframes()))
+        if sys.byteorder == "big":
+            pcm.byteswap()
+        if max(map(abs, pcm)) >= 32767:
+            sys.exit("Clipped empty-deck score")
+        for c in (0, 1):
+            peaks = [max(map(abs, pcm[2 * lo * rate + c:2 * hi * rate:2]))
+                     for lo, hi in ((0, 2), (5, 8), (18, 19))]
+            print("Piano, combat and return peaks", c, peaks)
+            if min(peaks[0], peaks[2]) < 32 or peaks[1] > 4:
+                sys.exit("Unexpected empty-deck piano or combat level")
     with wave.open(str(OUT / (name + "_base.wav")), "rb") as f:
         if (f.getnchannels(), f.getsampwidth()) != (2, 2) or f.getnframes() < 52 * f.getframerate():
             sys.exit("Missing base music capture")
@@ -115,20 +143,42 @@ def verify_score(exe, name):
                 sys.exit("Unexpected silence or clipping on base music")
 
 
+def verify_lane_views(exe, name):
+    """Visit the prototype in the real district, including the first stair entry."""
+    route = name + "_lane"
+    if (OUT / (route + ".csv")).exists() or any(OUT.glob(route + "_*.png")):
+        sys.exit("Use a fresh --quality name to preserve the lane captures.")
+    run(exe, "bench_" + route, ["--fixed-fps", "60", "--quit-after", "1500",
+                                 "--script", "tools/bench_lane.gd", "--", route, "play"],
+        "PASS terrace", 200)
+    run(exe, name + "_stream", ["--fixed-fps", "60", "--quit-after", "160",
+                                "--script", "tools/verify_stream_pixels.gd"],
+        "PASS streamed facade pixels", 120)
+    views = "survey turn gate wet stairs home lounge kitchen master desk balcony eastflat roof roofwet".split()
+    run(exe, route, ["--fixed-fps", "60", "--quit-after", "520",
+                     "--script", "tools/bench_lane.gd", "--", route, *views],
+        "PASS roofwet", 180)
+    for view in views:
+        frame = OUT / f"{route}_{view}.png"
+        if not frame.is_file() or frame.stat().st_size < 1024:
+            sys.exit("Incomplete lane capture " + view)
+
+
 def check_quality(name):
     """Evaluate real captures. Keep inspecting other routes after a failure."""
     failed = []
     for suffix, scenarios in [
         ("", "idle walk turn wide night inside bag search trade drive crowd sustain"),
         ("_sky", "sun rotation wide dusk night rain interior"),
+        ("_lane", "courtyard entrance landing flat terrace"),
     ]:
         with (OUT / (name + suffix + ".csv")).open() as f:
             rows = list(csv.DictReader(f))
-        expected = {s: (240 if suffix else 720 if s == "sustain" else 180)
+        expected = {s: (240 if suffix == "_sky" else 720 if s == "sustain" else 180)
                     for s in scenarios.split()}
         if Counter(row["scenario"] for row in rows) != expected:
             sys.exit("Incomplete route " + name + suffix)
-        route = "sky" if suffix else "regular"
+        route = suffix.lstrip("_") or "regular"
         groups = {route: []}
         for row in rows:
             scene = row["scenario"]
@@ -144,7 +194,7 @@ def check_quality(name):
                   f"max {max(samples):.2f} over16.67 {sum(x > 16.67 for x in samples)}")
             if label not in ("crowd", "sustain") and (
                     q[98] >= 16.67 or max(samples) > 33.33 or
-                    (label in ("regular", "sky") and q[94] >= 12)):
+                    (label == route and q[94] >= 12)):
                 failed.append(label)
     for suffix, seconds in [("_field_mix", 9), ("_devices", 14)]:
         with wave.open(str(OUT / (name + suffix + ".wav")), "rb") as f:
@@ -164,15 +214,23 @@ def check_quality(name):
 
 
 def main():
+    global QUIET
     parser = argparse.ArgumentParser()
     parser.add_argument("--godot")
+    parser.add_argument("--quiet", action="store_true",
+                        help="Windows only. Render on a private desktop with silent audio output.")
     parser.add_argument("--import-assets", action="store_true")
     parser.add_argument("--bench", help="New capture name. Never overwrites an existing CSV.")
     parser.add_argument("--soak", action="store_true")
     parser.add_argument("--av", help="Run lighting and audio checks under a new capture prefix.")
     parser.add_argument("--quality", help="Run full benchmark and AV quality gates with a fresh name.")
-    parser.add_argument("--score", help="Verify both cassettes and the automatic world score.")
+    parser.add_argument("--score", help="Verify synchronized cassettes and the automatic world score.")
     opt = parser.parse_args()
+    QUIET = opt.quiet
+    if QUIET:
+        if sys.platform != "win32":
+            parser.error("--quiet requires Windows desktop isolation")
+        print("Private Windows desktop, GPU rendering, Dummy audio driver", flush=True)
     if opt.quality is not None:
         if opt.bench or opt.av or opt.score or not re.fullmatch("[A-Za-z][A-Za-z0-9_]*", opt.quality):
             parser.error("--quality takes a fresh identifier and replaces --bench, --av and --score")
@@ -187,6 +245,21 @@ def main():
         if name == "verify_runtime":
             args += ["--fixed-fps", "60"]
         run(exe, name, args, "PASS ")
+    run(exe, "verify_stream", ["--headless", "--fixed-fps", "60", "--quit-after", "160", "--script", "tools/verify_stream.gd"], "PASS city stream", 120)
+    run(exe, "verify_town", ["--headless", "--quit-after", "4", "--script", "tools/verify_town.gd"], "PASS town cells", 120)
+    run(exe, "verify_city", ["--headless", "--quit-after", "3", "--script", "tools/verify_city.gd"], "PASS city", 120)
+    run(exe, "verify_lots", ["--headless", "--script", "tools/verify_lots.gd"], "PASS residential lots", 120)
+    run(exe, "verify_lane", ["--headless", "--fixed-fps", "60", "--quit-after", "140",
+                             "--script", "tools/verify_lane.gd"], "PASS residential routes", 150)
+    for seed in ("230", "231", "232", "234", "235", "236", "242", "244"):
+        run(exe, "verify_market_" + seed, ["--headless", "--fixed-fps", "60", "--quit-after", "160",
+            "--script", "tools/verify_lane.gd", "--", seed, "--market"], "PASS market route", 90)
+    for seed in ("237", "238", "230", "232", "234", "240", "247"):
+        run(exe, "verify_lot_" + seed, ["--headless", "--fixed-fps", "60", "--quit-after", "140",
+            "--script", "tools/verify_lane.gd", "--", seed, "--random-residence"], "PASS modular route", 90)
+    if opt.quality:
+        run(exe, "verify_lane_alt", ["--headless", "--fixed-fps", "60", "--quit-after", "140",
+                                     "--script", "tools/verify_lane.gd", "--", "BLOOM"], "PASS residential routes", 150)
     if opt.bench:
         name = opt.bench
         if not re.fullmatch("[A-Za-z0-9_-]+", name) or (OUT / (name+".csv")).exists():
@@ -200,6 +273,8 @@ def main():
     if opt.bench:
         run(exe, "viewport_"+name, ["--fixed-fps", "60", "--quit-after", "700",
             "--script", "tools/render_time.gd"], "crowd viewport", 180)
+    if opt.quality:
+        verify_lane_views(exe, opt.quality)
     if opt.av:
         verify_av(exe, opt.av)
     if opt.score:

@@ -46,7 +46,8 @@ func _blocked_for_npc(p: Vector2, rad: float, apt_stage: int = -1, apt_unit: int
 		return true
 	if _rv != null and _rv.blocks_npc(p, rad):
 		return true
-	if _apt != null and _apt.collides_for_actor(p, rad, apt_stage, apt_unit):
+	var block := _world.chunks.apartment_at(p, rad + 2.0)
+	if block != null and block.collides_for_actor(p, rad, apt_stage, apt_unit):
 		return true
 	return false
 
@@ -60,7 +61,8 @@ func _can_melee_hit_player(z_pos: Vector2, p_pos: Vector2, apt_stage: int, apt_u
 			return false
 		if _rv != null and _rv.blocks_npc(mid, 0.5):
 			return false
-		if _apt != null and _apt.collides_for_actor(mid, 0.5, apt_stage, apt_unit):
+		var block := _world.chunks.apartment_at(mid, 2.5)
+		if block != null and block.collides_for_actor(mid, 0.5, apt_stage, apt_unit):
 			return false
 	return true
 
@@ -68,7 +70,8 @@ func _can_melee_hit_player(z_pos: Vector2, p_pos: Vector2, apt_stage: int, apt_u
 func _is_in_building_shelter(p: Vector2) -> bool:
 	if WorldData.SHOP_INTERIOR_RECT.grow(-3.0).has_point(p):
 		return true
-	if _apt != null and _apt.is_point_in_ground_shelter(p):
+	var block := _world.chunks.apartment_at(p)
+	if block != null and block.is_point_in_ground_shelter(p):
 		return true
 	return false
 
@@ -77,8 +80,8 @@ func _find_nearest_building_shelter(p: Vector2) -> Dictionary:
 	var best: Dictionary = {}
 	var best_d := 290.0
 	# 1. 5-story Apartment Building Ground Lobby (always enterable through open south vestibule!)
-	if _apt != null:
-		var wp := _apt.get_ground_shelter_waypoints()
+	for block in _world.apartments:
+		var wp := block.get_ground_shelter_waypoints()
 		var d := p.distance_to(Vector2(wp.approach))
 		if d < best_d:
 			best_d = d
@@ -159,7 +162,8 @@ func _apply_zombie_gait(
 	var allow_weave: bool = (not bool(actor.crawling)) and dist_to_tgt > 18.0 and not (apt_st >= 0 and apt_u == 0)
 	if allow_weave and apt_u > 0:
 		# Keep straight when crossing apartment doorway seam
-		allow_weave = absf(p_pos.x - ApartmentBuildingSystem.APT_POS.x) > 30.0
+		var block := _world.chunks.apartment_at(p_pos)
+		allow_weave = block == null or absf(p_pos.x - block.origin.x) > 30.0
 	if allow_weave:
 		var weave := sin(gt * 2.15 + uid_f) * 0.22 + sin(gt * 4.6 + uid_f * 0.5) * 0.09
 		var side := Vector2(-move_dir.y, move_dir.x)
@@ -422,9 +426,12 @@ func _try_bash_blocking_destructible(actor: Dictionary, move_dir: Vector2, apt_s
 	var dir := move_dir.normalized()
 	var p_pos := Vector2(actor.pos)
 	var pool: Array = []
-	if apt_st >= 1 and _apt != null:
-		var f := clampi((apt_st + 1) / 2, 1, ApartmentBuildingSystem.NUM_FLOORS)
-		pool = _apt.get_destructibles_on_floor(f)
+	if apt_st >= 1:
+		var block := _world.chunks.apartment_at(p_pos)
+		if block == null:
+			return false
+		var f := clampi((apt_st + 1) / 2, 1, block.floor_count)
+		pool = block.get_destructibles_on_floor(f)
 	elif not _world.shop_door.is_empty() and not bool(_world.shop_door.broken) and not _world.door_open:
 		if p_pos.distance_to(WorldData.DOOR_POS) <= 22.0:
 			pool = [_world.shop_door]
@@ -677,10 +684,11 @@ func _tick_residents(
 		var player_z_cur := player_z_in
 		var same_floor := absf(float(actor.climb_z) - player_z_cur) < 16.0
 		if actor.infected:
-			# Detect entering/exiting the 5-story Apartment stairwell & open apartments (identical to player!)
-			if _apt != null:
-				var al := p_pos - ApartmentBuildingSystem.APT_POS
-				if apt_st < 0 and _apt.is_point_in_ground_shelter(p_pos):
+			# Resolve the actor's own building even when the player is in another one.
+			var block := _world.chunks.apartment_at(p_pos)
+			if block != null:
+				var al := p_pos - block.origin
+				if apt_st < 0 and block.is_point_in_ground_shelter(p_pos):
 					apt_st = 0
 					apt_u = 0
 					actor.apt_stage = 0
@@ -690,13 +698,13 @@ func _tick_residents(
 					apt_st = -1
 					actor.apt_stage = -1
 				elif apt_st >= 1 and apt_st % 2 == 1:
-					var f_cur := clampi((apt_st + 1) / 2, 1, ApartmentBuildingSystem.NUM_FLOORS)
+					var f_cur := clampi((apt_st + 1) / 2, 1, block.floor_count)
 					# Hysteresis band [DOOR_EXIT_X=21 .. DOOR_ENTER_X=25] prevents doorway seam bouncing!
 					if apt_u == 0:
-						if al.x < -ApartmentBuildingSystem.DOOR_ENTER_X and (bool(_apt.units[f_cur * 100 + 1].door_open) or bool(_apt.units[f_cur * 100 + 1].broken)):
+						if al.x < -ApartmentBuildingSystem.DOOR_ENTER_X and block.units.has(f_cur * 100 + 1) and (bool(block.units[f_cur * 100 + 1].door_open) or bool(block.units[f_cur * 100 + 1].broken)):
 							apt_u = f_cur * 100 + 1
 							actor.apt_unit = apt_u
-						elif al.x > ApartmentBuildingSystem.DOOR_ENTER_X and (bool(_apt.units[f_cur * 100 + 2].door_open) or bool(_apt.units[f_cur * 100 + 2].broken)):
+						elif al.x > ApartmentBuildingSystem.DOOR_ENTER_X and block.units.has(f_cur * 100 + 2) and (bool(block.units[f_cur * 100 + 2].door_open) or bool(block.units[f_cur * 100 + 2].broken)):
 							apt_u = f_cur * 100 + 2
 							actor.apt_unit = apt_u
 					elif absf(al.x) < ApartmentBuildingSystem.DOOR_EXIT_X:
@@ -781,24 +789,25 @@ func _tick_residents(
 			if ai_st == "startle" or ai_st == "stumble":
 				# Frozen in 0.48s convulsive scream windup OR wall-slam recoil stumble!
 				desired_vel = Vector2.ZERO
-			elif apt_st >= 0 and _apt != null:
+			elif apt_st >= 0 and block != null:
 				# Inside Apartment Building (Stairwell OR Open Apartment): exact player-identical stage transitions & elevation!
 				keep_in_shade = sun_active
 				actor.sun_burn_t = maxf(0.0, float(actor.sun_burn_t) - delta * 2.5)
-				var al := p_pos - ApartmentBuildingSystem.APT_POS
-				var z_step := _apt.slice_step(0.85)
-				var y_f := clampf((ApartmentBuildingSystem.STAIR_Y_SOUTH - al.y) / (ApartmentBuildingSystem.STAIR_Y_SOUTH - ApartmentBuildingSystem.STAIR_Y_NORTH), 0.0, 1.0)
+				var al := p_pos - block.origin
+				var z_step := block.slice_step(0.85)
+				var flight_x := al.x * block.flight_sign
+				var y_f := block.flight_fraction(al.y)
 				# UNCONDITIONAL stairwell stage transition (runs BEFORE chasing/bashing/climbing so zombies NEVER arrive at a landing with stale apt_stage and sink into the floor!)
 				if apt_u == 0:
-					if al.y <= ApartmentBuildingSystem.STAIR_Y_NORTH and apt_st % 2 == 0:
-						if al.x < 0.0:
-							apt_st = mini(ApartmentBuildingSystem.MAX_STAIR_STAGE - 1, apt_st + 1)
+					if al.y <= block.flight_north and apt_st % 2 == 0:
+						if flight_x < 0.0:
+							apt_st = mini(block.top_stage, apt_st + 1)
 						else:
 							apt_st = maxi(1, apt_st - 1)
 						actor.apt_stage = apt_st
-					elif al.y >= ApartmentBuildingSystem.STAIR_Y_SOUTH and apt_st % 2 == 1:
-						if al.x >= 0.0:
-							apt_st = mini(ApartmentBuildingSystem.MAX_STAIR_STAGE, apt_st + 1)
+					elif al.y >= block.flight_south and apt_st % 2 == 1:
+						if flight_x >= 0.0:
+							apt_st = mini(block.top_stage, apt_st + 1)
 						else:
 							apt_st = maxi(0, apt_st - 1)
 						actor.apt_stage = apt_st
@@ -808,14 +817,14 @@ func _tick_residents(
 				var pursue_spd := chase_spd if ai_st == "frenzy" else invest_spd
 				if bp > 0 and ai_st == "investigate":
 					desired_vel = _tick_breach_sweep(actor, delta, p_pos, invest_spd, apt_st, apt_u)
-					if apt_u > 0 and _apt.units.has(apt_u):
-						var f_ub := int(_apt.units[apt_u].floor)
-						actor.climb_z = lerpf(float(actor.climb_z), _apt.floor_z_height(f_ub, 0.85), minf(1.0, delta * 14.0))
+					if apt_u > 0 and block.units.has(apt_u):
+						var f_ub := int(block.units[apt_u].floor)
+						actor.climb_z = lerpf(float(actor.climb_z), block.floor_z_height(f_ub, 0.85), minf(1.0, delta * 14.0))
 				elif apt_u > 0:
 					if active_pursuit and same_floor and p_pos.distance_to(pursue_pos) < 130.0:
 						var nav_tgt := pursue_pos
-						if _apt.active_unit_id != apt_u and absf(al.x) > 26.0:
-							nav_tgt = Vector2(_apt.units[apt_u].door_pos)
+						if block.active_unit_id != apt_u and absf(al.x) > 26.0:
+							nav_tgt = Vector2(block.units[apt_u].door_pos)
 						var to_nav := nav_tgt - p_pos
 						var nav_d := to_nav.length()
 						if nav_d > 7.0:
@@ -835,12 +844,12 @@ func _tick_residents(
 							on_player_hit.call(12)
 					else:
 						desired_vel = Vector2.ZERO
-					var f_u := int(_apt.units[apt_u].floor)
-					actor.climb_z = lerpf(float(actor.climb_z), _apt.floor_z_height(f_u, 0.85), minf(1.0, delta * 14.0))
+					var f_u := int(block.units[apt_u].floor)
+					actor.climb_z = lerpf(float(actor.climb_z), block.floor_z_height(f_u, 0.85), minf(1.0, delta * 14.0))
 				elif active_pursuit and same_floor and p_pos.distance_to(pursue_pos) < 130.0:
 					var nav_tgt2 := pursue_pos
-					if _apt.active_unit_id > 0 and _apt.units.has(_apt.active_unit_id) and absf(al.x) < 24.0:
-						var dp_target := Vector2(_apt.units[_apt.active_unit_id].door_pos)
+					if block.active_unit_id > 0 and block.units.has(block.active_unit_id) and absf(al.x) < 24.0:
+						var dp_target := Vector2(block.units[block.active_unit_id].door_pos)
 						if p_pos.distance_to(dp_target) > 7.0:
 							nav_tgt2 = dp_target
 					var to_nav2 := nav_tgt2 - p_pos
@@ -867,28 +876,28 @@ func _tick_residents(
 					var wp_climb: Vector2
 					if apt_st % 2 == 0:
 						# South landing -> align to Left Flight (x = -12) at y = +44, then climb North to y = -24
-						if absf(al.x - (-12.0)) > 5.0 and al.y >= ApartmentBuildingSystem.STAIR_Y_SOUTH - 2.0:
-							wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(-12.0, 44.0)
+						if absf(flight_x + 12.0) > 5.0 and al.y >= block.flight_south - 2.0:
+							wp_climb = block.origin + Vector2(-12.0 * block.flight_sign, 44.0)
 						else:
-							wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(-12.0, -24.0)
+							wp_climb = block.origin + Vector2(-12.0 * block.flight_sign, -24.0)
 					else:
 						# North landing -> align to Right Flight (x = +12) at y = -24, then climb South to y = +44
-						if absf(al.x - 12.0) > 5.0 and al.y <= ApartmentBuildingSystem.STAIR_Y_NORTH + 2.0:
-							wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(12.0, -24.0)
+						if absf(flight_x - 12.0) > 5.0 and al.y <= block.flight_north + 2.0:
+							wp_climb = block.origin + Vector2(12.0 * block.flight_sign, -24.0)
 						else:
-							wp_climb = ApartmentBuildingSystem.APT_POS + Vector2(12.0, 44.0)
+							wp_climb = block.origin + Vector2(12.0 * block.flight_sign, 44.0)
 					desired_vel = (wp_climb - p_pos).normalized() * (18.0 if actor.crawling else 36.0)
 				else:
-					var dark_spot := _apt.get_darkest_stairwell_spot(apt_st, int(actor.uid))
+					var dark_spot := block.get_darkest_stairwell_spot(apt_st, int(actor.uid))
 					var to_dark := dark_spot - p_pos
 					desired_vel = to_dark.normalized() * 18.0 if to_dark.length() > 6.0 else Vector2.ZERO
 
 				if apt_u == 0:
 					# Exact player-identical staircase Z elevation — LOCK flat at landing Z inside doorway band (|x| >= 18) so zombies NEVER drop at doorway seams!
 					var z_goal := float(apt_st * ApartmentBuildingSystem.HALF_SLICES) * z_step
-					if absf(al.x) < 18.0 and al.y > ApartmentBuildingSystem.STAIR_Y_NORTH and al.y < ApartmentBuildingSystem.STAIR_Y_SOUTH:
-						var on_l := al.x < 0.0
-						if _apt._has_valid_flight(apt_st, on_l):
+					if absf(al.x) < 18.0 and al.y > block.flight_north and al.y < block.flight_south:
+						var on_l := flight_x < 0.0
+						if block._has_valid_flight(apt_st, on_l):
 							if on_l:
 								var bs := apt_st if (apt_st % 2 == 0) else (apt_st - 1)
 								z_goal = lerpf(float(bs * 16) * z_step, float((bs + 1) * 16) * z_step, y_f)

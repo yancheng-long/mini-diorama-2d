@@ -1,15 +1,33 @@
 # 源码索引
 
-## 2026-12-14 光影和声音入口
+## 2026-12-15 街区住宅
+
+阅读[样楼规则和实际动线](LANE_RESIDENCE.md)后，可按改动位置查找。
+
+| 功能 | 源码与查找入口 |
+|---|---|
+| 楼层组合、种子、露台 | [slab_plan.gd](scripts/slab_plan.gd) 的 generate、terrace、room_at |
+| 房间分区、隔墙、窗洞、门轴 | [home_layout.gd](scripts/home_layout.gd) 的 envelope、make、_room |
+| 家具分组、靠墙与朝向 | [home_furnishing.gd](scripts/home_furnishing.gd) 的 furnish、_mount、sprite_turn |
+| 家具净空、门扇扫掠、可达性 | [home_layout_checks.gd](tools/home_layout_checks.gd) 的 check |
+| 入户、搜查、逐室遮盖、遮光、屋顶碰撞 | [lane_residence.gd](scripts/lane_residence.gd) 的 build、_container、_blocked、_mask、_append_structure |
+| 原生切片和门洞对齐 | [bake_lane.gd](tools/bake_lane.gd)、[lane_voxels.gd](tools/lane_voxels.gd)、[lane_flats.gd](tools/lane_flats.gd)、[lane_yard.gd](tools/lane_yard.gd) |
+| 选址、街具、视线和分楼查询 | WorldData._add_apartment、_add_lane_court，WorldPropCatalog.can_place_safely，WorldChunkManager.apartment_at |
+| 共用楼梯、重开与楼内物品隔离 | ApartmentBuildingSystem.update、visitor_state、restore_visitor、owns_drop、is_roof_drop，game_main._update_apartment |
+| 试玩入口和验收 | [visit_lane.tscn](tools/visit_lane.tscn)、[package_lane.py](tools/package_lane.py)、[verify_lane.gd](tools/verify_lane.gd)、[bench_lane.gd](tools/bench_lane.gd) |
+
+## 2026-12-15 光影和声音入口
 
 | 功能 | 源码与查找入口 |
 |---|---|
 | 时间与天气 | [game_main](scripts/game_main.gd) 的 _simulate、_update_lighting、_rain_phase、_render_frame 和 [world_data](scripts/world_data.gd) 的 sample_lighting、shadow_proj_vec |
 | 云影与交互 | [cloud_field](scripts/cloud_field.gd) 的 advance、bind、submit、coverage 对应 [clouds](shaders/clouds.gdshaderinc) 的 cloud_cover、transmitted_sun。判定入口在 [lighting_probe](scripts/lighting_probe.gd) 的 sample_luminance |
 | 绘制顺序与投影 | [stack_renderer](scripts/stack_renderer.gd) 的 sync_and_redraw、advance_wind、_local_shadow_projection、_draw_sun_shadows、_draw_light_shadows 和 [shadow_union](shaders/shadow_union.gdshader) |
-| 材质与后处理 | [地面](shaders/ground_lighting.gdshader)、[堆叠物](shaders/stack_lighting.gdshader)、[辉光与移轴](shaders/tilt_shift.gdshader)、[雨幕](shaders/rain_screen.gdshader) |
+| 人物被挡、不同高度的清晰度 | [相机](scripts/game_main.gd) 的 _tick_camera 调 [street_lens](scripts/street_lens.gd) 的 update。几何来自 [world_data](scripts/world_data.gd)、[地形](scripts/terrain_system.gd) 及车辆。[电线避让](shaders/wire_clearance.gdshader) 单独作用于缓存线段 |
+| 切片顺序与缓存 | [stack_renderer](scripts/stack_renderer.gd) 的 sync_and_redraw、_draw_layers 与 [图集](scripts/stack_texture_atlas.gd) 的 regions。对照 [相同机位回归](tools/bench_lens.gd) |
+| 材质与后处理 | [地面](shaders/ground_lighting.gdshader)、[街区边缘](shaders/district_edge.gdshader)、[堆叠物](shaders/stack_lighting.gdshader)、[辉光与移轴](shaders/tilt_shift.gdshader)、[雨幕](shaders/rain_screen.gdshader) |
 | 环境与动作 | [field_audio](scripts/field_audio.gd) 的 step、lightning、play_at、update_mix 和 [voice_pool](scripts/voice_pool.gd) 的 setup、play。[总线](default_bus_layout.tres) 随项目加载 |
-| 空机配乐 | [播放与让位](scripts/world_music.gd)、[基础编曲](tools/render_base_score.py)、[钢琴采样](tools/fetch_piano.py)、[切换验证](tools/verify_base_music.gd) |
+| 空机配乐 | [播放与让位](scripts/world_music.gd)、[空机钢琴](tools/render_default_piano.py)、[灰绿带和琥珀带](tools/render_base_score.py)、[钢琴采样](tools/fetch_piano.py)、[切换验证](tools/verify_base_music.gd) |
 | 自适应配乐 | [情绪和混音](scripts/adaptive_score.gd) 的 ALBUMS、MIX、observe、advance，[随身听](scripts/cassette_deck.gd) 的 load_tape 与 toggle_play。[生成乐曲](tools/render_score.py) 和 [录音验证](tools/verify_score.gd)、[雨中配乐验证](tools/verify_score_rain.gd) |
 | 设备 | [背包](scripts/backpack_ui.gd) 调用 [随身听](scripts/cassette_deck.gd) 和 [唱机](scripts/turntable_deck.gd) 的 tick_inventory。唱机的 mix_with_tape 与 update_proximity_audio 分离随身听和距离对音量的影响 |
 | 工具 | [重建环境音](tools/field_audio.py)、[重制旧素材](tools/remaster_audio.py)、[云影和雨幕验证](tools/verify_sky.gd)、[混音验证](tools/verify_field.gd)、[设备验证](tools/verify_devices.gd)、[专项性能测试](tools/bench_sky.gd) |
