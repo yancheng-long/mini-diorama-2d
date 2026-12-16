@@ -34,6 +34,7 @@ func run() -> void:
 	for i in 90:
 		await process_frame
 	var apt: ApartmentBuildingSystem = g.apt
+	var bridge:Rect2 = g.world.terrain.overpass_decks[0].rect
 	var views := [
 		["street", Vector2(162, 36), 0.0, 3.35],
 		["corner", Vector2(211, 71), .28, 3.1],
@@ -49,11 +50,11 @@ func run() -> void:
 		["glass", Vector2(353, -63), 0.0, 4.25],
 		["wet", Vector2(354, -66), -.32, 4.25],
 		["night", Vector2(162, 60), 0.0, 3.35],
-		["under", Vector2(0, 276), 0.0, 3.55],
-		["ramp_edge", Vector2(160, 275), .2, 3.55],
-		["pier", Vector2(86, 306), 0.0, 3.75],
-		["bridge", Vector2(0, 324), .39, 2.05],
-		["ramp", Vector2(217, 360), -.55, 2.15],
+		["under", Vector2(0, bridge.position.y-21), 0.0, 3.55],
+		["ramp_edge", Vector2(160, bridge.position.y-22), .2, 3.55],
+		["pier", Vector2(86, bridge.get_center().y-50), 0.0, 3.75],
+		["bridge", Vector2(0, bridge.get_center().y-32), .39, 2.05],
+		["ramp", Vector2(217, bridge.get_center().y+4), -.55, 2.15],
 		["shop", WorldData.SHOP_INTERIOR_RECT.get_center(), .24, 3.0],
 		["stairs", apt.APT_POS + Vector2(-9,-26), .18, 3.0],
 		["flat", apt.APT_POS + Vector2(57,-31), -.2, 3.1],
@@ -231,7 +232,7 @@ func verify_frame(g, scene: String, frame: Image) -> void:
 		var original := lens.surface
 		lens.surface = original.duplicate()
 		for tex in original:
-			if original[tex] == tag:
+			if original[tex] == tag or (tag == lens.WALL and original[tex] == lens.FACADE):
 				lens.surface[tex] = lens.PROP
 		r.queue_redraw()
 		var plain := await capture()

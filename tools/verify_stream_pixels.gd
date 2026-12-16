@@ -45,5 +45,26 @@ func run() -> void:
 		var baseline = root.get_texture().get_image()
 		assert(fast.get_data()==baseline.get_data(),"different at "+str(view))
 		g._renderer._fixed_enabled=true
-	print("PASS streamed facade pixels")
+	# The player is behind a blade sign, 18 units clear of its post. The
+	# image may cover the player, the walkable road must remain open.
+	var checked := false
+	for cell in g.city_stream.active.values():
+		for item in cell.part.static_props:
+			if item.get("art_id","") not in ["sign_pier","sign_quay"] or absf(item.rot)>.01:
+				continue
+			g.player_pos=item.anchor+Vector2(18,-28)
+			if g.world.collides(g.player_pos,5.): continue
+			g._cam_angle=0.
+			g._update_apartment(.016)
+			for i in 12:
+				g._tick_camera(.05)
+				g._camera.position=g.player_pos
+				g._render_frame()
+				await process_frame
+			assert(g._renderer.lens.opening>.9,"sign above player did not open")
+			checked=true
+			break
+		if checked: break
+	assert(checked,"missing roadside sign")
+	print("PASS streamed facade pixels and sign aperture")
 	quit()

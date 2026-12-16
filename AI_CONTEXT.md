@@ -371,3 +371,5 @@ All existing and future items in `ItemCatalog.SPECS` (`scripts/item_catalog.gd`)
 新增店面需登记 chunks.register_shop，底商的门由住宅负责。室外固定切片可以复用局部裁切和层排序，变化中的门、破损动画、活动家具继续逐帧绘制。区块专用店面贴图不能进入全局图集，验证时同时检查镜头旋转的最大帧耗时和商铺像素对照。
 
 外围城镇维护入口见 LANE_RESIDENCE.md 的“外围城镇与街道横断面”。修改实际世界先检查 CityPlan.cell(store,coord,true)、town_plan.gd 和 town_yard.gd。道路两侧共享方向和断面，沿街店铺连续排布，所有余地按功能分配。道具不能压入人行净空和停车出入口，优先保证通行。同步运行 verify_town、verify_stream 和 verify_stream_pixels。
+
+新增机动车道路、匝道和车行出入口按 scripts/city_rules.gd 的 MIN_CLEAR 留足整辆房车及额外一米。同步调整路面、路缘、护栏、灯杆、规划退距和车道中心，禁止通过缩小车身或碰撞探针满足通行。修改后运行 tools/verify_rv_lanes.gd 和 verify_overpass.gd。

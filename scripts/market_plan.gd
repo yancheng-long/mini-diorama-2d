@@ -223,6 +223,11 @@ static func _space(size:Vector2i, trade:int, key:int, corner:bool) -> Dictionary
 	return fit
 
 
+# Signs and their existing street light share a single power state.
+static func has_power(id:String) -> bool:
+	return id.hash()%3 != 0
+
+
 # Independent streams keep appearance edits from moving interactable furniture.
 static func _facade(key:int, trade:int) -> Dictionary:
 	var rng := WorldChunkStore.make_rng(key ^ 0x3e51)

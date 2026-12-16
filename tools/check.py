@@ -246,6 +246,9 @@ def main():
             args += ["--fixed-fps", "60"]
         run(exe, name, args, "PASS ")
     run(exe, "verify_stream", ["--headless", "--fixed-fps", "60", "--quit-after", "160", "--script", "tools/verify_stream.gd"], "PASS city stream", 120)
+    run(exe, "verify_rv_lanes", ["--headless", "--fixed-fps", "60", "--quit-after", "60", "--script", "tools/verify_rv_lanes.gd"], "PASS RV lane clearance", 120)
+    run(exe, "verify_street_stock", ["--headless", "--quit-after", "4",
+        "--script", "tools/verify_street_stock.gd"], "PASS street stock", 150)
     run(exe, "verify_town", ["--headless", "--quit-after", "4", "--script", "tools/verify_town.gd"], "PASS town cells", 120)
     run(exe, "verify_city", ["--headless", "--quit-after", "3", "--script", "tools/verify_city.gd"], "PASS city", 120)
     run(exe, "verify_lots", ["--headless", "--script", "tools/verify_lots.gd"], "PASS residential lots", 120)

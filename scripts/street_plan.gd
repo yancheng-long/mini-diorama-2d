@@ -8,6 +8,127 @@ const TREE := "tree_real"
 const RAIL := "yj_guardrail"
 const HYDRANT := "yj_hydrant"
 
+# Pick a family along a street and a variant at the actual footprint.
+# This never advances the RNG used to subdivide the block or stock a shop.
+const SMALL_TREES := ["tree2","tree3","tree5","tree6",TREE]
+const AVENUE_TREES := ["tree0","tree1","tree_plane","tree_camphor","tree_ginkgo","tree_elm"]
+const GARDEN_TREES := ["tree0","tree4","tree_blossom","tree_laurel","tree_camphor","tree_ginkgo",TREE]
+const CYCLES := ["cycle_gold","cycle_blue","cycle"]
+const SEATS := ["bench","city_bench"]
+const GREEN := ["city_planter","city_azalea","city_hedge","herb0","herb1"]
+
+static func choose(names:Array,key:int) -> String:
+	return names[WorldChunkStore.hash_int(key)%names.size()]
+
+
+static func variant(id:String, pos:Vector2, key:int, zone:String) -> String:
+	var pick := WorldChunkStore.hash_int(key ^ hash(Vector2i(pos)))
+	match id:
+		TREE:
+			if zone=="garden": return choose(GARDEN_TREES,pick)
+			if zone=="avenue" and pick%4!=0: return choose(AVENUE_TREES,key)
+			return choose(SMALL_TREES,pick)
+		LAMP:
+			if zone=="avenue": return "city_lamp"
+			return choose(["lamp","city_walklamp",LAMP] if zone in ["old","shopping"] else ["lamp","city_walklamp"],key)
+		RAIL:
+			return choose([RAIL,"city_fence"],key)
+		"yj_vehicle_signal":
+			return choose(["city_signal","junction","yj_vehicle_signal"],pick)
+		"yj_utility_pole":
+			return choose(["cablepost","yj_utility_pole"],pick)
+		"yj_street_sign":
+			return choose(["wayfinding","yj_street_sign","sign_pier" if zone=="shopping" else "sign_quay"],pick)
+	return id
+
+
+static func _existing(s:Dictionary,existing:Dictionary) -> Dictionary:
+	var positions:=existing.duplicate(true)
+	for obj in s.props:
+		if not positions.has(obj.id): positions[obj.id]=[]
+		positions[obj.id].append(obj.pos)
+	return positions
+
+
+# Only pair little displays with the business directly behind this curb.
+# The fixture strip ends at v=16. Keep the entire through walk behind it.
+static func display(s:Dictionary,shops:Array,obstacles:Array) -> void:
+	var candidates := []
+	const Types := preload("res://scripts/market_plan.gd")
+	for shop:EnterableShop in shops:
+		if shop.trade<0 or s.normal!=Vector2.UP:
+			continue
+		var local:Vector2 = shop.door_center-s.edge
+		var u := roundi(local.dot(s.axis))
+		var v := local.dot(s.normal)
+		if u<0 or u>s.length or v<DEPTH or v>76:
+			continue
+		var selection:Array
+		match shop.trade:
+			Types.Shop.FLOWERS: selection = ["pot","city_azalea","city_planter"]
+			Types.Shop.DINER: selection = ["menu","menu","pot"]
+			Types.Shop.GROCERY,Types.Shop.CORNER: selection = ["city_bin","cycle_gold","cycle_blue"]
+			_: selection = ["cycle","pot","city_bench"]
+		var toward := 1 if shop.center.x>=shop.door_center.x else -1
+		candidates.append([choose(selection,s.seed+u),u+toward*26])
+	if not candidates.is_empty():
+		var pick:Array=candidates[WorldChunkStore.hash_int(s.seed)%candidates.size()]
+		_fit(s,pick[0],pick[1],WorldPropCatalog.get_catalog(),_existing(s,{}),obstacles,12)
+
+
+# The two original, locked shop houses have a recessed apron of their own.
+# Reserve a full passage in front of each candidate as well as the door.
+static func apron(door:Dictionary,key:int,obstacles:Array) -> Dictionary:
+	var normal:Vector2=door.front_dir.round()
+	var axis:=Vector2(normal.y,-normal.x)
+	var s:={"seed":key,"axis":axis,"normal":normal,"edge":door.pos-axis*56+normal*2,
+		"entries":[56],"drives":[],"length":112,"crossing":-1,"zone":"apron","props":[]}
+	var side:=-1 if key%2 else 1
+	var names:Array
+	match door.finish:
+		"post": names=["letterbox",choose(["packet","cycle","pot"],key)]
+		"cafe": names=["menu","pot"]
+		"records","studio": names=[choose(CYCLES,key),"pot"]
+		"closed": names=["city_box"]
+		_: return {}
+	var pos:={}
+	for name in names:
+		_fit(s,name,56+side*35,WorldPropCatalog.get_catalog(),pos,obstacles,6)
+		side = -side
+	return s
+
+
+# A short frontage has just one group of street furniture. Reserve bus stop
+# posts together with their shelter on longer roads. All extras share the
+# existing entrance / crossing / driveway clearance solver.
+static func dress(s:Dictionary, obstacles:Array, commercial:bool, transit:bool, existing:Dictionary={}) -> void:
+	var registry:=WorldPropCatalog.get_catalog()
+	var key:int=s.seed
+	var length:int=s.length
+	var pos:=_existing(s,existing)
+	if transit:
+		var stop:=choose(["shelter","eaststop"],key)
+		var count:int=s.props.size()
+		_fit(s,stop,length/2,registry,pos,obstacles)
+		if s.props.size()>count:
+			var u:int=s.props.back().u
+			_fit(s,"city_buspost",u+53,registry,pos,obstacles,5)
+			if s.props.size()==count+1:
+				_fit(s,"city_buspost",u-53,registry,pos,obstacles,5)
+			s.has_shelter=true
+		else:
+			_fit(s,"city_buspost",length/2,registry,pos,obstacles)
+	var targets: Array
+	match WorldChunkStore.hash_int(key ^ 0x3d1)%4:
+		0: targets=[choose(SEATS,key),"city_bin",choose(GREEN,key)]
+		1: targets=[choose(CYCLES,key),choose(CYCLES,key+7),choose(GREEN,key+9)]
+		2: targets=["city_bin" if commercial else "letterbox", "pot" if commercial else "city_box",choose(CYCLES,key)]
+		_: targets=[choose(GREEN,key),choose(SEATS,key+3),"city_bin"]
+	var first := 48 + int(WorldChunkStore.hash_int(key+99)%maxi(1,length-125))
+	for i in targets.size():
+		_fit(s,targets[i],mini(length-28,first+32*i),registry,pos,obstacles,50)
+
+
 static func west_market(store:WorldChunkStore,doors:Array,obstacles:Array,existing:Dictionary) -> Dictionary:
 	var lots := preload("res://scripts/market_plan.gd")
 	var start := Vector2i(lots.WEST_BLOCK.position.x,0)
@@ -51,6 +172,7 @@ static func plan(a:Vector2i,b:Vector2i,half:int,side:int,doors:Array,drives:Arra
 		if free:
 			best=absi(u-length/2)
 			street.crossing=u
+	street.zone="old"
 	var registry := WorldPropCatalog.get_catalog()
 	var rng := WorldChunkStore.make_rng(key)
 	var positions := existing.duplicate(true)
@@ -59,6 +181,8 @@ static func plan(a:Vector2i,b:Vector2i,half:int,side:int,doors:Array,drives:Arra
 	for i in lights:
 		_fit(street,LAMP,roundi((i+.5)*length/lights)+rng.randi_range(-9,9),registry,positions,obstacles)
 	_fit(street,TREE,length/2+rng.randi_range(-18,18),registry,positions,obstacles)
+	dress(street,obstacles,true,false,existing)
+	positions=_existing(street,existing)
 	for i in length/100:
 		_fit(street,RAIL,roundi((i+.5)*length/(length/100)),registry,positions,obstacles)
 	_fit(street,HYDRANT,rng.randi_range(18,length-18),registry,positions,obstacles)
@@ -72,17 +196,25 @@ static func _box(s:Dictionary,u:float,v:float,rx:float,ry:float) -> Rect2:
 	return Rect2(s.edge+s.axis*u+s.normal*v-radius,radius*2)
 
 
-static func _fit(s:Dictionary,id:String,target:int,registry:Dictionary,positions:Dictionary,obstacles:Array) -> void:
+static func _fit(s:Dictionary,id:String,target:int,registry:Dictionary,positions:Dictionary,obstacles:Array,reach:=-1) -> void:
 	var spec:Dictionary = registry[id]
-	var width:float = spec.col_size.x*.5
 	var depth := 3 if id==RAIL else 8
+	var zone:String = s.get("zone","old")
 	var keep := 28 if id==TREE else 24 if id==RAIL else 14
 	var limit:int = s.length
 	if not positions.has(id):
 		positions[id]=[]
-	for i in range(limit*2):
+	var attempts:=limit*2 if reach<0 else mini(limit*2,reach*2+1)
+	for i in range(attempts):
 		var u := target+(i/2 if i%2==0 else -(i+1)/2)
-		if u<width+6 or u>limit-width-6:
+		var pos:Vector2 = s.edge+s.axis*u+s.normal*depth
+		var art := variant(id,pos,s.seed,zone)
+		var size:Vector2 = registry[art].col_size
+		var width := size.x*.5
+		if size.y*.5 > mini(depth,16-depth):
+			continue
+		var end_gap:int=s.get("end_gap",6)
+		if u<width+end_gap or u>limit-width-end_gap:
 			continue
 		if s.crossing>=0 and absi(u-s.crossing)<width+19:
 			continue
@@ -96,8 +228,7 @@ static func _fit(s:Dictionary,id:String,target:int,registry:Dictionary,positions
 				valid=false
 		if not valid:
 			continue
-		var bounds := _box(s,u,depth,width,spec.col_size.y*.5)
-		var pos := bounds.get_center()
+		var bounds := _box(s,u,depth,width,size.y*.5)
 		for prev:Vector2 in positions[id]:
 			if pos.distance_squared_to(prev)<float(spec.min_spacing)*float(spec.min_spacing):
 				valid=false
@@ -111,14 +242,15 @@ static func _fit(s:Dictionary,id:String,target:int,registry:Dictionary,positions
 				break
 		if not valid:
 			continue
-		var margin := 22.0 if id==TREE else 6.0
+		var margin := 22.0 if id==TREE else (2.0 if zone=="apron" else 6.0)
+		var walk := _box(s,u,27,width,11) if zone=="apron" else Rect2()
 		for obstacle:Rect2 in obstacles:
-			if obstacle.grow(margin).intersects(bounds):
+			if obstacle.grow(margin).intersects(bounds) or (zone=="apron" and walk.intersects(obstacle)):
 				valid=false
 				break
 		if valid:
 			positions[id].append(pos)
-			s.props.append({"id":id,"pos":pos,"bounds":bounds,"u":u,"depth":depth})
+			s.props.append({"id":id,"art":art,"pos":pos,"bounds":bounds,"u":u,"depth":depth})
 			return
 
 

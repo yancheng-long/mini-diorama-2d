@@ -37,6 +37,7 @@ const LINTELS := [LINTEL, preload("res://assets/sprites/lane_lintel_reverse.png"
 var storefronts: Array[EnterableShop] = []
 var core := 0
 var facade_textures := {}
+var _sill_details := {}
 var modular := false
 var has_court := false
 var street_entry: Vector2
@@ -59,6 +60,7 @@ func build(plan: Dictionary) -> void:
 	garden = plan.garden
 	wings = plan.wings
 	facade_textures.clear()
+	_sill_details.clear()
 	for side in wings:
 		facade_textures[side] = P.Catalog.shell_texture(wings[side].profile, wings[side].variant)
 	loft = not modular and plan.id == P.LOFT_ID
@@ -114,6 +116,8 @@ func build(plan: Dictionary) -> void:
 		table.weight = 6.0
 		unit["dining_table"] = table
 		units[uid] = unit
+		if uid >= 200:
+			_dress_windows(plan,config,uid,east)
 		var walls: Array[Rect2] = []
 		for wall in layout.walls:
 			walls.append(_world_rect(east, wall))
@@ -197,6 +201,43 @@ func _container(key: String, uid: int, config: Dictionary) -> Dictionary:
 		if iid == "moutai":
 			zone.items.back()["is_fake"] = rng.randf() < .4
 	return c
+
+
+# Real window openings only. Keep the rig outside the wall, above the
+# ground floor and within this lot. It has no interior or collision state.
+func _dress_windows(plan:Dictionary, config:Dictionary, uid:int, east:bool) -> void:
+	var wing:Dictionary = wings[2 if east else 1]
+	var styles := ["lane","red","blue","terrace"]
+	var variants:Array = P.Catalog.Finishes.FINISHES[styles[wing.profile]]
+	var finish:Array = variants[plan.seed % variants.size()]
+	var attachments := []
+	for win:Rect2i in config.layout.windows:
+		if win.size.x < 17 or win.end.y != wing.frame.end.y:
+			continue
+		var key := WorldChunkStore.hash_int(config.seed ^ win.position.x)
+		var on_loggia:bool = wing.balcony.encloses(win)
+		var name := "cooler"
+		var lift := 0
+		if on_loggia:
+			if key%4 != 0 or win.size.x < 31: continue
+			name = "ivy"
+			lift = 9
+		elif (uid/100+int(finish[3]))%3 != 0 and win.size.x >= 21 and key%3 != 0:
+			name = "porch"+str((key>>5)%2)
+			lift = 6
+		elif key%5 >= 2:
+			continue
+		var fitting:Dictionary = P.Catalog.Finishes.FITTINGS[name]
+		var size:Vector3 = fitting.size
+		var pane := _world_rect(east,win)
+		var point := Vector2(pane.get_center().x,pane.end.y+size.y*.5)
+		var box := Rect2(point-Vector2(size.x,size.y)*.5,Vector2(size.x,size.y))
+		if modular and not Rect2(plan.lot).encloses(box):
+			continue
+		render_bounds = render_bounds.merge(box)
+		attachments.append({"part":name,"offset":point-origin,"z":lift})
+	if not attachments.is_empty():
+		_sill_details[uid] = attachments
 
 
 func _world_rect(east: bool, area: Rect2i) -> Rect2:
@@ -598,6 +639,10 @@ func _append_structure(draw_items: Array[Dictionary], layer_spacing: float,
 			var unit: Dictionary = units[uid]
 			var frame := _world_rect(side==2,wings[side].frame)
 			_part(draw_items,facade_textures[side],32,4,unit.row,frame.get_center()-origin,z,alpha)
+			if _sill_details.has(uid) and (not in_building or f != current_floor):
+				for detail in _sill_details[uid]:
+					var fitting:Dictionary = P.Catalog.Finishes.FITTINGS[detail.part]
+					_part(draw_items,fitting.tex,int(fitting.size.z),1,0,detail.offset,z+detail.z*step,alpha)
 			if in_building and not on_roof and f == current_floor:
 				_interior(draw_items,unit,z,step,alpha)
 			if active_unit_id == uid:

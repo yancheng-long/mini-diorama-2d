@@ -1,7 +1,9 @@
 extends RefCounted
 
+const R := preload("res://scripts/city_rules.gd")
 const Plan := preload("res://scripts/city_plan.gd")
 const Yard := preload("res://scripts/town_yard.gd")
+const Market := preload("res://scripts/market_plan.gd")
 const Surface := preload("res://scripts/town_surface.gd")
 const TABLES := ["apartments","enterable_shops","static_props","lamps","shadow_casters","searchable_containers"]
 const FIELDS := ["door_open","door_angle","open","angle","locked","broken","hp","crack_stage","pos","searched_world","zones"]
@@ -27,7 +29,8 @@ func tick(game,point:Vector2,flush:=false) -> void:
 		_last = point
 		_wanted.clear()
 		var nearby := {}
-		var center := Vector2i((Vector2(signf(point.x)*maxf(absf(point.x)-240,0),point.y)/512).floor())
+		var grid := point.sign()*(point.abs()-Vector2(R.GRID_OFFSET)).max(Vector2.ZERO)
+		var center := Vector2i((grid/R.BLOCK_STEP).floor())
 		for x in range(center.x-2,center.x+3):
 			for y in range(center.y-2,center.y+3):
 				if x in [-1,0] and y in [-1,0]:
@@ -40,12 +43,12 @@ func tick(game,point:Vector2,flush:=false) -> void:
 					plan = Plan.cell(game.chunk_store,coord,true)
 					var area := Rect2(plan.roads[0].a,plan.roads[2].b-plan.roads[0].a)
 					# Assign the ring corners to the east/west strips exactly once.
-					if x==1: area = area.grow_side(SIDE_LEFT,32)
-					if x==-2: area = area.grow_side(SIDE_RIGHT,32)
+					if x==1: area = area.grow_side(SIDE_LEFT,R.COLLECTOR_HALF)
+					if x==-2: area = area.grow_side(SIDE_RIGHT,R.COLLECTOR_HALF)
 					if x in [-1,0]:
-						area = area.grow_side(SIDE_RIGHT if x==0 else SIDE_LEFT,-32)
-						if y==1: area = area.grow_side(SIDE_TOP,32)
-						if y==-2: area = area.grow_side(SIDE_BOTTOM,32)
+						area = area.grow_side(SIDE_RIGHT if x==0 else SIDE_LEFT,-R.COLLECTOR_HALF)
+						if y==1: area = area.grow_side(SIDE_TOP,R.COLLECTOR_HALF)
+						if y==-2: area = area.grow_side(SIDE_BOTTOM,R.COLLECTOR_HALF)
 					plan.area = area
 				nearby[coord] = plan
 				if plan.area.grow(RANGE).has_point(point):
@@ -190,6 +193,7 @@ func _rebind(game) -> void:
 	var world:WorldData = game.world
 	for i in range(_base.lamps,world.lamps.size()):
 		world.lamp_angles.erase(world.lamps[i])
+		world.lamp_heads.erase(world.lamps[i])
 	for field in TABLES:
 		world.get(field).resize(_base[field])
 	world.ready_districts.resize(1)
@@ -200,6 +204,7 @@ func _rebind(game) -> void:
 		for field in TABLES:
 			world.get(field).append_array(d.part.get(field))
 		world.lamp_angles.merge(d.part.lamp_angles)
+		world.lamp_heads.merge(d.part.lamp_heads)
 	if not world.apartments.has(game.apt):
 		game.apt = world.apartments[0]
 		game.crowd._apt = game.apt
@@ -208,18 +213,25 @@ func _rebind(game) -> void:
 # Keep nearby windows and street lamps in the fixed light budget, independent
 # of the order in which neighbouring cells finished. The cut fades between
 # the last two candidates rather than popping an entire pool at the boundary.
+func _front_light(lights:Array[Dictionary],glows:Array[Dictionary],front:Vector2,tint:Color,gain:float,z:=18.0) -> void:
+	glows.append({"pos":front,"z":z,"radius":27.0,"rot":0.0,"scale":Vector2(1.45,.78),
+		"color":Color(tint,.32*gain)})
+	lights.append({"pos":front,"z":z,"radius":72.0,"color":tint*(1.32*gain),
+		"cone_cos":-1.0,"dir":Vector2.RIGHT})
+
+
 func night_lights(lights:Array[Dictionary],glows:Array[Dictionary],world:WorldData,
 		center:Vector2,priority:int,gain:float) -> void:
-	if active.is_empty() or HOME.grow(-120).has_point(center): return
-	for i in range(_base.enterable_shops,world.enterable_shops.size()):
-		var shop:=world.enterable_shops[i]
-		if shop.door_center.distance_squared_to(center)>650*650 or shop.id.hash()%3==0: continue
+	for door in world.locked_doors:
+		if door.pos.distance_squared_to(center)>650*650: continue
+		for lamp:Vector3 in door.lights:
+			var position:Vector2 = door.pos+Vector2(lamp.x,lamp.y).rotated(door.rot)
+			_front_light(lights,glows,position,Color(1.0,.61,.28),gain*.88,lamp.z*.85)
+	for shop in world.enterable_shops:
+		if shop.trade < 0 or shop.door_center.distance_squared_to(center)>650*650: continue
+		if not Market.has_power(shop.id): continue
 		var tint:=Color(.55,.92,1.0) if shop.trade in [3,5,7] else Color(1.0,.63,.30)
-		var front:=shop.door_center+Vector2(0,3)
-		glows.append({"pos":front,"z":23.0,"radius":22.0,"rot":0.0,"scale":Vector2(1.45,.64),
-			"color":Color(tint,.26*gain)})
-		lights.append({"pos":front,"z":18.0,"radius":68.0,"color":tint*(.82*gain),
-			"cone_cos":-1.0,"dir":Vector2.RIGHT})
+		_front_light(lights,glows,shop.door_center+Vector2(0,8),tint,gain)
 	var ranked:Array[Vector2]=[]
 	for i in range(priority,lights.size()):
 		var l:=lights[i]

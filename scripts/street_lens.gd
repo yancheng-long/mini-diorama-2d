@@ -5,9 +5,13 @@ extends RefCounted
 const MAX_BLOCKS := 16
 const PROP := 0.46
 const WALL := 0.47
+const FACADE := 121.0/255.0
 const TILE := 0.48
 const PANE := 0.49
 const SHOPFRONT := 0.496
+# Distinct 8-bit keys in the existing scenery interval.
+const STOCK := 128.0/255.0
+const PARKED := 129.0/255.0
 const LAMP := 0.51
 const ROOM_CEILING := 0.517
 
@@ -32,6 +36,8 @@ func _bind_materials() -> void:
 	_planes.resize(MAX_BLOCKS)
 	# Only scenery can open up. Actors, hand items, decals, loot and the
 	# hologram keep their own material key, even at the very same height.
+	for spec in WorldPropCatalog.Stock.MODELS.values():
+		surface[spec.tex] = PARKED if spec.role in ["car","bus"] else STOCK
 	surface[WorldData.TEX_LAMP] = LAMP
 	surface[WorldData.TEX_BLDG_YJ_LOBBY_GLASS_FRONT] = SHOPFRONT
 	for tex in [WorldData.TEX_YJ_PHONE_BOOTH, WorldData.TEX_YJ_UTILITY_POLE,
@@ -43,6 +49,8 @@ func _bind_materials() -> void:
 		surface[spec.base] = WALL
 		surface[spec.mid] = WALL
 		surface[spec.roof] = WALL if spec.glass else TILE
+	for detail in WorldData.Buildings.Finishes.FITTINGS.values():
+		surface[detail.tex] = FACADE
 	for part in WorldData.Buildings.PARTS:
 		surface[part.shell] = WALL
 		surface[part.base] = WALL
@@ -83,7 +91,11 @@ func bind(world: WorldData, spacing: float) -> void:
 		if obstacle.has("view_height"):
 			_buildings.append(obstacle)
 	for item in world.static_props:
-		if item.tex == WorldData.TEX_LAMP or item.tex == WorldData.TEX_OVERPASS_PIER:
+		if item.has("frontage"):
+			surface[item.tex] = TILE if item.frontage=="roof" else FACADE
+		elif item.has("anchor") and world.lamp_heads.has(item.anchor):
+			_props.append(Vector4(item.anchor.x,item.anchor.y,world.lamp_heads[item.anchor].z * spacing,2.5))
+		elif item.tex == WorldData.TEX_LAMP or item.tex == WorldData.TEX_OVERPASS_PIER:
 			var extent := 8.0 if item.tex == WorldData.TEX_OVERPASS_PIER else 2.0
 			_props.append(Vector4(item.pos.x, item.pos.y, (int(item.slices) - 1) * spacing, extent))
 	for block in world.apartments:
@@ -91,7 +103,7 @@ func bind(world: WorldData, spacing: float) -> void:
 			for tex in block.facade_textures.values():
 				surface[tex] = WALL
 	for shop in world.enterable_shops:
-		surface[shop.shell_tex] = WALL
+		surface[shop.shell_tex] = FACADE if shop.trade >= 0 else WALL
 		surface[shop.roof_tex] = WALL
 		surface[shop.door_tex] = WALL
 
@@ -174,6 +186,13 @@ func update(dt: float, world: WorldData, apt: ApartmentBuildingSystem, rv: RvSys
 				var ridge: Rect2 = obstacle.ridge
 				_target = maxf(_target, coverage(ridge.get_center() - actor, ridge.size * .5, down, h - eye.z))
 				h = obstacle.eaves
+			# A blade sign can cover the actor even with its post far to
+			# one side. Use only the projecting layers for this second test.
+			if obstacle.has("canopy"):
+				var panel:Rect2 = obstacle.canopy
+				var start := maxf(0., obstacle.canopy_from*spacing-eye.z-23.)
+				var delta := panel.get_center()-actor-down*start
+				_target = maxf(_target, coverage(delta,panel.size*.5,down,h-eye.z-start))
 			var amount := coverage(rect.get_center() - actor, rect.size * .5, down, h - eye.z)
 			_target = maxf(_target, amount * (.42 if rect.size.length_squared() < 225.0 else 1.0))
 			if _target >= .999:

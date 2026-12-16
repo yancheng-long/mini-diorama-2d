@@ -178,7 +178,7 @@ func _ready() -> void:
 	crowd.setup(world, rv, apt)
 
 	_ground_mat.shader = SHADER_GROUND
-	_ground.texture = WorldData.TEX_GROUND
+	_ground.texture = preload("res://scripts/city_surface.gd").main_texture()
 	_ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_ground.material = _ground_mat
 	_ground.z_index = -100
@@ -450,6 +450,7 @@ func _update_lighting() -> void:
 	_renderer.sun_color = sample.sun
 	_renderer.ambient_color = sample.ambient
 	_renderer.night_mix = _night_mix
+	_renderer.clock_hour = _hour
 
 	_tilt_mat.set_shader_parameter("blur_enabled", _blur_enabled)
 	_tilt_mat.set_shader_parameter("night_mix", _night_mix)
@@ -3276,12 +3277,13 @@ func _render_frame() -> void:
 	if _night_mix > 0.005:
 		var lamp_gain := smoothstep(0.005, 0.55, _night_mix) * (0.32 + 0.68 * _night_mix)
 		for lp in world.lamps:
-			# The bulb occupies the last two visible texels of slice 26.
+			# Authored lamps use layer 26. Other models carry the actual bulb pivot.
 			if world.lamp_angles.has(lp) and lp.distance_squared_to(_renderer.view_center)>pow(_renderer.view_radius()+160.0,2):
 				continue
 			var lamp_angle:float = world.lamp_angles.get(lp,(-lp).angle())
-			var bulb := lp + Vector2(2.0, -0.5).rotated(lamp_angle)
-			var bulb_z := 26.0 * _renderer.layer_spacing
+			var head:Vector3 = world.lamp_heads.get(lp,Vector3(2.0,-.5,26.0))
+			var bulb := lp + Vector2(head.x,head.y).rotated(lamp_angle)
+			var bulb_z := head.z * _renderer.layer_spacing
 			_light_items.append({
 				"pos": bulb, "z": bulb_z, "radius": 4.8, "rot": lamp_angle,
 				"scale": Vector2(1.25, 0.90), "color": Color(1.0, 0.86, 0.54, lamp_gain),
@@ -3291,12 +3293,14 @@ func _render_frame() -> void:
 				"scale": Vector2.ONE, "color": Color(1.0, 0.62, 0.24, 0.42 * lamp_gain),
 			})
 			shader_lights.append({
-				"pos": lp, "z": 24.0, "radius": 148.0,
+				"pos": bulb if world.lamp_heads.has(lp) else lp,
+				"z": bulb_z if world.lamp_heads.has(lp) else 24.0, "radius": 148.0,
 				"color": Color(1.85, 1.02, 0.42) * lamp_gain,
 				"cone_cos": -1.0, "dir": Vector2.RIGHT,
 			})
 			_light_items.append({
-				"pos": lp, "z": 22.0, "radius": 52.0, "rot": 0.0, "scale": Vector2.ONE,
+				"pos": bulb if world.lamp_heads.has(lp) else lp,
+				"z": bulb_z if world.lamp_heads.has(lp) else 22.0, "radius": 52.0, "rot": 0.0, "scale": Vector2.ONE,
 				"color": Color(1.0, 0.68, 0.28, 0.20 * lamp_gain),
 			})
 		# Convenience store: warm ivory-amber ceiling light vs icy cyan beverage cooler LED (warm/cool contrast!)
@@ -3344,6 +3348,7 @@ func _render_frame() -> void:
 			"color": Color(1.0, 0.94, 0.72, 0.20 * rv_glow),
 		})
 
+	_renderer.reserve_climb = crowd.climb_reserve_time>0.0
 	_renderer.items = _draw_items
 	_renderer.dark_zombies = dark_z_list
 	if _night_mix>.005:

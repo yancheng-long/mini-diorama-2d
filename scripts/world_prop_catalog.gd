@@ -9,7 +9,42 @@ extends RefCounted
 # - Guarantees any future random/procedural district generator places props cleanly with ZERO doorway blocking,
 #   ZERO crosswalk obstruction, ZERO building clipping, and ZERO clumping!
 
+const Stock := preload("res://scripts/street_stock.gd")
+static var _catalog := {}
+
+# World and streamed chunks share the same immutable specifications. Instance
+# transforms, wind, lamp anchors and collisions belong to the returned bundle.
 static func get_catalog() -> Dictionary:
+	if not _catalog.is_empty():
+		return _catalog
+	_catalog = _original_catalog()
+	for key:String in Stock.MODELS:
+		var info:Dictionary = Stock.MODELS[key].duplicate()
+		var role:String = info.role
+		var size:Vector2 = info.col_size
+		info.category = "street_furniture"
+		info.zone = "sidewalk_curb"
+		if role in ["tree","plant"]:
+			info.category = "vegetation"
+			info.zone = "sidewalk_curb_or_courtyard"
+			info.wind_sway = 1.2 if role=="tree" else .22
+			info.wind_trunk_frac = .39 if role=="tree" else .64
+		elif role in ["lamp","junction","guard","works","stop"]:
+			info.category = "infrastructure"
+			info.zone = "road_edge"
+		elif role in ["car","bus"]:
+			info.category = "vehicles"
+			info.zone = "parking"
+		elif role in ["stall","square"]:
+			info.zone = "courtyard"
+		info.clearance_r = maxf(size.x,size.y)*.5 + 3.0
+		info.min_spacing = Stock.SPACING[role]
+		info.shadow_h = float(info.slices*int(info.get("tiers",1)) - 1)*.85
+		_catalog[key] = info
+	return _catalog
+
+
+static func _original_catalog() -> Dictionary:
 	return {
 		# === 1. 街景小物件 (street_furniture) ===
 		"lane_bikes": {
@@ -135,12 +170,12 @@ static func get_catalog() -> Dictionary:
 			"rule": "仅放于高架桥面下方且严格避开下穿车行道与路缘，仅写入 TerrainSystem.layer0_colliders",
 		},
 		"overpass_deck": {
-			"name": "118u 双车道高架桥面 (含隔音屏)",
+			"name": "双车道高架桥面 (含隔音屏)",
 			"category": "infrastructure",
 			"zone": "overpass_deck",
 			"tex": WorldData.TEX_OVERPASS_DECK,
 			"slices": 13,
-			"col_size": Vector2(96.0, 118.0),
+			"col_size": Vector2(96.0, WorldData.CityPlan.R.BRIDGE_HALF*2),
 			"clearance_r": 0.0,
 			"min_spacing": 96.0,
 			"shadow_h": 0.0,
@@ -152,7 +187,7 @@ static func get_catalog() -> Dictionary:
 			"zone": "overpass_ramp",
 			"tex": WorldData.TEX_OVERPASS_RAMP_LOW,
 			"slices": 10,
-			"col_size": Vector2(96.0, 118.0),
+			"col_size": Vector2(96.0, WorldData.CityPlan.R.BRIDGE_HALF*2),
 			"clearance_r": 0.0,
 			"min_spacing": 96.0,
 			"shadow_h": 0.0,
@@ -261,6 +296,13 @@ static func make_prop_bundle(prop_id: String, pos: Vector2, rot: float = 0.0, rn
 		"spacing_mul": sp_mul, "flash": 0.0, "outline": 0.0,
 		"lean_vec": Vector2.ZERO, "z_offset": 0.0, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 	}
+	if spec.has("role"):
+		item.art_id = prop_id
+		item.anchor = pos
+		item.pos = pos + Vector2(spec.get("offset",Vector2.ZERO)).rotated(rot)
+	if spec.has("tiers"):
+		item.rows = spec.tiers
+		item.tiers = spec.tiers
 	if spec.has("wind_sway"):
 		item["wind_sway"] = float(spec.wind_sway)
 		item["wind_trunk_frac"] = float(spec.wind_trunk_frac)
@@ -270,4 +312,16 @@ static func make_prop_bundle(prop_id: String, pos: Vector2, rot: float = 0.0, rn
 	var col_rect := Rect2(pos - csz * 0.5, csz)
 	var sh_h := float(spec.shadow_h)
 	var caster: Dictionary = {"rect": col_rect, "height": sh_h} if sh_h > 0.1 else {}
+	if spec.has("canopy_from"):
+		var size := Vector2(float(tex.get_width())/spec.slices,tex.get_height())
+		var along := Vector2.RIGHT.rotated(rot).abs()
+		var reach := along*size.x + Vector2(along.y,along.x)*size.y
+		caster.canopy = Rect2(item.pos-reach*.5,reach)
+		caster.canopy_from = spec.canopy_from
+	if spec.has("crown"):
+		var radius := Vector2.ONE * float(spec.crown)
+		caster.rect = Rect2(pos-radius,radius*2.0)
+		caster.crown_height = spec.slices-1
+	elif spec.get("role","") in ["stop","stall","bus"]:
+		caster.view_height = sh_h
 	return {"id": prop_id, "category": String(spec.category), "item": item, "collider": col_rect, "shadow_caster": caster}

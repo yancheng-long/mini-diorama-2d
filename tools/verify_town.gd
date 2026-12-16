@@ -25,8 +25,10 @@ func _initialize() -> void:
 				for r in d.roads:
 					links[r.kind]=true
 					assert((r.lanes==1)==(absi(r.direction)==1))
-					if r.lanes==1: assert(r.half==20)
-					if r.lanes==4: assert(r.half==72)
+					assert(r.centers.size()==r.lanes)
+					for i in r.lanes:
+						assert(r.half-absi(r.centers[i])>=City.R.MIN_CLEAR*.5)
+						if i>0: assert(r.centers[i]-r.centers[i-1]>=City.R.MIN_CLEAR)
 				var b:Dictionary=d.blocks[0]
 				assert(b.land.grow_individual(40,40,40,b.front_walk)==b.bounds)
 				assert(b.front_walk==(52 if b.zone in ["central","high_street"] else 40))

@@ -318,12 +318,13 @@ func append_crowd(_draw_items: Array[Dictionary], crowd: CrowdSystem, apt: Apart
 func append_overpass(_draw_items: Array[Dictionary], world: WorldData, spacing: float) -> void:
 	# Slice 6 is the asphalt surface on the deck and ramps.
 	var asphalt_height := 6.0 * spacing
+	var stretch := WorldData.CityPlan.R.BRIDGE_SCALE
 	for strip in world.overpass_ramp_visuals:
 		_draw_items.append({
 			"tex": WorldData.TEX_OVERPASS_DECK, "slices": 13, "rows": 1, "row": 0,
-			"pos": strip.pos, "rot": 0.0, "scale": Vector2(strip.scale_x, 1.0),
+			"pos": strip.pos, "rot": 0.0, "scale": Vector2(strip.scale_x, stretch),
 			"sub_rect": strip.source,
-			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0, "opacity": 1.0,
+			"spacing_mul": 1.0/stretch, "flash": 0.0, "outline": 0.0, "opacity": 1.0,
 			"lean_vec": Vector2.ZERO, "z_offset": float(strip.surface_z) - asphalt_height,
 			"surface_grade": float(strip.grade),
 			"no_shadow": false, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
@@ -339,8 +340,8 @@ func append_overpass(_draw_items: Array[Dictionary], world: WorldData, spacing: 
 			continue
 		_draw_items.append({
 			"tex": WorldData.TEX_OVERPASS_DECK, "slices": 13, "rows": 1, "row": 0,
-			"pos": ov.pos, "rot": 0.0, "scale": Vector2(ov.scale_x, 1.0),
-			"spacing_mul": 1.0, "flash": 0.0, "outline": 0.0, "opacity": op,
+			"pos": ov.pos, "rot": 0.0, "scale": Vector2(ov.scale_x, stretch),
+			"spacing_mul": 1.0/stretch, "flash": 0.0, "outline": 0.0, "opacity": op,
 			"lean_vec": Vector2.ZERO, "z_offset": float(ov.surface_z) - asphalt_height, "surface_grade": 0.0,
 			"no_shadow": false, "shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
 		})

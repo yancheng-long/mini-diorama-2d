@@ -8,7 +8,9 @@ func run() -> void:
 	var game = current_scene
 	game.set_process(false)
 	var road = game.world.terrain
-	game.rv.pos = Vector2(-620, 356)
+	var deck:Rect2 = road.overpass_decks[0].rect
+	var exit_y:=deck.end.y+16.0
+	game.rv.pos = Vector2(-620,deck.get_center().y-deck.size.y*.25)
 	game.rv.angle = 0.0
 	game.rv.driving = true
 	game.player_pos = game.rv.pos
@@ -39,14 +41,14 @@ func run() -> void:
 	var lowest_alpha := 1.0
 	var underneath_z := 0.0
 	frames = 0
-	while game.rv.pos.y < 430 and frames < 900:
+	while game.rv.pos.y < exit_y and frames < 900:
 		game._process(1.0 / 60.0)
 		lowest_alpha = minf(lowest_alpha, float(road.overpass_decks[0].deck_alpha))
 		underneath_z = maxf(underneath_z, absf(game.rv.terrain_z))
 		frames += 1
 	Input.action_release("walk_up")
 	print("RV underneath: y=", game.rv.pos.y, " max_z=", underneath_z, " min_alpha=", lowest_alpha)
-	failed = failed or game.rv.pos.y < 430 or underneath_z > 0.01 or not is_zero_approx(lowest_alpha)
+	failed = failed or game.rv.pos.y < exit_y or underneath_z > 0.01 or not is_zero_approx(lowest_alpha)
 	for i in 60:
 		road.tick_cutaways(1.0 / 60.0, game.rv.pos, game.rv.road_layer)
 	failed = failed or not is_equal_approx(float(road.overpass_decks[0].deck_alpha), 1.0)

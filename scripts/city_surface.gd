@@ -1,5 +1,33 @@
 extends RefCounted
 
+const Rules := preload("res://scripts/city_rules.gd")
+static var _main:ImageTexture
+
+# Widen just the authored asphalt strips. The parcel and sidewalk outer
+# edges remain in world space and no other street texture is resampled.
+static func main_texture() -> Texture2D:
+	if _main: return _main
+	var im:=WorldData.TEX_GROUND.get_image()
+	if im.is_compressed(): im.decompress()
+	for vertical in [false,true]:
+		var mid:=im.get_size()/2
+		var r:=Rect2i(0,mid.y-56,im.get_width(),112)
+		if vertical: r=Rect2i(mid.x-56,0,112,im.get_height())
+		var strip:=im.get_region(r)
+		var dest:=r.grow_individual(0,Rules.MAIN_HALF-56,0,Rules.MAIN_HALF-56)
+		if vertical: dest=r.grow_individual(Rules.MAIN_HALF-56,0,Rules.MAIN_HALF-56,0)
+		strip.resize(dest.size.x,dest.size.y,Image.INTERPOLATE_NEAREST)
+		im.blit_rect(strip,Rect2i(Vector2i.ZERO,dest.size),dest.position)
+	_main=ImageTexture.create_from_image(im)
+	return _main
+
+static func _arrow(im:Image,p:Vector2i,axis:Vector2i) -> void:
+	var side:=Vector2i(-axis.y,axis.x)
+	for i in range(-10,11):
+		var w:=10-i if i>=4 else 1
+		for j in range(-w,w+1):
+			im.set_pixelv(p+axis*i+side*j,Color("d3d0bd"))
+
 # Paint the three new legs, leaving the authored main road intact.
 static func extent(block:Dictionary) -> Rect2i:
 	var road:Dictionary = block.roads[2]
@@ -32,13 +60,13 @@ static func loop_texture(block:Dictionary) -> ImageTexture:
 		var r:Rect2i = legs[index]
 		var cx := r.get_center().x
 		img.fill_rect(Rect2i(r.position.x+3,9,r.size.x-6,2),Color("c9c2a8"))
-		for y in range(28,legs[1].position.y-12,25):
-			img.fill_rect(Rect2i(cx-1,y,2,10),Color("c4aa66"))
+		var axis:=Vector2i.DOWN if index==2 else Vector2i.UP
+		for y in range(46,legs[1].position.y-14,78):
+			_arrow(img,Vector2i(cx,y),axis)
 		for y in [19,legs[1].position.y-14]:
 			for x in [r.position.x+1,r.end.x-5]:
 				img.fill_rect(Rect2i(x,y,4,10),Color("272a2a"))
 				for i in range(1,10,2):
 					img.fill_rect(Rect2i(x,y+i,4,1),Color("777976"))
-	for x in range(legs[2].end.x+10,legs[0].position.x-12,25):
-		img.fill_rect(Rect2i(x,legs[1].get_center().y-1,10,2),Color("c4aa66"))
+	_arrow(img,legs[1].get_center(),Vector2i.RIGHT)
 	return ImageTexture.create_from_image(img)

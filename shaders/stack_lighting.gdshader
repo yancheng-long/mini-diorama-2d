@@ -17,6 +17,7 @@ uniform vec3 u_plate_origin = vec3(0.0, 0.0, 1.0); // centre line, northing, pit
 uniform vec4 u_plate_run = vec4(0.0); // half width/depth, centre offset, last solid height
 uniform float u_wetness = 0.0;
 uniform float u_night = 0.0;
+uniform vec4 u_hands = vec4(0.,1.,0.,1.);
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 
 const int MAX_LIGHTS = 16;
@@ -94,6 +95,11 @@ void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
 
+float clock_hand(vec2 p, vec2 axis, float radius, float width) {
+	float d = length(p-axis*clamp(dot(p,axis),-2.,radius));
+	return 1. - smoothstep(width-.46,width+.46,d);
+}
+
 void fragment() {
 	if (v_custom.b > 0.76 && v_custom.b < 0.84) {
 		// Crisp flat dark fracture crack line pass (zero extra textures!)
@@ -135,7 +141,14 @@ void fragment() {
 		sample_uv += flutter;
 	}
 	vec4 tex = texture(TEXTURE, sample_uv);
-	float out_alpha = tex.a * v_custom.a;
+	// Only the new city strips encode a material in their alpha byte.
+	// Ordinary sprites and translucent panes keep their coverage channel.
+	bool stock = v_custom.b > .500 && v_custom.b < .508;
+	bool facade = v_custom.b > .472 && v_custom.b < .476;
+	int tag = (stock || facade) ? int(floor(tex.a * 255.0 + .5)) : 0;
+	// Generated shops mix real translucent glass with opaque sign codes.
+	bool coded = stock || (facade && (tag == 128 || tag == 160 || tag == 192 || tag >= 224));
+	float out_alpha = (coded && tag != 0 ? 1.0 : tex.a) * v_custom.a;
 	if (out_alpha < 0.04) {
 		discard;
 	}
@@ -158,7 +171,8 @@ void fragment() {
 		}
 	}
 	float visibility = 1.0;
-	bool painted = v_custom.b > 0.84 && v_custom.b < 0.85;
+	bool parked = stock && v_custom.b > .504;
+	bool painted = parked || (v_custom.b > 0.84 && v_custom.b < 0.85);
 	bool structure = v_custom.b > 0.455 && v_custom.b < 0.52;
 	if (u_opening > 0.001 && (structure || is_foliage || painted)) {
 		vec2 offset = v_world_pos - (u_player_pos.xy + u_up_dir * u_player_pos.z);
@@ -242,7 +256,7 @@ void fragment() {
 		bool tile = fired && v_custom.b > 0.475;
 		bool inset_pane = masonry && tex.a > 0.99 && tex.r < .15 && tex.b < .26
 				&& tex.b - tex.r > .058 && tex.g - tex.r > .028;
-		bool is_glass = inset_pane || (tex.a > .06 && tex.a < .81 && tex.b > tex.r + .034);
+		bool is_glass = coded ? (tag == 224 || tag == 192) : (inset_pane || (tex.a > .06 && tex.a < .81 && tex.b > tex.r + .034));
 		vec2 cell = floor(v_local) + vec2(.5);
 		if (tile) {
 			// Rolled clay profile across the pitch. Soften the original
@@ -433,7 +447,7 @@ void fragment() {
 			}
 		}
 
-		bool bulb = v_custom.b > 0.50 && v_custom.b < 0.52;
+		bool bulb = !stock && v_custom.b > 0.50 && v_custom.b < 0.52;
 		float film = is_indoor ? 0.0 : u_wetness * (0.22 + normal.z * 0.78);
 		vec3 view_dir = normalize(vec3(-u_up_dir.x * 0.55, -u_up_dir.y * 0.55, 0.84));
 		vec3 spec_accum = vec3(0.0);
@@ -551,6 +565,17 @@ void fragment() {
 				out_alpha = min(.89, out_alpha * .95 + fres * .105 + streak * .28);
 			}
 			lit += sky_color * gain * through_window;
+		}
+
+		// All four dials carry signed pixel offsets in their G/B channels.
+		if (stock && tag == 144) {
+			vec2 dial = round(tex.gb*255.) - vec2(222.,143.);
+			float hand = max(clock_hand(dial,u_hands.xy,7.6,1.21),clock_hand(dial,u_hands.zw,11.6,.82));
+			lit = mix(lit + vec3(1.,.72,.26)*u_night*.67, vec3(.062,.10,.15), hand);
+		}
+		if (coded && !parked && (tag == 128 || tag == 160 || tag == 192)) {
+			float strength = tag == 160 ? 1.75 : (tag == 128 ? 1.15 : .64);
+			lit += tex.rgb * strength * smoothstep(.015, .77, u_night);
 		}
 
 		// Soft filmic highlight shoulder: prevents noon sunlight white-out while keeping shadows & night untouched!

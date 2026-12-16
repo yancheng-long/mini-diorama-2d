@@ -71,7 +71,10 @@ static func road_kind(index:int,vertical:bool,half:int) -> Dictionary:
 		lanes=1
 		direction=1 if posmod(index,3)==1 else -1
 		if vertical: direction = -direction
-	return {"kind":kind,"lanes":lanes,"direction":direction}
+	var centers: Array[int]=[]
+	for i in lanes:
+		centers.append(-half+(2*i+1)*half/lanes)
+	return {"kind":kind,"lanes":lanes,"direction":direction,"centers":centers}
 
 # A local link is selected for the entire run between two arterials.
 # Decide it from the line and the span, never from the side being painted.
@@ -86,7 +89,7 @@ static func link(store:WorldChunkStore,index:int,span:int,vertical:bool,half:int
 		var north:=Vector2i(along,index-2)
 		var south:=Vector2i(along,index+1)
 		if district(store,north).zone=="greenbelt" and district(store,south).zone=="greenbelt":
-			return {"kind":"greenway","lanes":0,"direction":0}
+			return {"kind":"greenway","lanes":0,"direction":0,"centers":[]}
 		return result
 	var estate:=Vector2i(floori(index/3.0),floori(span/3.0))
 	if not vertical: estate=Vector2i(estate.y,estate.x)
@@ -104,7 +107,7 @@ static func link(store:WorldChunkStore,index:int,span:int,vertical:bool,half:int
 	else:
 		path=vertical==(key%2==0) and paired==2
 	if path:
-		result={"kind":"greenway" if zone in ["fringe","greenbelt","garden"] else "promenade","lanes":0,"direction":0}
+		result={"kind":"greenway" if zone in ["fringe","greenbelt","garden"] else "promenade","lanes":0,"direction":0,"centers":[]}
 	return result
 
 static func arrange(store:WorldChunkStore,coord:Vector2i,frame:Dictionary) -> Dictionary:

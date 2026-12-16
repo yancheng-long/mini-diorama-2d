@@ -9,7 +9,7 @@ const Homes := preload("res://scripts/slab_plan.gd")
 # A road boundary belongs to the grid line, never to the first cell to load.
 static func _line(store:WorldChunkStore,index:int,vertical:bool,home:=false) -> Vector2i:
 	if home and absi(index)==1:
-		return Vector2i(index*(752 if vertical else 512),32)
+		return Vector2i(index*(R.RING_OFFSET.x if vertical else R.RING_OFFSET.y),R.COLLECTOR_HALF)
 	var axis := "column" if vertical else "row"
 	var rng := WorldChunkStore.make_rng(store.building_seed(Vector2i.ZERO,"city/%s/%d" % [axis,index]))
 	var offset := rng.randi_range(-R.STREET_JITTER,R.STREET_JITTER) if index else 0
@@ -18,7 +18,8 @@ static func _line(store:WorldChunkStore,index:int,vertical:bool,home:=false) -> 
 		half = R.AVENUE_HALF if index%3==0 else R.ONE_WAY_HALF
 		if index%3!=0 and posmod(index,6) in [4,5]:
 			half = R.COLLECTOR_HALF
-	return Vector2i(index*int(WorldChunkStore.CHUNK_SIZE)+offset+(signi(index)*240 if home and vertical else 0),half)
+	var step:=R.BLOCK_STEP if home else int(WorldChunkStore.CHUNK_SIZE)
+	return Vector2i(index*step+offset+(signi(index)*(R.GRID_OFFSET.x if vertical else R.GRID_OFFSET.y) if home else 0),half)
 
 
 static func _road(a:Vector2i,b:Vector2i,half:int) -> Dictionary:
@@ -118,7 +119,7 @@ static func south(store:WorldChunkStore) -> Dictionary:
 	var half := rng.randi_range(R.LOCAL_HALF.x,R.LOCAL_HALF.y)
 	var west := Vector2i(site.position.x+half+rng.randi_range(3,12),half)
 	var east := Vector2i(site.end.x-half-rng.randi_range(5,18),half)
-	var south_y := site.end.y-Street.DEPTH-half-rng.randi_range(4,16)
+	var south_y := site.end.y-Street.DEPTH-half-rng.randi_range(4,13)
 	var block := _block("south",west,east,Vector2i(0,R.MAIN_HALF),Vector2i(south_y,half))
 	_lots(store,block,true)
 	return block

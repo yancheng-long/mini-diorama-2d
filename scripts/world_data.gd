@@ -277,6 +277,7 @@ var overpass_ramp_visuals: Array[Dictionary] = []
 var colliders: Array[Rect2] = []
 var lamps: Array[Vector2] = []
 var lamp_angles := {}
+var lamp_heads := {} # Local horizontal offset and layer number by post position.
 var west_street := {}
 var south_block := {}
 var south_street := {}
@@ -355,6 +356,7 @@ func build_district(store: WorldChunkStore = null) -> void:
 	shadow_casters.clear()
 	lamps.clear()
 	lamp_angles.clear()
+	lamp_heads.clear()
 	west_street = {}
 	power_wire_spans.clear()
 	bottles.clear()
@@ -468,17 +470,17 @@ func build_district(store: WorldChunkStore = null) -> void:
 
 	# Step B2-1 (v2): True 1:1 Wall-to-Wall Yongjia Rd Street-Canyon Clusters (36-slice 1F + 32-slice upper floors!)
 	# NE Yongjia Rd North Terrace (wall-to-wall right beside Convenience Store x=180, facing South rot=0.0!)
-	_add_yj_modular_building("shophouse", Vector2(238, -142), 0.0, 1)    # 2.5F (94 slices) flush next to Convenience Store
-	_add_yj_modular_building("lobby_glass", Vector2(354, -148), 0.0, 2)  # 3.5F (118 slices) wall-to-wall glass lobby w/ 8 trapped zombies
-	_add_yj_modular_building("villa", Vector2(472, -146), 0.0, 2)        # 3.5F (128 slices) red-brick lane-house villa
+	_add_yj_modular_building(store, 0, "shophouse", Vector2(238, -142), 0.0, 1)    # 2.5F (94 slices) flush next to Convenience Store
+	_add_yj_modular_building(store, 0, "lobby_glass", Vector2(354, -148), 0.0, 2)  # 3.5F (118 slices) wall-to-wall glass lobby w/ 8 trapped zombies
+	_add_yj_modular_building(store, 0, "villa", Vector2(472, -146), 0.0, 2)        # 3.5F (128 slices) lane-house villa
 
 	# SE Yongjia Rd South Terrace (wall-to-wall facing North rot=PI -> forms 1:1 Yongjia Rd Street Canyon!)
-	_add_yj_modular_building("lobby_glass", Vector2(162, 156), PI, 3)    # 4.5F (150 slices) hero glass-lobby trapped-zombie block
-	_add_yj_modular_building("shophouse", Vector2(278, 152), PI, 2)      # 3.5F (126 slices) wall-to-wall shophouse w/ awning & signage
-	_add_yj_modular_building("villa", Vector2(392, 154), PI, 1)          # 2.5F (96 slices) wall-to-wall red-tile villa
+	_add_yj_modular_building(store, 0, "lobby_glass", Vector2(162, 156), PI, 3)    # 4.5F (150 slices) hero glass-lobby trapped-zombie block
+	_add_yj_modular_building(store, 1, "shophouse", Vector2(278, 152), PI, 2)      # 3.5F (126 slices) wall-to-wall shophouse w/ awning & signage
+	_add_yj_modular_building(store, 1, "villa", Vector2(392, 154), PI, 1)          # 2.5F (96 slices) wall-to-wall villa
 
 	# SW Quadrant (tight lane alley south of BarberShop, facing East rot=-PI*0.5)
-	_add_yj_modular_building("villa", Vector2(-368, 226), -PI * 0.5, 2)
+	_add_yj_modular_building(store, 2, "villa", Vector2(-368, 226), -PI * 0.5, 2)
 
 	# Realistic muted 1:1 residential courtyard & street trees with procedural variety (shape, size, height & rotation!)
 	var tree_pts: Array[Vector2] = [
@@ -487,6 +489,7 @@ func build_district(store: WorldChunkStore = null) -> void:
 		Vector2(88, 86), Vector2(-74, -84), Vector2(232, 86),
 		Vector2(-444, -247), Vector2(-72, -238), Vector2(68, -118),
 	]
+	var tree_key := store.building_seed(Vector2i.ZERO,"centre/tree")
 	var t_rng := RandomNumberGenerator.new()
 	t_rng.seed = 19880917
 	for i in tree_pts.size():
@@ -500,6 +503,13 @@ func build_district(store: WorldChunkStore = null) -> void:
 		var t_sc := t_rng.randf_range(0.82, 1.24)
 		var t_h_mul := t_rng.randf_range(0.82, 1.24)
 		var t_rot := t_rng.randf_range(0.0, TAU)
+		var art:=StreetPlan.variant(StreetPlan.TREE,tree_pts[i],tree_key,"old" if i>=6 else "garden")
+		if art!=StreetPlan.TREE:
+			var tree:=WorldPropCatalog.make_prop_bundle(art,tree_pts[i],t_rot)
+			var trunk:=Vector2.ONE*3.4*t_sc
+			tree.collider=Rect2(tree_pts[i]-trunk,trunk*2.)
+			_append_bundle(tree)
+			continue
 		var t_item := _make_item(t_tex, 44, 1, 0, tree_pts[i], t_rot, 2)
 		t_item["scale"] = Vector2(t_sc, t_sc)
 		t_item["spacing_mul"] = t_h_mul
@@ -515,29 +525,35 @@ func build_district(store: WorldChunkStore = null) -> void:
 	var lamp_pts: Array[Vector2] = [
 		Vector2(76, 76), Vector2(-76, 76), Vector2(76, -76), Vector2(-76, -76),
 	]
-	for i in lamp_pts.size():
-		lamps.append(lamp_pts[i])
-		static_props.append(_make_item(TEX_LAMP, 28, 1, 0, lamp_pts[i], atan2(-lamp_pts[i].y, -lamp_pts[i].x), 2))
+	var lamp_key:=store.building_seed(Vector2i.ZERO,"centre/lighting")
+	var light_id:=StreetPlan.choose(["city_walklamp","lamp"],lamp_key)
+	for point in lamp_pts:
+		var angle:=(-point).angle()
+		_register_lamp(light_id,point,angle)
+		# Keep the authored crossing and its original walkable footprint.
+		static_props.append(WorldPropCatalog.make_prop_bundle(light_id,point,angle).item)
 
 	# Step B1: Bespoke 1:1 Yongjia Rd Streetscape Prop Kit (grey 2-rail guardrails, red double-bay phone booths,
 	# yellow-black concrete utility poles with transformers, and red cast-iron fire hydrants!)
 	# 1. Curbside grey 2-rail pedestrian guardrails (leaving clean openings at crosswalks, shop, 5F apt & RV!)
+	var curb:=CityPlan.R.MAIN_HALF+3
 	var rail_specs := [
 		# East-West road north & south curbs
-		[Vector2(-152, -59), 0.0], [Vector2(-186, -59), 0.0], [Vector2(-356, -59), 0.0], [Vector2(-390, -59), 0.0],
-		[Vector2(-114,  59), 0.0], [Vector2(-148,  59), 0.0], [Vector2(-240,  59), 0.0], [Vector2(-274,  59), 0.0],
-		[Vector2( 114,  59), 0.0], [Vector2( 148,  59), 0.0], [Vector2( 224,  59), 0.0], [Vector2( 258,  59), 0.0],
-		[Vector2( 212, -59), 0.0], [Vector2( 246, -59), 0.0],
+		[Vector2(-152, -curb), 0.0], [Vector2(-186, -curb), 0.0], [Vector2(-356, -curb), 0.0], [Vector2(-390, -curb), 0.0],
+		[Vector2(-114,  curb), 0.0], [Vector2(-148,  curb), 0.0], [Vector2(-240,  curb), 0.0], [Vector2(-274,  curb), 0.0],
+		[Vector2( 114,  curb), 0.0], [Vector2( 148,  curb), 0.0], [Vector2( 224,  curb), 0.0], [Vector2( 258,  curb), 0.0],
+		[Vector2( 212, -curb), 0.0], [Vector2( 246, -curb), 0.0],
 		# North-South road west & east curbs
-		[Vector2(-59,  114), PI * 0.5], [Vector2(-59,  148), PI * 0.5], [Vector2(-59,  218), PI * 0.5],
-		[Vector2( 59,  148), PI * 0.5], [Vector2( 59,  218), PI * 0.5],
-		[Vector2(-59, -118), PI * 0.5], [Vector2(-59, -152), PI * 0.5], [Vector2(-59, -220), PI * 0.5],
-		[Vector2( 59, -186), PI * 0.5], [Vector2( 59, -220), PI * 0.5],
+		[Vector2(-curb,  114), PI * 0.5], [Vector2(-curb,  148), PI * 0.5], [Vector2(-curb,  218), PI * 0.5],
+		[Vector2( curb,  148), PI * 0.5], [Vector2( curb,  218), PI * 0.5],
+		[Vector2(-curb, -118), PI * 0.5], [Vector2(-curb, -152), PI * 0.5], [Vector2(-curb, -220), PI * 0.5],
+		[Vector2( curb, -186), PI * 0.5], [Vector2( curb, -220), PI * 0.5],
 	]
 	for rs in rail_specs:
 		var rp: Vector2 = rs[0]
 		var rang: float = float(rs[1])
-		static_props.append(_make_item(TEX_YJ_GUARDRAIL, 11, 1, 0, rp, rang, 1))
+		var fence:=StreetPlan.variant(StreetPlan.RAIL,rp,lamp_key+int(rang),"old")
+		static_props.append(WorldPropCatalog.make_prop_bundle(fence,rp,rang).item)
 		var rsz := Vector2(30.0, 4.0) if absf(rang) < 0.2 else Vector2(4.0, 30.0)
 		colliders.append(Rect2(rp - rsz * 0.5, rsz))
 
@@ -618,19 +634,20 @@ func build_district(store: WorldChunkStore = null) -> void:
 		colliders.append(prop.collider)
 		shadow_casters.append(prop.shadow_caster)
 
-	# Step A3: Bespoke 1:1 Yan'an-Style Elevated Overpass Viaduct Sample (y = +356 spanning cleanly over the N-S Avenue!)
-	# - Full 2-lane width (118u total = 112u asphalt matching the existing street -> fits 2 opposing vehicles side by side!)
+	# Step A3: Bespoke 1:1 Yan'an-Style Elevated Overpass Viaduct Sample (spanning cleanly over the N-S Avenue!)
+	# - Match the central avenue plus two retaining barriers.
 	# - Ultra-gentle HALF-SLOPE 4.9-degree ramps (5 segments x 96u = 480u run for 43.5 Z rise!)
 	world_half_w = 708.0
 	world_half_h = WORLD_LIMIT
 	terrain.clear()
 	overpass_deck_visuals.clear()
 	overpass_ramp_visuals.clear()
-	var ov_y := 356.0
-	var ov_half_w := 59.0
-	terrain.add_ramp(Rect2(-576.0, ov_y - 55.0, 480.0, 110.0), "x", 0.0, TerrainSystem.OVERPASS_Z, true)
-	terrain.add_ramp(Rect2(  96.0, ov_y - 55.0, 480.0, 110.0), "x", TerrainSystem.OVERPASS_Z, 0.0, true)
-	terrain.add_overpass_deck(Rect2(-96.0, ov_y - ov_half_w, 192.0, 118.0), TerrainSystem.OVERPASS_Z, "overpass")
+	var ov_y := float(CityPlan.R.BRIDGE_Y)
+	var ov_half_w := float(CityPlan.R.BRIDGE_HALF)
+	var clear_half := ov_half_w - 5.0
+	terrain.add_ramp(Rect2(-576.0, ov_y - clear_half, 480.0, 2*clear_half), "x", 0.0, TerrainSystem.OVERPASS_Z, true)
+	terrain.add_ramp(Rect2(  96.0, ov_y - clear_half, 480.0, 2*clear_half), "x", TerrainSystem.OVERPASS_Z, 0.0, true)
+	terrain.add_overpass_deck(Rect2(-96.0, ov_y - ov_half_w, 192.0, 2*ov_half_w), TerrainSystem.OVERPASS_Z, "overpass")
 	# Layer 1 side crash barriers along deck & ramps (prevents driving off the side!)
 	terrain.layer1_colliders.append(Rect2(-576.0, ov_y - ov_half_w - 1.0, 1152.0, 5.0))
 	terrain.layer1_colliders.append(Rect2(-576.0, ov_y + ov_half_w - 4.0, 1152.0, 5.0))
@@ -790,7 +807,12 @@ func build_district(store: WorldChunkStore = null) -> void:
 	for rail in rail_specs:
 		existing.yj_guardrail.append(rail[0])
 	west_street = StreetPlan.west_market(store,approaches,colliders,existing)
+	StreetPlan.display(west_street,enterable_shops,colliders)
 	_add_street(west_street)
+	for door in locked_doors:
+		if door.get("finish","") != "":
+			var key := store.building_seed(Vector2i.ZERO,"apron/"+str(door.pos))
+			_add_street(StreetPlan.apron(door,key,colliders))
 	_build_south(store,existing)
 	for rect in terrain.layer0_colliders:
 		chunks.register_collider(rect, 0)
@@ -820,6 +842,7 @@ func _build_south(store:WorldChunkStore,existing:Dictionary) -> void:
 	var nearby := existing.duplicate(true)
 	for prop in west_street.props:
 		if prop.id!=StreetPlan.LAMP:
+			if not nearby.has(prop.id): nearby[prop.id]=[]
 			nearby[prop.id].append(prop.pos)
 	var delta := Vector2i(road.half,0)
 	var key := store.building_seed(WorldChunkStore.chunk_coord_for(Vector2(road.a)),south_block.id+"/curb")
@@ -831,26 +854,55 @@ func _add_street(street:Dictionary) -> void:
 	if street.is_empty():
 		return
 	var rng := WorldChunkStore.make_rng(street.seed ^ 0x127)
+	var zone:String = street.get("zone","garden")
+	var registry:=WorldPropCatalog.get_catalog()
 	for placement in street.props:
 		var id:String = placement.id
 		var pos:Vector2 = placement.pos
+		var art:String = placement.art if placement.has("art") else StreetPlan.variant(id,pos,street.seed,zone)
 		var angle:float = street.axis.angle()
-		if id==StreetPlan.LAMP:
+		if id==StreetPlan.LAMP or art=="city_signal":
 			angle = (-street.normal).angle()
-			lamps.append(pos)
-			lamp_angles[pos] = angle
 		elif id==StreetPlan.TREE:
 			angle = rng.randf()*TAU
-		var bundle := WorldPropCatalog.make_prop_bundle(id,pos,angle,rng)
-		static_props.append(bundle.item)
-		colliders.append(bundle.collider)
-		if id==StreetPlan.TREE:
-			var radius := Vector2.ONE*18.0*float(bundle.item.scale.x)
-			bundle.shadow_caster.rect = Rect2(pos-radius,radius*2)
-			bundle.shadow_caster.crown_height = 43.0*bundle.item.spacing_mul*bundle.item.scale.y
-			bundle.shadow_caster.height *= bundle.item.spacing_mul
-		if not bundle.shadow_caster.is_empty():
-			shadow_casters.append(bundle.shadow_caster)
+		elif registry[art].get("role","") in ["seat","trade","stop","utility","cycle","plant"]:
+			angle = Vector2(street.normal).angle()-PI*.5
+		var bundle:=WorldPropCatalog.make_prop_bundle(art,pos,angle,rng)
+		if id==StreetPlan.LAMP:
+			_register_lamp(art,pos,angle)
+		if art==StreetPlan.TREE:
+			_tree_crown(bundle)
+		placement.art = art
+		_append_bundle(bundle)
+
+
+func _register_lamp(id:String, pos:Vector2, angle:float) -> void:
+	lamps.append(pos)
+	lamp_angles[pos]=angle
+	var spec:Dictionary=WorldPropCatalog.get_catalog()[id]
+	if spec.has("bulb"):
+		lamp_heads[pos]=spec.bulb
+
+
+func _append_bundle(bundle:Dictionary) -> void:
+	static_props.append(bundle.item)
+	# Tall atlas rows share one foundation, collider and shadow.
+	for i in range(1, int(bundle.item.get("tiers",1))):
+		var top:Dictionary=bundle.item.duplicate()
+		top.row=i
+		top.z_offset=i*top.slices*.85
+		static_props.append(top)
+	colliders.append(bundle.collider)
+	if not bundle.shadow_caster.is_empty():
+		shadow_casters.append(bundle.shadow_caster)
+
+
+static func _tree_crown(bundle:Dictionary) -> void:
+	var item:Dictionary=bundle.item
+	var radius:=Vector2.ONE*18.*float(item.scale.x)
+	bundle.shadow_caster.rect=Rect2(item.pos-radius,radius*2)
+	bundle.shadow_caster.crown_height=43.*item.spacing_mul*item.scale.y
+	bundle.shadow_caster.height*=item.spacing_mul
 
 
 func _add_market(plan: Dictionary, block:LaneResidence=null) -> void:
@@ -915,8 +967,9 @@ func _add_residential_court(block: LaneResidence, store: WorldChunkStore, trees:
 		shadow_casters.append({"rect":Rect2(car.bounds),"height":20.0 if car.model==0 else 26.0})
 	for p: Vector2i in court.lights:
 		var pos := Vector2(p+origin)
-		var lamp := WorldPropCatalog.make_prop_bundle("street_lamp",pos,(-pos).angle())
-		lamps.append(pos)
+		var lamp_id:=StreetPlan.variant(StreetPlan.LAMP,pos,seed_value,"garden")
+		var lamp := WorldPropCatalog.make_prop_bundle(lamp_id,pos,(-pos).angle())
+		_register_lamp(lamp_id,pos,(-pos).angle())
 		static_props.append(lamp.item)
 		shadow_casters.append(lamp.shadow_caster)
 	if not court.extra:
@@ -954,11 +1007,18 @@ func _add_lane_court(block: LaneResidence, store: WorldChunkStore, trees: Array[
 		if not WorldPropCatalog.can_place_safely(id, pos, colliders, clear, placed, world_half_w, world_half_h):
 			continue
 		var rot := (-pos).angle() if lamp else rng.randf() * TAU
+		var art:=StreetPlan.variant(id,pos,store.building_seed(key,block.building_id+"/trees"),"garden")
+		# Preserve the old court RNG sequence for the authored rack and plaque.
 		var bundle := WorldPropCatalog.make_prop_bundle(id, pos, rot, rng)
-		placed.append(pos)
+		if art != id:
+			bundle = WorldPropCatalog.make_prop_bundle(art, pos, rot)
+		if lamp:
+			_register_lamp(art,pos,rot)
+		else:
+			placed.append(pos)
 		static_props.append(bundle.item)
 		colliders.append(bundle.collider)
-		if not lamp:
+		if art==StreetPlan.TREE:
 			var crown := Vector2.ONE * 18.0 * float(bundle.item.scale.x)
 			bundle.shadow_caster.rect = Rect2(pos - crown, crown * 2.0)
 			bundle.shadow_caster.height *= bundle.item.spacing_mul
@@ -1223,9 +1283,9 @@ func _add_building(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2)
 	shadow_casters.append({"rect": r, "height": float(slices)})
 
 
-func _add_yj_modular_building(kind: String, pos: Vector2, rot: float, mid_floors: int = 1) -> void:
+func _add_yj_modular_building(store: WorldChunkStore, slot: int, kind: String, pos: Vector2, rot: float, mid_floors: int = 1) -> void:
 	const SLICE_STEP := 0.85
-	var spec: Dictionary = Buildings.FRONTAGES[kind]
+	var spec := Buildings.frontage(kind, store, slot, mid_floors)
 	var tex_1f: Texture2D = spec.base
 	var tex_mid: Texture2D = spec.mid
 	var tex_roof: Texture2D = spec.roof
@@ -1236,17 +1296,23 @@ func _add_yj_modular_building(kind: String, pos: Vector2, rot: float, mid_floors
 	var is_glass: bool = spec.glass
 
 	# 1F (36 slices = ~3.1m authentic commercial/lobby ceiling)
+	var first_layer := static_props.size()
 	static_props.append(_make_item(tex_1f, 36, 1, 0, pos, rot, 2))
 	var z_slices := 36
 	# Upper residential floors (32 slices each = ~2.75m matching 5F apartment 1:1!)
 	for _f in range(maxi(1, mid_floors)):
-		var mid_item := _make_item(tex_mid, 32, 1, 0, pos, rot, 2)
+		var layer:Texture2D = spec.get("upper",tex_mid) if _f % 2 else tex_mid
+		var mid_item := _make_item(layer, 32, 1, 0, pos, rot, 2)
 		mid_item["z_offset"] = float(z_slices) * SLICE_STEP
 		static_props.append(mid_item)
 		z_slices += 32
 	# Roof module
 	var roof_item := _make_item(tex_roof, roof_slices, 1, 0, pos, rot, 2)
 	roof_item["z_offset"] = float(z_slices) * SLICE_STEP
+	if spec.has("style"):
+		for i in range(first_layer,static_props.size()):
+			static_props[i].frontage = "wall"
+		roof_item.frontage = "roof"
 	static_props.append(roof_item)
 	var total_slices := z_slices + roof_slices
 
@@ -1257,7 +1323,7 @@ func _add_yj_modular_building(kind: String, pos: Vector2, rot: float, mid_floors
 	colliders.append(r)
 	var block := {"rect": r, "height": float(total_slices) * 0.92,
 		"view_height": (z_slices + (3 if is_glass else roof_slices * .69)) * SLICE_STEP}
-	if not is_glass:
+	if not is_glass and not spec.get("flat",false):
 		# The ridge is narrower than the outline at the eaves, especially
 		# looking up the street. Do not extend the peak to the entire facade.
 		var ridge := world_sz * (Vector2(.25, 1.0) if swap_axes else Vector2(1.0, .25))
@@ -1285,6 +1351,8 @@ func _add_yj_modular_building(kind: String, pos: Vector2, rot: float, mid_floors
 		"front_dir": front_dir,
 		"is_glass": is_glass,
 		"lobby_idx": lobby_idx,
+		"finish": spec.get("style","") if kind=="shophouse" else "",
+		"lights": spec.get("lights",[]),
 		"half": Vector2(27.0, 4.0) if is_glass else Vector2(12.0, 4.0),
 		"rattle_t": 0.0,
 	})

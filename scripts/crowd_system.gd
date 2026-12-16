@@ -13,6 +13,7 @@ var _world: WorldData
 var _rv: RvSystem = null
 var _apt: ApartmentBuildingSystem = null
 var _npc_mgr: NpcManager = null
+var climb_reserve_time := 0.0
 var _next_uid: int = 0
 var _grid: Dictionary = {}  # Vector2i -> Array[int] (indices into residents)
 
@@ -507,6 +508,7 @@ func tick(
 	on_wall_slam: Callable = Callable(),
 	player_z: float = 0.0
 ) -> void:
+	climb_reserve_time = maxf(0.0,climb_reserve_time-delta)
 	# Budgeted horde spawning (zero frame spikes)
 	var budget := 4
 	while pending_spawn > 0 and budget > 0:
@@ -1095,6 +1097,10 @@ func _tick_residents(
 						sep += (diff / d) * (push * 125.0 * climb_slack)
 
 		# 3. World War Z Vertical Zombie-Pile / Climbing (outdoor upright zombies only; apartment zombies use staircase Z!)
+		# Reserve headroom one neighbour before piling starts. Keep it through
+		# brief gaps in the crowd, without changing movement or climb rules.
+		if apt_st<0 and local_zombies>=2:
+			climb_reserve_time=2.0
 		var scrambling := false
 		if apt_st >= 0:
 			actor.lean = actor.lean.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))

@@ -1,5 +1,31 @@
 extends RefCounted
 
+const Finishes := preload("res://scripts/street_finishes.gd")
+
+
+# Keep the approved envelopes and door anchors. Cycle through distinct
+# finishes for neighbouring sites, including the original local stock.
+static func frontage(kind:String, store:WorldChunkStore, slot:int, mid_floors:=2) -> Dictionary:
+	var spec:Dictionary = FRONTAGES[kind]
+	if spec.glass:
+		return spec
+	var options:Array = Finishes.FRONTS[kind]
+	var first := store.building_seed(Vector2i.ZERO, "street/frontage/"+kind)
+	var index := (first+slot) % (options.size()+1)
+	if index == options.size():
+		return spec
+	var result := spec.duplicate()
+	result.merge(options[index], true)
+	# Same loading convention as shell_texture. Only the chosen strips
+	# live with the building. No resource I/O during drawing or turning.
+	if mid_floors<2:
+		result.erase("upper")
+	for layer in ["base","mid","upper","roof"]:
+		if result.has(layer):
+			result[layer] = load(result[layer])
+	return result
+
+
 ## Stable indices are shared by the voxel baker, plan, renderer and lens.
 ## Side 0 allows both wings. Year and grade rank eligible forms.
 const SHELL_NAMES := ["shell%d","module%d","inset_shift%d","inset%d"]

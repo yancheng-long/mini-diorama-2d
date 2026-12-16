@@ -41,6 +41,7 @@ var sun_dir: Vector3 = Vector3(0.55, 0.35, 0.75)
 var sun_color: Color = Color(1.05, 0.88, 0.70)
 var ambient_color: Color = Color(0.36, 0.38, 0.44)
 var night_mix: float = 0.0
+var clock_hour := 0.0
 var wind_time: float = 0.0
 var wind_strength: float = 1.0
 var _leaf_phase := 0.0
@@ -81,6 +82,7 @@ const VAULT_SPLIT := 40.0 - 0.5 / Z_BUCKET_SCALE
 const BRIDGE_SPLIT := 56.0 - 0.5 / Z_BUCKET_SCALE
 var _cache_anchor := Vector2(INF, INF)
 var _draw_angle := INF
+var reserve_climb := false
 var _split_z := STREET_SPLIT
 var _upper_bin := 0
 var _reuse_upper := false
@@ -335,7 +337,7 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	# first stable frame records a reusable suffix at the new orientation.
 	_reuse_upper = camera_rotation == _draw_angle
 	_draw_angle = camera_rotation
-	_split_z = STREET_SPLIT
+	_split_z = VAULT_SPLIT if reserve_climb else STREET_SPLIT
 	for order in _depth_order:
 		var item := items[int(order.y)]
 		_visible_cache.append(item)
@@ -426,6 +428,8 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	_stack_mat.set_shader_parameter("u_wetness", wetness)
 	_stack_mat.set_shader_parameter("u_opening", lens.opening)
 	_stack_mat.set_shader_parameter("u_night", night_mix)
+	var minute := clock_hour*TAU
+	_stack_mat.set_shader_parameter("u_hands",Vector4(sin(minute/12.),cos(minute/12.),sin(minute),cos(minute)))
 	_stack_mat.set_shader_parameter("u_sun_dir", sun_dir)
 	_stack_mat.set_shader_parameter("u_sun_color", sun_v3)
 	_stack_mat.set_shader_parameter("u_ambient_color", amb_v3)

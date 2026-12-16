@@ -2,6 +2,17 @@ extends RefCounted
 
 const V := preload("res://tools/lane_voxels.gd")
 const M := preload("res://scripts/market_plan.gd")
+const Finishes := preload("res://scripts/street_finishes.gd")
+# Reuse the archived small-shop joinery and awning colours. The trade and
+# the door are owned by MarketPlan, regardless of the finish that is picked.
+const SHOPFRONTS := [
+	[Color("34765e"),Color("74ac51")], [Color("704735"),Color("bd874d")],
+	[Color("99462e"),Color("e29b43")], [Color("344a61"),Color("8c3940")],
+	[Color("53665a"),Color("96aa91")],
+]
+const SHOP_TYPES := [[1,3,4],[0,4],[2,3],[0,3],[1,2],[0,3],[1,4],[0,4]]
+const STYLES := [["studio","records"],["cafe","studio"],["closed","ware"],
+	["records","studio"],["cafe","studio"],["records","closed"],["studio","cafe"],["records","ware"]]
 const INK := Color("242b2e")
 const IVORY := Color("ffe8b4")
 const BRASS := Color("ce9651")
@@ -258,12 +269,13 @@ static func _canopy(v:V,a:int,b:int,kind:int,frame:Color,tint:Color,edge:Color) 
 			v.b(a,104,length,6,23,25,frame)
 			v.b(a,109,length,1,24,25,edge)
 		1: # Folded canvas with a scalloped hem
-			for i in 5:
-				v.b(a,104+i,length,2,30-i,32-i,tint.lightened(.08))
-			for x in range(a,b,6):
+			for x in range(a,b,5):
 				var panel := mini(5,b-x)
-				v.b(x,109,panel,1,23,26,frame)
-				v.b(x,109,panel,1,23,24,edge)
+				var fabric := IVORY if ((x-a)/5)%2 == 0 else tint
+				for i in 5:
+					v.b(x,104+i,panel,2,23-i/2,25-i/2,fabric)
+				v.b(x,109,panel,1,20,22,fabric.darkened(.12))
+				v.b(x,109,panel,1,20,21,frame)
 		2: # Glazed cantilever on thin metal brackets
 			v.b(a,104,length,6,25,26,Color("9abec6b9"))
 			v.b(a,109,length,1,24,26,frame)
@@ -296,13 +308,53 @@ static func _badge(v:V,x:int,style:int,face:Color,edge:Color,icon:Image) -> void
 				v.dot(x+dx,108,32-y,IVORY)
 
 
+# Keep the full icon on wide shops. On narrow lots a single lintel spans
+# the door and display, always above the opening and before the corner cut.
+static func _fascia(v:V,p:Dictionary,limit:int,frame:Color,edge:Color,icon:Image) -> void:
+	var t:int = p.trade
+	var width:int = Finishes.LETTER_WIDTHS[t]
+	var hinge:int = p.hinge.x
+	var left := 4
+	var right := hinge-2
+	if limit-hinge-24 > right-left:
+		left = hinge+20
+		right = limit-4
+	if right-left >= width+4:
+		_badge(v,hinge+2,p.appearance.sign,frame,edge,icon)
+	else:
+		left = 3
+		right = limit-3
+	var x := (left+right-width)/2
+	var powered := M.has_power(p.get("id",""))
+	var ink := Color("efffec80") if t in [3,5,7] else Color("ffe4a880")
+	if not powered:
+		ink = Color("e1cda5")
+	v.b(left,105,right-left,3,25,35,INK)
+	v.b(left+1,107,right-left-2,1,25,34,frame.darkened(.32))
+	v.b(left,108,right-left,1,34,35,edge)
+	for j in 9:
+		for i in width:
+			if lettering.get_pixel(i,t*9+j).a > .5:
+				v.dot(x+i,108,33-j,ink)
+	if powered:
+		# Small, downward-facing lamps under the two ends of the return.
+		for dx in [left+1,right-3]:
+			v.b(dx,106,2,2,24,25,Color("ffebbaa0"))
+
+
 static func _front(v:V,p:Dictionary,t:int,icon:Image) -> void:
 	var style:Dictionary = p.get("appearance",{"trim":0,"canopy":t,"glazing":t,"sign":0})
 	var frame:Color = [FRAME[t],INK,FRAME[t].lightened(.13)][style.trim]
 	var tint:Color = [FACE[t],FACE[t].darkened(.18),FACE[t].lerp(BRASS,.22)][style.trim]
 	var edge:Color = [BRASS,IVORY,Color("abc3bb")][style.trim]
+	var key := WorldChunkStore.hash_int(style.stock_seed)
+	var scheme:Array = SHOPFRONTS[SHOP_TYPES[t][key%SHOP_TYPES[t].size()]]
+	var options:Array = Finishes.FINISHES[STYLES[t][(key>>3)%2]]
+	var finish:Array = options[(key>>5)%options.size()]
+	frame = frame.lerp(scheme[0],.47)
+	edge = edge.lerp(scheme[1],.58)
+	tint = tint.lerp(finish[0],.20).lerp(finish[1],.12)
 	v.origin.y = 110-v.h
-	var badge:int = p.hinge.x+2
 	var limit:int = p.get("limit",80 if p.form==M.Form.BEVEL else v.w)
 	v.b(0,100,limit,5,25,35,tint)
 	v.b(0,100,limit,6,34,35,INK)
@@ -346,11 +398,12 @@ static func _front(v:V,p:Dictionary,t:int,icon:Image) -> void:
 		if t==1:
 			for z in range(14,32,4):
 				v.foliage(clampi(x+1,4,limit-5),105,z,3,Color("688540"))
-	_badge(v,badge,style.sign,frame if t in [1,M.Shop.CHEMIST,M.Shop.FASHION,M.Shop.CORNER] else tint,edge,icon)
+	_fascia(v,p,limit,frame,edge,icon)
 	v.origin.y=0
 
 # Build local stacks once at world creation. No per-frame voxel work.
 static var badges:Image
+static var lettering:Image
 
 static func build(p:Dictionary) -> Array:
 	var t:int = p.trade
@@ -363,6 +416,7 @@ static func build(p:Dictionary) -> Array:
 	var cover := V.new(w,h,22 if p.mixed else 6)
 	if badges==null:
 		badges = preload("res://assets/sprites/lane_market_badges.png").get_image()
+		lettering = preload("res://assets/sprites/street/lettering.png").get_image()
 	_interior(shell,p,t)
 	_front(shell,p,t,badges.get_region(Rect2i(0,t*12,12,12)))
 	for panel:Rect2i in p.partitions:

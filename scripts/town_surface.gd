@@ -67,23 +67,22 @@ static func _road(im:Image,origin:Vector2i,r:Dictionary,lo:int,hi:int) -> void:
 			_mark(im,p,vertical,start,v,n,1,Color("ada48a"))
 		return
 	for side:int in [-1,1]:
-		var edge:int=-h if side<0 else h-3
-		_mark(im,p,vertical,start,edge,n,3,GUTTER)
-		_mark(im,p,vertical,start+27,side*(h-5),n-54,1,Color("b1aca0"))
+		var gutter:=2 if r.kind=="boulevard" else 3
+		var edge:int=-h if side<0 else h-gutter
+		_mark(im,p,vertical,start,edge,n,gutter,GUTTER)
+		if r.kind!="boulevard":
+			_mark(im,p,vertical,start+27,side*(h-5),n-54,1,Color("b1aca0"))
 		for u in range(start+58,end-38,123):
-			_mark(im,p,vertical,u,edge,10,3,Color("181d20"))
+			_mark(im,p,vertical,u,edge,10,gutter,Color("181d20"))
 			for j in range(1,10,2):
-				_mark(im,p,vertical,u+j,edge,1,3,Color("656564"))
+				_mark(im,p,vertical,u+j,edge,1,gutter,Color("656564"))
 	if r.lanes>1:
 		for u in range(start+30,end-39,32):
 			_mark(im,p,vertical,u,-1,14,2,YELLOW)
 			_mark(im,p,vertical,u+2+posmod(u,9),-1,1,1,Color("525052"))
 			if r.lanes==4:
-				for v in [-36,36]:
+				for v in [-R.LANE,R.LANE]:
 					_mark(im,p,vertical,u,v,12,1,PAINT)
-		if r.kind=="boulevard":
-			for v in [-38,38]:
-				_mark(im,p,vertical,start+28,v,n-56,1,PAINT)
 	for u in [start+5,end-23]:
 		for v in range(-h+5,h-6,10):
 			_mark(im,p,vertical,u,v,18,5,PAINT)
@@ -92,11 +91,11 @@ static func _road(im:Image,origin:Vector2i,r:Dictionary,lo:int,hi:int) -> void:
 			_mark(im,p,vertical,u,v,18,6,Color("aaa697"))
 			for t in range(1,18,3):
 				_mark(im,p,vertical,u+t,v+1,2,4,YELLOW)
-	var lanes: Array = [0] if r.lanes==1 else [-54,-18,18,54] if r.lanes==4 else [-18,18] if h>=36 else [-16,16]
-	for v:int in lanes:
+	var stop_half:int=h/r.lanes-5
+	for v:int in r.centers:
 		var direction:int = r.direction if r.lanes==1 else signi(v)
 		var stop:=end-28 if direction>0 else start+26
-		_mark(im,p,vertical,stop,v-13,2,26,PAINT)
+		_mark(im,p,vertical,stop,v-stop_half,2,stop_half*2,PAINT)
 		var count:=3 if r.lanes==1 else 1
 		for i in count:
 			var x:=stop-direction*(39+i*(n-134)/2)
@@ -160,19 +159,33 @@ static func _space(im:Image,origin:Vector2i,space:Dictionary) -> void:
 			for row in (2 if two else 1):
 				var y:=r.position.y+6 if row==0 else r.end.y-65
 				var stop:=y+7 if row==0 else y+49
-				for i in count:
+				var bus:int=space.get("bus_bays",0) if row==0 else 0
+				if bus>0:
+					var pad:=Rect2i(r.position.x+24,y,bus*31,59)
+					im.fill_rect(Rect2i(pad.position,Vector2i(pad.size.x,1)),YELLOW)
+					im.fill_rect(Rect2i(pad.position.x,pad.end.y-1,pad.size.x,1),YELLOW)
+					im.fill_rect(Rect2i(pad.position,Vector2i(1,pad.size.y)),YELLOW)
+				for i in range(bus,count):
 					var x:=r.position.x+24+i*31
 					im.fill_rect(Rect2i(x,y,1,59),PAINT)
 					im.fill_rect(Rect2i(x+5,stop,21,3),GUTTER)
 					for dx in [6,17]:
 						im.fill_rect(Rect2i(x+dx,stop,6,2),YELLOW)
 				im.fill_rect(Rect2i(r.position.x+24+count*31,y,1,59),PAINT)
-			for x in range(r.position.x+12,r.end.x-12,26):
-				im.fill_rect(Rect2i(x,aisle,12,1),Color("a1a092"))
+			# A single RV-width aisle, with no misleading centre divider.
+			for x in range(r.position.x+40,r.end.x-20,112):
+				_mark(im,Vector2i(x,aisle),false,-11,-1,21,3,PAINT)
+				for j in 8:
+					_mark(im,Vector2i(x,aisle),false,14-j,-j/2,1,1+2*(j/2),PAINT)
 		"garden":
 			var garden:=r.grow(-5)
 			im.fill_rect(garden,Color("a49f88"))
 			_tile(im,garden.grow(-2),tiles.grass,origin)
+			if space.has("feature"):
+				var pad:Rect2i=space.feature
+				pad.position-=origin
+				_tile(im,pad,tiles.walk,origin)
+				_tile(im,Rect2i(pad.get_center().x-7,pad.end.y,14,maxi(0,r.get_center().y-pad.end.y)),tiles.walk,origin)
 			var c:=r.get_center()
 			_tile(im,Rect2i(c.x-10,r.position.y,20,r.size.y),tiles.walk,origin)
 			if r.size.y>=84:
