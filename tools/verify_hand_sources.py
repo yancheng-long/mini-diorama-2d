@@ -3,12 +3,35 @@ from pathlib import Path
 import contextlib
 import copy
 import io
+import re
 import sys
 import tempfile
 import hand_level as h
 
 
+def check_entrypoints(root):
+    project = (root / 'project.godot').read_text(encoding='utf8')
+    assert 'run/main_scene="res://main.tscn"' in project, 'Default scene changed'
+    for scene in ('main.tscn', 'levels/blank.tscn', 'levels/courtyard.tscn', 'levels/library.tscn'):
+        assert (root / scene).is_file(), scene
+    folder = root / 'tools' / 'visual'
+
+    def links(name):
+        page = (folder / name).read_text(encoding='utf8')
+        return set(re.findall(r"""<a\s+[^>]*?href=["']([^"']+)["']""", page, re.I))
+
+    pages = {p.name for p in folder.glob('*.html')} - {'index.html'}
+    required = {'lane-plan.html', 'paving-to-meadow.html', 'street-level-assembly.html'}
+    assert required <= pages, f'Missing tools: {required - pages}'
+    listed = links('index.html')
+    assert pages <= listed, f'Unlisted tools: {pages - listed}'
+    for page in pages:
+        assert 'index.html' in links(page), f'Missing return link in {page}'
+    print('PASS scene entrypoints and offline tool navigation', len(pages))
+
+
 def main():
+    check_entrypoints(h.ROOT)
     root = h.ROOT / 'levels'
     for filename in ('blank.json','courtyard.json'):
         level = root / filename
