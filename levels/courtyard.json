@@ -3,6 +3,7 @@
   "id": "qinghe",
   "name": "青禾里 · 留灯的人",
   "spawn": [-7, -24],
+  "east_court": {"spawn":[1161,-125],"view":[3.46,2.55,11.8]},
   "rv": [45, 259],
   "rv_angle": 0,
   "view": [

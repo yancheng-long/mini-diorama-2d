@@ -34,7 +34,8 @@ SHEETS = """
 22 1 apt_room_door
 24 1 apt_stairwell_(lower|upper|top)
 28 1 apt_stairwell_ground
-9 1 (apt_dining_table|lane_dining)
+9 1 (apt_dining_table|lane_dining|lane_dining_bare)
+8 1 lane_tea_bare
 35 1 (barber|clinic|noodle|pharmacy)_shell
 25 1 (barber|clinic)_door
 26 1 barber_interior
@@ -110,11 +111,16 @@ RULES = [(int(n), int(r), re.compile(exp)) for n, r, exp in
 
 def make():
     rows = {}
+    arcade = json.loads((ROOT/"arcade_stock.json").read_text(encoding="utf8"))
+    flat = json.loads((ROOT/"flat_stock.json").read_text(encoding="utf8"))
     for f in sorted((ROOT / "sprites").rglob("*.png")):
         b = f.read_bytes()
         w,h = struct.unpack(">II",b[16:24])
         n,r = next(((a,c) for a,c,pattern in RULES if pattern.fullmatch(f.stem)
                     and f.parent.name == "sprites"), (1,1))
+        if f.stem in arcade: n,r = arcade[f.stem][:2]
+        if f == ROOT/"sprites/lane_keepsakes.png":
+            n, r = flat["slices"], len(flat["pieces"])
         if w % n or h % r:
             raise ValueError((f.stem,(w,h),n,r))
         rows[f.relative_to(ROOT / "sprites").as_posix()] = [

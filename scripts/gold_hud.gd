@@ -98,6 +98,34 @@ func collect_from(screen_pos: Vector2, amount: int, tex: Texture2D = null, slice
 	queue_redraw()
 
 
+# The wallet commits synchronously. This self-contained cutout never retains
+# the apartment or the pickup, and cannot grant a second payout on arrival.
+func collect_detail(stack: Dictionary, height: int, camera: Transform2D, layer_step: float) -> void:
+	var base: Vector2 = camera * stack.pos
+	var rise := layer_step * camera.y.length()
+	var center := base + Vector2.UP * rise * (float(stack.z_offset) / layer_step + float(height - 1) * 0.5)
+	collect_from(center, 1, ItemCatalog.hd_tex("gold_nugget_1"), ItemCatalog.hd_slices("gold_nugget_1"), true)
+	_flying.back().paper = {
+		"tex": stack.tex, "cut": stack.sub_rect, "row": stack.row, "height": height,
+		"cell": Vector2(stack.tex.get_width() / stack.slices, stack.tex.get_height() / stack.rows),
+		"angle": float(stack.rot) + camera.get_rotation(), "zoom": camera.x.length(), "rise": rise
+	}
+
+
+func _draw_source(paper: Dictionary, pos: Vector2, k: float, turn: float) -> void:
+	var cut: Rect2 = paper.cut
+	var shrink := 1.0 - smoothstep(0.0, 0.48, k) * 0.82
+	var alpha := 1.0 - smoothstep(0.17, 0.44, k)
+	var cell: Vector2 = paper.cell
+	var dst := Rect2(-cut.size * 0.5, cut.size)
+	for i in int(paper.height):
+		var off := Vector2.UP * (float(i) - float(paper.height - 1) * 0.5) * float(paper.rise) * shrink
+		var src := Rect2(cut.position + Vector2(i, paper.row) * cell, cut.size)
+		draw_set_transform(pos + off, float(paper.angle) + turn * k, Vector2.ONE * float(paper.zoom) * shrink)
+		draw_texture_rect_region(paper.tex, dst, src, Color(1.0, 1.0, 1.0, alpha))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func _spawn_sparks(center: Vector2, count: int = 9) -> void:
 	for i in count:
 		var ang := (float(i) / float(maxi(1, count))) * TAU + randf_range(-0.3, 0.3)
@@ -201,7 +229,12 @@ func _draw() -> void:
 		var inv := 1.0 - ease_k
 		var pos := p0 * (inv * inv) + p1 * (2.0 * inv * ease_k) + p2 * (ease_k * ease_k)
 		var fly_dim := lerpf(24.0, 18.0, ease_k) + sin(k * PI) * 8.0
-		UiStackDraw.draw_icon_fitted(self, fl.tex, int(fl.slices), pos, fly_dim, float(fl.rot), Color.WHITE)
+		var nugget := 1.0
+		if fl.has("paper"):
+			if k < 0.44: _draw_source(fl.paper, pos, k, float(fl.spin) * 0.35)
+			nugget = smoothstep(0.12, 0.4, k)
+		if nugget > 0.01:
+			UiStackDraw.draw_icon_fitted(self, fl.tex, int(fl.slices), pos, fly_dim, float(fl.rot), Color(1.,1.,1.,nugget))
 
 	# Golden impact sparks
 	for sk in _sparks:

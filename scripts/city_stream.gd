@@ -109,18 +109,21 @@ func _step(store:WorldChunkStore,d:Dictionary) -> bool:
 	elif site.is_empty():
 		Yard.furnish(d,store,block)
 	else:
+		var footprint:=Rect2i()
 		for plan in Plan.populate(store,site):
 			var house:LaneResidence
 			if site.use!="retail":
-				house = LaneResidence.new()
 				var layout:Dictionary=plan.upper if site.use=="mixed" else plan
+				house = preload("res://scripts/residence/section.gd").new() if layout.get("form","")=="arcade" else LaneResidence.new()
 				house.build(layout)
-				Yard.sides(block,site.rect,layout.footprint)
+				# Side strips belong to the whole lot, not to each stairwell separately.
+				footprint=footprint.merge(layout.footprint) if footprint.has_area() else layout.footprint
 				part._add_apartment(house,house.roof_deck_z()/.85)
 				block.doors.append(house.street_entry)
 			if site.use!="residential":
 				for tenant in plan.get("tenants",[plan]):
 					d.jobs.push_front([block,tenant,house])
+		if footprint.has_area(): Yard.sides(block,site.rect,footprint)
 	return false
 
 func _sprite(game,d:Dictionary,tex:Texture2D,pos:Vector2,z:int) -> Sprite2D:

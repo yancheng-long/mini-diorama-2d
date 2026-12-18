@@ -7,6 +7,10 @@ const E := 1
 const S := 2
 const W := 3
 const RUGS := [Vector2i(24, 26), Vector2i(30, 22), Vector2i(34, 24)]
+# The residential atlas is packed from the top-left, not the cell centre.
+# The first two transparent slices leave room for the apartment floor.
+const SPRITE_MARGIN := 3
+const FLOOR_SLICES := 2
 const ITEMS := {
 	"bed": Vector2i(22, 28), "nightstand": Vector2i(7, 7), "wardrobe": Vector2i(25, 9),
 	"desk": Vector2i(18, 9), "cot": Vector2i(15, 27), "books": Vector2i(20, 6),

@@ -1,13 +1,18 @@
 {
-  "id": "east",
-  "name": "东侧旧车场",
+  "id":"east",
+  "name":"东侧旧车场",
+  "homes": [
+    {"id":"east_four","form":"arcade","name":"青禾里 · 4号楼","pos":[1264,105],"seed":4719,"turn":2,"finish":0,"decor":{"density":1,"max_count":1},"sections":[{"unit":"1","floors":6,"depth":114,"bays":[[3,178,false],[2,146,true]],"core":114,"stair":"return","flats":{"101":{"resident":0,"state":0,"style":0,"power":true,"details":{"cell":{"asset":"world/battery","room":"master_bed","at":[30,14]}},"supply":{"cabinet":["battery"],"fridge":["water"],"desk":["sponge"]}}}},{"unit":"2","floors":4,"depth":112,"bays":[[1,104,true],[1,104,false],[2,132,true]],"core":158,"stair":"corner","at":[324,138],"turn":1}]}
+  ],
   "objects": [
+    {"id":"east_light_a","parent":"east_four.entry","pos":[0,5],"glow":[17,67,"ffbc73",1.55]},
+    {"id":"east_light_b","parent":"east_four_2.entry","pos":[0,5],"glow":[17,60,"ffcd91",1.35]},
     {"id":"east_tree_elm_0","asset":"tree_elm","pos":[894,-413],"angle":0},
     {"id":"east_tree_elm_1","asset":"tree_elm","pos":[1230,-401],"angle":0},
     {"id":"east_tree_elm_2","asset":"tree_elm","pos":[1294,-314],"angle":0},
     {"id":"east_tree_elm_3","asset":"tree_elm","pos":[965,378],"angle":0},
     {"id":"east_tree_elm_4","asset":"tree_elm","pos":[1359,399],"angle":0},
-    {"id":"east_tree_elm_5","asset":"tree_elm","pos":[1170,61],"angle":0},
+    {"id":"east_tree_elm_5","asset":"tree_elm","pos":[1379,63],"angle":0},
     {"id":"east_tree_elm_6","asset":"tree_elm","pos":[892,-586],"angle":0},
     {"id":"east_tree_elm_7","asset":"tree_elm","pos":[1190,-638],"angle":0},
     {"id":"east_tree_elm_8","asset":"tree_elm","pos":[1382,713],"angle":0},
@@ -34,17 +39,17 @@
     {"id":"east_city_lamp_0","asset":"city_lamp","pos":[1034,149],"angle":0},
     {"id":"east_city_lamp_1","asset":"city_lamp","pos":[1281,294],"angle":180},
     {"id":"east_city_lamp_2","asset":"city_lamp","pos":[1063,-404],"angle":180},
-    {"id":"east_city_fence_0","asset":"city_fence","pos":[964,59],"angle":0},
-    {"id":"east_city_fence_1","asset":"city_fence","pos":[997,59],"angle":0},
-    {"id":"east_city_fence_2","asset":"city_fence","pos":[1030,59],"angle":0},
-    {"id":"east_city_fence_3","asset":"city_fence","pos":[1063,59],"angle":0},
-    {"id":"east_city_fence_4","asset":"city_fence","pos":[1096,59],"angle":0},
-    {"id":"east_city_box_0","asset":"city_box","pos":[931,52],"angle":0},
-    {"id":"east_city_box_1","asset":"city_box","pos":[945,-123],"angle":0},
+    {"id":"east_city_fence_0","asset":"city_fence","pos":[1145,-348],"angle":0},
+    {"id":"east_city_fence_1","asset":"city_fence","pos":[1178,-348],"angle":0},
+    {"id":"east_city_fence_2","asset":"city_fence","pos":[1211,-348],"angle":0},
+    {"id":"east_city_fence_3","asset":"city_fence","pos":[1244,-348],"angle":0},
+    {"id":"east_city_fence_4","asset":"city_fence","pos":[1277,-348],"angle":0},
+    {"id":"east_city_box_0","asset":"city_box","pos":[909,52],"angle":0},
+    {"id":"east_city_box_1","asset":"city_box","pos":[913,-132],"angle":0},
     {"id":"east_city_box_2","asset":"city_box","pos":[1273,-309],"angle":0},
-    {"id":"east_city_bus_0","asset":"city_bus","pos":[1028,-74],"angle":0},
-    {"id":"east_city_bus_1","asset":"city_bus","pos":[1201,-149],"angle":90},
-    {"id":"east_city_red_0","asset":"city_red","pos":[1092,-159],"angle":0},
-    {"id":"east_city_pearl_0","asset":"city_pearl","pos":[1106,-263],"angle":-7}
+    {"id":"east_city_bus_0","asset":"city_bus","pos":[1200,-288],"angle":0},
+    {"id":"east_city_bus_1","asset":"city_bus","pos":[1302,-142],"angle":90},
+    {"id":"east_city_red_0","asset":"city_red","pos":[1128,-256],"angle":0},
+    {"id":"east_city_pearl_0","asset":"city_pearl","pos":[1299,11],"angle":-7}
   ]
 }

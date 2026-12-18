@@ -12,16 +12,76 @@ var solids:={}
 func _initialize() -> void: call_deferred("_run")
 
 
-func _record(id:String,rect:Rect2) -> void:
+# Broad phase overlaps are legal near the empty corners of a turned box.
+# On each local axis the original 0.5 tolerance still applies.
+func _record(id:String,rect:Rect2,frame:=Transform2D.IDENTITY) -> void:
+	if is_zero_approx(frame.x.x) or is_zero_approx(frame.x.y):
+		frame.x=frame.x.round()
+		frame.y=frame.y.round()
+	var center:=frame*rect.get_center()
+	var x:=frame.x*rect.size.x*.5
+	var y:=frame.y*rect.size.y*.5
+	var bounds:=frame*rect
 	for prev:String in solids:
-		var shared:Rect2=rect.intersection(solids[prev])
-		if minf(shared.size.x,shared.size.y)>.5:
-			conflicts.append([prev,solids[prev].get_center(),id,rect.get_center(),shared.size])
-	solids[id]=rect
+		var other:Dictionary=solids[prev]
+		if not bounds.intersects(other.bounds): continue
+		var gap:=center-Vector2(other.center)
+		var overlap:=INF
+		for axis:Vector2 in [frame.x,frame.y,other.frame.x,other.frame.y]:
+			var reach:=absf(x.dot(axis))+absf(y.dot(axis))+absf(axis.dot(other.x))+absf(axis.dot(other.y))
+			overlap=minf(overlap,reach-absf(gap.dot(axis)))
+		if overlap>.5:
+			conflicts.append([prev,other.center,id,center,overlap])
+	solids[id]={"center":center,"bounds":bounds,"x":x,"y":y,"frame":frame}
+
+
+# Check each authored room against the same rotated shapes used in play.
+# Door leaves sweep through free space even though open doors are passable.
+func _room_clearance(h:LaneResidence,u:Dictionary) -> void:
+	var outside:=solids
+	solids={}
+	var items:Array=h._unit_colliders_cache[u.id]
+	var walls:int=h._unit_wall_colliders_cache[u.id].size()
+	for i in range(walls,items.size()):
+		_record("fixture "+str(i-walls),items[i])
+	for i in u.tilted.size():
+		var ob:Dictionary=u.tilted[i]
+		_record("tilt "+str(i),ob.shape,ob.frame)
+	var t:Dictionary=u.dining_table
+	_record("table",Rect2(t.pos-t.half,t.half*2.))
+	assert(not h.collides_dining_table(t.pos,u.id))
+	for item in u.loose:
+		var art:=RvSystem.pickup_visual(item.kind)
+		var size:=Vector2(art.tex.get_width()/art.slices,art.tex.get_height())
+		_record(item.placement,Rect2(item.pos-size*.5,size))
+	for i in walls:
+		_record("wall",items[i])
+		solids.erase("wall")
+	for rd:Dictionary in u.room_doors+[u]:
+		var main:=is_same(u,rd)
+		var radius:=7.5 if main else 6.5
+		var rest:=float(rd.get("angle0",0.))
+		var turn:=float(rd.get("swing",-1.65 if u.is_east else 1.65))
+		var hinge:Vector2=rd.pos-Vector2(0,radius).rotated(rest)
+		var name_:=str(rd.get("room","front"))+" door"
+		var before:=conflicts.size()
+		for step in 33:
+			var angle:=rest+turn*step/32.
+			_record(name_,Rect2(-1,0,2,radius*2),Transform2D(angle,hinge))
+			solids.erase(name_)
+			if conflicts.size()>before: break
+	print(h.building_id,"/",u.id," solids ",solids.size()," doors ",u.room_doors.size()+1)
+	solids=outside
 
 
 func _footprints(d:Dictionary) -> void:
-	for h in d.part.apartments: _record(h.building_id,h.bounds)
+	for h in d.part.apartments:
+		var n:=0
+		for piece:Rect2 in h.footprint_parts():
+			_record(h.building_id+"#"+str(n),piece)
+			n+=1
+		for u in h.units.values():
+			if u.has("locations"): _room_clearance(h,u)
 	for sh in d.part.enterable_shops:
 		print(sh.id," door ",sh.door_center)
 		for i in sh.footprint.size(): _record(sh.id+str(i),sh.footprint[i])
@@ -33,12 +93,10 @@ func _footprints(d:Dictionary) -> void:
 			continue
 		if "/" in p.asset:
 			var pack:=S.pieces(p.asset,int(p.get("row",0)))
-			var dims:=S.span(pack.body,frame.get_rotation())
-			var pillars:=S.supports(pack,frame)
-			for i in pillars.size(): _record(p.id+str(i),pillars[i])
-			if dims.x>0 and dims.y>0: _record(p.id,Rect2(frame.origin-dims*.5,dims))
+			var boxes:=S.contacts(pack)
+			for i in boxes.size(): _record(p.id+"#"+str(i),boxes[i],frame)
 		else:
-			_record(p.id,WorldPropCatalog.make_prop_bundle(p.asset,frame.origin,frame.get_rotation()).collider)
+			_record(p.id,S.prop_contact(WorldPropCatalog.get_catalog()[p.asset]),frame)
 	for npc in game.npc_manager.npcs:
 		if d.area.has_point(npc.pos): _record(npc.id,Rect2(npc.pos-Vector2.ONE*npc.radius,Vector2.ONE*2.*npc.radius))
 	for i in d.spec.get("barriers",[]).size():

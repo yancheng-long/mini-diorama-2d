@@ -20,6 +20,12 @@ uniform vec4 u_plate_run = vec4(0.0); // half width/depth, centre offset, last s
 uniform float u_wetness = 0.0;
 uniform float u_night = 0.0;
 uniform vec4 u_hands = vec4(0.,1.,0.,1.);
+#ifdef RESIDENCE_WINDOWS
+const bool MEASURE_APERTURES = true;
+#else
+const bool MEASURE_APERTURES = false;
+#endif
+
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 
 const int MAX_LIGHTS = 16;
@@ -51,7 +57,7 @@ uniform vec2 u_occ_origin = vec2(0.0, 0.0);
 uniform vec2 u_occ_ax = vec2(1.0, 0.0);
 uniform vec2 u_occ_ay = vec2(0.0, 1.0);
 uniform vec2 u_occ_size = vec2(1.0, 1.0);
-uniform vec4 u_occ_params = vec4(0.0, 0.0, 2.0, 0.0); // floor, ceiling, ray step, field (0 off, 1 R, 2 RG)
+uniform vec4 u_occ_params = vec4(0.0, 0.0, 2.0, 0.0); // floor, ceiling, ray step, field (0 off, 1 R, 2 RG, 3 RG + sill/head)
 
 varying vec2 v_world_pos;
 varying vec2 v_local;
@@ -68,6 +74,18 @@ float sample_occ(vec2 world_xy) {
 	}
 	return texture(u_occ_map, uv).r;
 }
+
+// Map a sun ray to the real vertical opening. RGB/A stores occupancy,
+// sky exposure, sill and lintel. A mullion is an empty height interval.
+float aperture_weight(vec2 p, float height) {
+	vec4 pane = texture(u_occ_map, (p-u_occ_origin)/u_occ_size);
+	float lo = pane.b*32.0;
+	float hi = pane.a*32.0;
+	float transmission = smoothstep(lo-.65,lo+.65,height)*(1.-smoothstep(hi-.65,hi+.65,height));
+	float transom = smoothstep(.35,1.25,abs(height-(hi-5.)));
+	return transmission * mix(.30,1.,transom);
+}
+
 
 void vertex() {
 	v_local = VERTEX;
@@ -198,9 +216,12 @@ void fragment() {
 	// Keep the near sill. Fade only the upper part of a neighbouring
 	// surface which actually projects across the current room's volume.
 	// The opposite wall, room contents and neighbouring rooms stay intact.
-	if (u_occ_params.w > 1.5 && structure && u_room_reveal > 0.001) {
+	// A high street canopy crossing the exposed room is also above its cut plane.
+	// This follows the room geometry at any camera angle. No actor-centred halo.
+	bool overhang = MEASURE_APERTURES && u_occ_params.w > 2.5 && is_foliage;
+	if (u_occ_params.w > 1.5 && (structure || overhang) && u_room_reveal > 0.001) {
 		float h = world_z - u_occ_params.x;
-		if (h > 6.0 && h < 34.0) {
+		if (h > 6.0 && (overhang || h < 34.0)) {
 			// A non-rectangular hall must not include the closed rooms
 			// inside its bounding box. Test the same rectangles as its lid.
 			vec2 foot = v_world_pos - u_up_dir * world_z;
@@ -252,7 +273,8 @@ void fragment() {
 
 		// Architectural pigments are authored on the source strips. Never
 		// classify clothing, foliage, blood decals or signage by tint alone.
-		bool shopfront = v_custom.b > .493 && v_custom.b < .50;
+		bool casement = MEASURE_APERTURES && v_custom.b > .485 && v_custom.b < .488;
+		bool shopfront = casement || (v_custom.b > .493 && v_custom.b < .50);
 		bool masonry = v_custom.b > 0.465 && v_custom.b < 0.485;
 		bool fired = masonry && tex.r > 0.245 && tex.r > tex.g * 1.68 && tex.g > tex.b * 1.10;
 		bool tile = fired && v_custom.b > 0.475;
@@ -357,9 +379,12 @@ void fragment() {
 				float sun_vis = is_portal;
 				if (is_portal < 0.5) {
 					vec2 sun_xy = length(sun_d.xy) > 0.01 ? normalize(sun_d.xy) : vec2(0.0, 1.0);
-					float s_step = max(step_len, 2.2);
+					bool measured = MEASURE_APERTURES && occ_active > 2.5;
+					float s_step = measured ? 2.0 : max(step_len, 2.2);
 					float max_reach = clamp(0.72 / max(sun_d.z, 0.28), 0.70, 1.45) * (s_step * 14.0);
-					vec2 ray_p = base_xy + normal.xy * (step_len * 0.8);
+					float slope = max(0.,sun_d.z)/max(.075,length(sun_d.xy));
+					if (measured) max_reach = min(36.,max(.01,ceil_z-world_z)/max(.01,slope));
+					vec2 ray_p = measured ? floor(base_xy)+.5 : base_xy + normal.xy * (step_len * 0.8);
 					for (int s = 1; s <= 18; s++) {
 						float dist_s = float(s) * s_step;
 						if (dist_s > max_reach) {
@@ -372,6 +397,10 @@ void fragment() {
 						}
 						if (so < 0.10 || (so > 0.42 && so < 0.72)) {
 							sun_vis = clamp(1.0 - (dist_s / max_reach) * 0.65, 0.20, 1.0);
+							if (measured && so > .42) {
+								float hit_z = (world_z - floor_z + dist_s * slope)*31./(ceil_z-floor_z);
+								sun_vis = aperture_weight(ray_p + sun_xy*dist_s,hit_z) * (1.-dist_s*.009);
+							}
 							break;
 						}
 					}
@@ -412,6 +441,11 @@ void fragment() {
 				vec3 indirect_bounce = (u_sun_color * 0.45 + u_ambient_color * 0.55) * bounce * mix(0.18, 0.86, day_k);
 				through_window = sun_vis;
 				vec3 direct_shaft = direct * (sun_lit * 0.78 + 0.22) * sun_vis * mix(0.45, 0.96, day_k);
+				if (MEASURE_APERTURES && occ_active > 2.5) {
+					// Diffuse sky stays neutral. Warm reflected sunlight is confined to lit panes.
+					direct_shaft *= vec3(1.22,1.13,.98);
+					indirect_bounce *= mix(vec3(1.),vec3(1.12,1.11,1.07),day_k);
+				}
 				total_light = base_fill + indirect_bounce + direct_shaft;
 			}
 		}
@@ -553,7 +587,18 @@ void fragment() {
 			float tangent = dot(base_xy, vec2(-normal.y, normal.x));
 			float z = world_z;
 			float pane_weight = 1.0;
-			if (shopfront) {
+			if (casement) {
+				// One two-texel pane per residential slice. Adjacent
+				// projections share a smooth, complementary coverage ramp.
+				// The 1.19 pitch is the one used by SlabPlan.
+				float facing = dot(v_axis_y, u_up_dir);
+				float pitch = clamp(abs(facing) * u_shadow_step * 1.19, .01, 1.9);
+				float mid = max(.19, pitch * .5);
+				float width = min(mid, 1. - mid);
+				pane_weight = (1. - smoothstep(mid - width, mid + width, abs(v_local.y)))
+					* min(1., pitch / .38);
+				z += v_local.y * sign(facing) / max(.3, abs(facing));
+			} else if (shopfront) {
 				// The authored lobby has one translucent texel per slice.
 				// Adjacent slices overlap when projected. Feather their shared
 				// part so the pane has one optical thickness through a turn.

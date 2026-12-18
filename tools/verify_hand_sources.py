@@ -17,6 +17,50 @@ def main():
         h.check_paint(level)
         n = h.validate(doc, h.read(guards) if guards.exists() else {})
         print('PASS', doc['level']['id'], n, 'unique placement, building or resident IDs')
+    lot = doc['regions']['east']['homes'][0]
+    for change, reason in [
+        (lambda s:s[0].update(core=4),'Stair'),
+        (lambda s:s[1].update(at=[100,18]),'Overlapping'),
+        (lambda s:s[0].update(bays=[[3,170]]),'frontage'),
+        (lambda s:s[1].update(flats={'403':{'style':3}}),'household'),
+        (lambda s:s[1].update(flats={'401':{'supply':{'desk':[]}}}),'storage'),
+        (lambda s:s[1].update(flats={'503':{}}),'apartment'),
+        (lambda s:s[1].update(unit='1'),'section'),
+    ]:
+        case = copy.deepcopy(lot)
+        change(case['sections'])
+        try:
+            h.check_arcade(case)
+        except ValueError as e:
+            assert reason in str(e), (reason,e)
+        else:
+            raise AssertionError(reason)
+    print('PASS section boundaries, room count, 3-door floors and storage')
+    # Bad overrides must fail before a snapshot can be taken or restored.
+    examples = next(x for x in doc['regions']['compound']['homes'] if x['id']=='north')['flats']
+    for change, message in [
+        (lambda f: f.update({'601':{}}), 'Unknown apartment'),
+        (lambda f: f['101']['interior']['decor'].update(density=1.1), 'Invalid decor settings'),
+        (lambda f: f['101']['interior']['decor'].update(density=-.1), 'Invalid decor settings'),
+        (lambda f: f['101']['interior']['decor'].update(max_count=-1), 'Invalid decor settings'),
+        (lambda f: f['101']['interior']['decor'].update(max_count=0.5), 'Invalid decor settings'),
+        (lambda f: f['101']['interior']['decor'].update(max_count=True), 'Invalid decor settings'),
+        (lambda f: f['101']['interior']['decor'].update(variant='101'), 'Invalid decor settings'),
+        (lambda f: f['101']['interior']['details']['meal'].update(room='living'), 'Expected one'),
+        (lambda f: f['101']['interior']['details']['shirt'].update(angle=45), 'Invalid indoor pickup'),
+        (lambda f: f['101']['interior']['details']['coat'].update(z=24), 'too high'),
+        (lambda f: f['101']['interior']['furniture'].update(sofa={'remove':True}), 'Unavailable indoor anchor'),
+        (lambda f: f['101']['interior']['furniture']['table'].update(angle=70), 'Invalid movable table'),
+    ]:
+        case = copy.deepcopy(examples)
+        change(case)
+        try:
+            h.check_flats(case, 5, 6)
+        except ValueError as e:
+            assert message in str(e), (message, e)
+        else:
+            raise AssertionError(message)
+    print('PASS indoor coordinates, supports, unit limits and pickup schema')
     with tempfile.TemporaryDirectory(prefix='hand_qa_') as temp:
         folder = Path(temp).resolve()
         path = folder / 'site.json'

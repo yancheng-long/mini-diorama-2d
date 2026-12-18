@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>街道与楼栋组合</title>
+<style>:root{--background:#faf8f1;--foreground:#253b37;--viz-series-1:#247c77;--viz-series-2:#c57235}body{margin:24px auto;padding:0 16px;max-width:1040px;background:var(--background);color:var(--foreground);font:16px/1.6 system-ui,sans-serif}a{color:var(--viz-series-1)}button,select{font:inherit}</style><body>
+<a href="index.html">返回工具目录</a>
+<div id="street-level-assembly">
+  <style>
+    #street-level-assembly {
+      --sheet:var(--background);--line:color-mix(in srgb,var(--foreground) 67%,var(--sheet));
+      --dim:color-mix(in srgb,var(--foreground) 29%,var(--sheet));
+      --tint:color-mix(in srgb,var(--foreground) 6%,var(--sheet));
+      --a:var(--viz-series-1);--b:var(--viz-series-2);
+      --aa:color-mix(in srgb,var(--a) 9%,var(--sheet));--bb:color-mix(in srgb,var(--b) 10%,var(--sheet));
+      --ac:color-mix(in srgb,var(--a) 22%,var(--sheet));--bc:color-mix(in srgb,var(--b) 22%,var(--sheet));
+    }
+    #street-level-assembly .sa-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+    #street-level-assembly .sa-graphic {display:block;width:100%;margin-top:4px}
+    #street-level-assembly .sa-graphic text {font-family:inherit;fill:var(--foreground);font-size:12px}
+    #street-level-assembly .sa-graphic path,#street-level-assembly .sa-graphic rect,#street-level-assembly .sa-graphic circle {vector-effect:non-scaling-stroke;stroke-linejoin:round}
+    #street-level-assembly .sa-title {margin:0 76px 14px 0}
+    #street-level-assembly hr {margin:8px 0 12px}
+  </style>
+  <h3 class="sa-title">住宅拼接与入户高差 · 方案示意</h3>
+  <div class="sa-head">
+    <div class="viz-row" role="group" aria-label="住宅单元数">
+      <button class="btn" type="button" data-units="1" aria-pressed="false">一个单元</button>
+      <button class="btn" type="button" data-units="2" aria-pressed="true">两个单元</button>
+    </div>
+    <span class="tabular-nums text-small" aria-live="polite" id="sa-summary"></span>
+  </div>
+  <svg class="sa-graphic" id="sa-floor" role="img" aria-label="等比例住宅平面示意，楼梯间两侧各一户"></svg>
+  <hr>
+  <div class="sa-head">
+    <div class="viz-row" role="group" aria-label="道路到院落的衔接">
+      <button class="btn" type="button" data-slope="0" aria-pressed="false">平地</button>
+      <button class="btn" type="button" data-slope="1" aria-pressed="true">抬高院落</button>
+    </div>
+    <span class="text-small">沿入口剖面 · 高差放大示意</span>
+  </div>
+  <svg class="sa-graphic" id="sa-grade" role="img" aria-label="从车道经人行道、缓坡和平台进入住宅的侧面剖面"></svg>
+  <script>
+  (function(){
+    const root=document.getElementById('street-level-assembly');
+    const floor=root.querySelector('#sa-floor'),grade=root.querySelector('#sa-grade'),summary=root.querySelector('#sa-summary');
+    const buttons=Array.from(root.querySelectorAll('button'));
+    const edge='var(--line)',dim='var(--dim)',tint='var(--tint)',bg='var(--sheet)',one='var(--a)',two='var(--b)';
+    let count=2,raised=1;
+    function put(p,tag,attr) {
+      const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for (const [k,v] of Object.entries(attr)) el.setAttribute(k,String(v));
+      p.appendChild(el);
+      return el;
+    }
+    function box(p,x,y,w,h,fill=bg,stroke=edge,sw=.9){
+      return put(p,'rect',{x,y,width:w,height:h,fill,stroke,'stroke-width':sw});
+    }
+    function line(p,d,stroke=edge,sw=1,fill='none'){
+      return put(p,'path',{d,stroke,'stroke-width':sw,fill});
+    }
+    function label(p,x,y,s,anchor='middle'){
+      const el=put(p,'text',{x,y,'text-anchor':anchor});
+      el.textContent=s;
+    }
+    function group(p,t){return put(p,'g',{transform:t})}
+    function clear(p,w,h){
+      p.replaceChildren();
+      p.setAttribute('viewBox','0 0 '+w+' '+h);
+      p.setAttribute('height',h);
+    }
+    function flat(parent,mirrored,pale,accent,sw){
+      const g=group(parent,mirrored?'translate(272 0) scale(-1 1)':'translate(0 0)');
+      box(g,0,0,112,132,pale,edge,sw);
+      line(g,'M0 62H40 M54 62H112 M62 0V62 M85 0V38H112 M85 50V62 M51 132V91 M51 79V62',edge,sw);
+      box(g,8,7,31,41,bg,dim);
+      box(g,10,9,12,7,pale,dim,.75);box(g,25,9,12,7,pale,dim,.75);
+      line(g,'M8 20H39 M8 25H39 M43 8H48V14H43Z',dim,.8);
+      box(g,50,5,9,40,tint,dim);
+      line(g,'M50 18H59 M50 32H59',dim,.7);
+      box(g,65,4,16,24,tint,dim);line(g,'M65 12H81 M65 20H81',dim,.8);
+      box(g,89,4,18,11,bg,dim);
+      box(g,4,97,9,30,bg,dim);box(g,4,119,32,9,bg,dim);
+      box(g,6,105,5,8,pale,dim,.65);box(g,19,120,10,6,pale,dim,.65);
+      box(g,22,77,16,23,bg,dim);box(g,26,70,8,5,tint,dim,.7);box(g,26,102,8,5,tint,dim,.7);
+      box(g,64,68,36,10,bg,dim);line(g,'M69 68V74H95V68 M82 74V78',dim,.75);
+      box(g,73,87,19,10,bg,dim);box(g,64,107,36,4,tint,dim,.75);
+      line(g,'M47 62V49 M34 62Q34 49 47 49 M51 79H39 M51 91Q39 91 39 79',dim,.7);
+      line(g,'M112 84V101',pale,sw+1.2);
+      line(g,'M112 84H95 M95 84Q95 101 112 101',accent,.9);
+      line(g,'M14 0H42 M66 0H78 M18 132H42 M67 132H100',accent,sw+1.6);
+      line(g,'M14 0H42 M66 0H78 M18 132H42 M67 132H100',bg,.85);
+      box(g,58,115,48,13,bg,dim,.8);
+      line(g,'M62 124H102 M68 124V128 M79 124V128 M90 124V128',dim,.68);
+    }
+    function block(p,added,sw){
+      const c=added?two:one,pale=added?'var(--bb)':'var(--aa)',fill=added?'var(--bc)':'var(--ac)';
+      box(p,112,0,48,132,fill,edge,sw);
+      box(p,118,18,36,49,bg,dim);
+      for(let i=1;i<9;i++) line(p,'M118 '+(18+i*5.4)+'H154',dim,.75);
+      line(p,'M136 18V67 M127 63V26L123 31 M127 26L131 31 M145 24V61L141 56 M145 61L149 56',c,1.1);
+      flat(p,false,pale,c,sw);flat(p,true,pale,c,sw);
+      line(p,'M126 132H146',fill,sw+1.1);
+      line(p,'M126 132V112 M126 112Q146 112 146 132',c,1);
+      line(p,'M131 145L136 138L141 145Z','none',0,c);
+    }
+    function draw(){
+      const w=Math.floor(floor.getBoundingClientRect().width);
+      if(w<40)return;
+      const small=w<497,s=(w-16)/544,a=8,b=a+272*s,c=w-8;
+      const top=32,h=Math.ceil(146*s)+top+26;
+      clear(floor,w,h);
+      for(let n=0;n<2;n++){
+        const x=a+n*272*s,k=x+136*s,active=n<count;
+        const caption=n===0?'原单元':active?'新增单元':'预留位置';
+        label(floor,k,14,caption+(small?'':' · 约 22.7 米'));
+        line(floor,'M'+(x+2)+' 20v7m0 -3.5h'+(272*s-4)+'m0 -3.5v7',active?(n===0?one:two):dim,1);
+        if(active) {
+          const unit=group(floor,'translate('+x+' '+top+') scale('+s+')');
+          block(unit,n===1,small?1:1.5);
+          label(floor,k,h-6,'楼梯间入口');
+        }else{
+          const vacant=box(floor,b+3,top,c-b-3,132*s,tint,dim);
+          vacant.setAttribute('stroke-dasharray','5 4');
+          label(floor,k,top+66*s+5,'空地');
+        }
+      }
+      const length=(count*272/12).toFixed(1);
+      summary.textContent='约 '+length+' 米 · 每层 '+(count*2)+' 户 · 户型尺寸不变';
+      floor.setAttribute('aria-label','标准组合平面示意，'+count+' 个单元，'+summary.textContent);
+      clear(grade,w,132);
+      const x0=8,x1=w*.24,x2=w*.40,x3=w*.64,x4=w*.83,x5=w-8;
+      const street=88,pad=street-raised*26,walk=street-3;
+      const baseLine='M'+x0+' '+street+'H'+x1+'V'+walk+'H'+x2+'L'+x3+' '+(pad-3)+'H'+x5;
+      line(grade,baseLine+'V105H'+x0+'Z','none',0,tint);
+      line(grade,baseLine,edge,1.4);
+      line(grade,'M'+x0+' '+(street+7)+'H'+x1+'V'+(walk+7)+'H'+x2+'L'+x3+' '+(pad+4)+'H'+x5,dim,.9);
+      for(let x=x0+6;x<x1-5;x+=13)line(grade,'M'+x+' 95l-6 7',dim,.75);
+      for(let x=x1+4;x<x2;x+=13)line(grade,'M'+x+' '+walk+'v6',dim,.7);
+      line(grade,'M'+x2+' '+walk+'L'+x3+' '+(pad-3),two,2.5);
+      line(grade,'M'+x3+' '+(pad-3)+'H'+x5,one,2.3);
+      box(grade,x4,pad-54,x5-x4,51,'var(--aa)',edge);
+      box(grade,x4+6,pad-39,Math.min(24,(x5-x4)*.49),36,bg,edge);
+      line(grade,'M'+(x4-6)+' '+(pad-44)+'h36v2h-36Z',edge,.8,tint);
+      line(grade,'M'+(x4+11)+' '+(pad-22)+'v6',one,1.9);
+      if(!small)box(grade,x4+41,pad-40,x5-x4-53,20,'var(--ac)',edge);
+      const px=x3+(x4-x3)*.47,py=pad-3;
+      put(grade,'circle',{cx:px,cy:py-27,r:3.5,fill:edge});
+      line(grade,'M'+px+' '+(py-22)+'v11m0 -9l-5 10m5 -10l5 9m-5 0l-4 11m4 -11l4 11',edge,2.1);
+      const car=(x0+x1)/2;
+      const g=group(grade,'translate('+car+' '+street+')');
+      line(g,'M-24 -5V-13L-16 -14L-9 -22H9L17 -14L24 -12V-5Z',edge,1,'var(--aa)');
+      line(g,'M-13 -14L-8 -20H8L13 -14Z M0 -20V-14',dim,.9,bg);
+      for(const x of [-15,15])put(g,'circle',{cx:x,cy:-4,r:4,fill:edge});
+      for(const [x,y,t] of [[x0,x1,'车道'],[x1,x2,'人行道'],[x2,x3,raised?'缓坡':'步道'],[x3,x4,'平台'],[x4,x5,'入户']])label(grade,(x+y)/2,124,t);
+      grade.setAttribute('aria-label',raised?'道路与较高的院落以缓坡相连，房门与平台齐平':'人行道经平坦步道到达住宅，房门与平台齐平');
+      for(const btn of buttons){
+        const on=btn.hasAttribute('data-units')?Number(btn.dataset.units)===count:Number(btn.dataset.slope)===raised;
+        btn.setAttribute('aria-pressed',String(on));
+      }
+    }
+    function restore(s){
+      const v=s?.modelContent;
+      if(v?.units===1||v?.units===2)count=v.units;
+      if(v?.slope===0||v?.slope===1)raised=v.slope;
+      draw();
+    }
+    for(const btn of buttons)btn.addEventListener('click',()=>{
+      if(btn.hasAttribute('data-units'))count=Number(btn.dataset.units);
+      else raised=Number(btn.dataset.slope);
+      draw();
+      window.openai?.setWidgetState?.({modelContent:{units:count,slope:raised},privateContent:null})?.catch(()=>{});
+    });
+    window.addEventListener('openai:set_globals',e=>{const g=e.detail?.globals;if(g?.widgetState)restore(g.widgetState)});
+    restore(window.openai?.widgetState);
+    new ResizeObserver(draw).observe(root);
+  })();
+  </script>
+</div>
+</body></html>

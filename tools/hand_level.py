@@ -104,6 +104,7 @@ def resolve(region):
         for j, section in enumerate(house.get('sections',[{}])):
             k = house['id'] + ('_'+str(section['unit']) if j else '')
             frames[k] = frames[k+'.entry'] = [house['pos'], house.get('form'), house.get('sections')]
+            if house.get('form')=='arcade': frames[k].append(house.get('turn',0))
     for shop in region.get('shops',[]):
         frames[shop['id']] = frames[shop['id']+'.entry'] = [shop['corner'],shop['size'],shop.get('right'),shop.get('shape'),shop.get('notch'),shop.get('run'),shop.get('desk')]
     for facade in region.get('fronts',[]):
@@ -123,6 +124,127 @@ def fingerprint(doc, target):
         return digest(region)
     require(target in index(doc), 'Unknown object '+target)
     return digest([index(doc)[target],resolve(region).get(obj)])
+
+
+def check_flats(flats, west, east):
+    """Reject ambiguous anchors before compiling the drawing in Godot.
+    The engine resolves inherited furniture, real materials and room extents.
+    """
+    require(isinstance(flats, dict), 'Invalid flats')
+    for uid, flat in flats.items():
+        require(re.fullmatch(r'[1-7]0[12]',uid) and int(uid[0]) <= (west if uid[-1]=='1' else east),
+                'Unknown apartment '+uid)
+        require(isinstance(flat,dict), 'Invalid flat '+uid)
+        if 'interior' not in flat:
+            continue
+        plan = flat['interior']
+        require(isinstance(plan,dict) and not set(plan)-{'furniture','rug','details','decor'}, 'Invalid interior '+uid)
+        decor = plan.get('decor',{})
+        require(isinstance(decor,dict) and not set(decor)-{'density','variant','max_count'} and
+                type(decor.get('density',1)) in (float,int) and 0 <= decor.get('density',1) <= 1 and
+                type(decor.get('max_count',0)) is int and 0 <= decor.get('max_count',0) < 2**31 and
+                type(decor.get('variant',0)) is int and 0 <= decor.get('variant',0) < 2**31,
+                'Invalid decor settings '+uid)
+        pieces, details = plan.get('furniture',{}), plan.get('details',{})
+        require(isinstance(pieces,dict) and isinstance(details,dict) and not pieces.keys() & details.keys(),
+                'Conflicting indoor IDs '+uid)
+        stock = read(ROOT/'assets'/'flat_stock.json')['pieces']
+        for part, p in list(pieces.items()) + list(details.items()):
+            ref = uid+'/'+part
+            require(NAME.fullmatch(part) and isinstance(p,dict), 'Invalid indoor ID '+ref)
+            if p.get('remove',False):
+                require(part in pieces and part!='table' and p=={'remove':True}, 'Invalid removal '+ref)
+                continue
+            require(xy(p.get('at')) and all(i==int(i) for i in p['at']), 'Invalid indoor coordinates '+ref)
+            angle = p.get('angle',0)
+            require(type(angle) in (int,float) and math.isfinite(angle), 'Invalid indoor angle '+ref)
+            require(('room' in p) != ('on' in p) and isinstance(p.get('room',p.get('on')),str),
+                    'Expected one indoor anchor '+ref)
+            if part in pieces:
+                require('room' in p and not set(p)-{'room','at','asset','angle','row'} and
+                        isinstance(p.get('asset',''),str) and p.get('asset','home/').startswith('home/') and
+                        type(p.get('row',0)) is int and p.get('row',0) in range(3), 'Invalid furniture '+ref)
+                if part=='table':
+                    require(angle%90==0 and p['room'] in ('living','dining') and 'asset' not in p and 'row' not in p,
+                            'Invalid movable table '+ref)
+                continue
+            anchor = p.get('on')
+            if anchor is not None:
+                require(anchor and anchor not in details and not pieces.get(anchor,{}).get('remove',False),
+                        'Unavailable indoor anchor '+ref)
+            key = p.get('asset','')
+            z = p.get('z',0)
+            require(not set(p)-{'room','on','at','asset','angle','z'} and type(z) is int and z>=0
+                    and isinstance(key,str) and re.fullmatch(r'(?:world|room)/[a-zA-Z0-9_-]+',key),
+                    'Invalid indoor detail '+ref)
+            if key.startswith('world/'):
+                require('room' in p and 'angle' not in p and not z, 'Invalid indoor pickup '+ref)
+                continue
+            spec = stock.get(key[5:])
+            require(spec and z+spec['size'][2]<=30, 'Unknown or too high '+ref)
+            if spec['mount'] in ('ground','floor'):
+                require('room' in p and not z, 'Invalid floor placement '+ref)
+        if 'rug' in plan:
+            rug = plan['rug']
+            require(isinstance(rug,dict) and set(rug)=={'style','at'} and type(rug['style']) is int and
+                    rug['style'] in range(3) and xy(rug['at']) and all(i==int(i) for i in rug['at']), 'Invalid rug '+uid)
+
+
+def check_arcade(site):
+    """Validate occupancy *before* accepting an authored edit or a snapshot."""
+    def number(value, low, high):
+        return type(value) is int and low <= value <= high
+    def grid(value):
+        return xy(value) and all(type(i) is int for i in value)
+    def turn(point, q):
+        x,y = point
+        return ((x,y),(-y,x),(-x,-y),(y,-x))[q%4]
+    label = site['id']
+    sections = site.get('sections')
+    require(isinstance(sections,list) and 1<=len(sections)<=8 and
+            number(site.get('seed'),0,2**31-1) and grid(site['pos']) and
+            number(site.get('turn',0),0,3) and number(site.get('finish',0),0,2), 'Invalid arcade '+label)
+    check_flats({'101':{'interior':{'decor':site.get('decor',{})}}},1,1)
+    tags, footprints = set(), []
+    origin = [0,0]
+    for i,sec in enumerate(sections):
+        tag = sec.get('unit')
+        require(isinstance(tag,str) and tag.isdigit() and tag not in tags
+                and number(sec.get('floors'),1,7) and number(sec.get('depth'),110,136)
+                and number(sec.get('turn',0),0,3), 'Invalid section '+label)
+        tags.add(tag)
+        bays = sec.get('bays')
+        require(isinstance(bays,list) and 1<=len(bays)<=3, 'Invalid bays '+label)
+        for bay in bays:
+            require(isinstance(bay,list) and (len(bay)==2 or len(bay)==3 and type(bay[2]) is bool)
+                    and number(bay[0],1,3)
+                    and number(bay[1],(104,132,172)[bay[0]-1],190), 'Invalid bedroom frontage '+label)
+        w, d = sum(b[1] for b in bays), sec['depth']+24
+        half = {'corner':35,'return':23}.get(sec.get('stair'))
+        require(half and number(sec.get('core'),half,w-half),'Stair outside footprint '+label)
+        q, core = sec.get('turn',0),sec['core']
+        p = sec.get('at',origin)
+        require(grid(p), 'Invalid section position '+label)
+        for x,y,b,h in [(0,0,w,d),(core-half,d,2*half,70)]:
+            a,c = turn((x,y),q),turn((x+b,y+h),q)
+            rect = [p[k]+min(a[k],c[k]) for k in (0,1)] + [abs(a[k]-c[k]) for k in (0,1)]
+            require(not any(overlap(rect,old) for old in footprints),'Overlapping sections '+label)
+            footprints.append(rect)
+        origin = [x+y for x,y in zip(p,turn((w,0),q))]
+        flats = sec.get('flats',{})
+        require(isinstance(flats,dict),'Invalid flats')
+        for uid,flat in flats.items():
+            require(re.fullmatch(r'[1-7]0[123]',uid) and int(uid[0])<=sec['floors']
+                    and int(uid[-1])<=len(bays),'Unknown apartment '+uid)
+            require(isinstance(flat,dict) and not set(flat)-{'supply','resident','state','style','details','decor','power'}
+                    and number(flat.get('style',0),0,2) and number(flat.get('state',0),0,2)
+                    and type(flat.get('power',False)) is bool and number(flat.get('resident',0),0,5),'Invalid household '+uid)
+            check_flats({'101':{'interior':{k:flat[k] for k in ('details','decor') if k in flat}}},1,1)
+            storage = {'vanity','cabinet','wardrobe','fridge'}
+            if bays[int(uid[-1])-1][0]>1: storage.add('desk')
+            supplies = flat.get('supply',{})
+            require(isinstance(supplies,dict) and not set(supplies)-storage and
+                    all(isinstance(v,list) for v in supplies.values()), 'Unavailable storage '+uid)
 
 
 def validate(doc, locks=None):
@@ -155,13 +277,17 @@ def validate(doc, locks=None):
                     require(isinstance(p['supply'],list), 'Invalid inventory '+p['id'])
                 if category == 'homes':
                     require(p.get('sections',[{}]), 'Empty home')
-                    require(p['form'] in ('walk','court','step','gate','gallery'), 'Unknown home '+p['id'])
+                    require(p['form'] in ('walk','court','step','gate','gallery','arcade'), 'Unknown home '+p['id'])
+                    if p['form']=='arcade': check_arcade(p)
                     for i, section in enumerate(p.get('sections',[{}])):
                         if 'sections' in p:
                             require(section.get('unit'), 'Section needs a name')
                         if i: claim(p['id']+'_'+str(section['unit']))
+                        if p['form']=='arcade': continue
                         floors = section.get('floors',p.get('floors',4))
-                        require(1 <= section.get('west',p.get('west',floors)) <= floors <= 7, 'Invalid height '+p['id'])
+                        west = section.get('west',p.get('west',floors))
+                        require(1 <= west <= floors <= 7, 'Invalid height '+p['id'])
+                        check_flats(section.get('flats',p.get('flats',{})), west, floors)
                 if category == 'shops':
                     w,h = p['size']
                     trade = ('books','flowers','hardware','corner','diner','chemist','fashion','grocery').index(p['trade'])
@@ -181,6 +307,11 @@ def validate(doc, locks=None):
         require(xy(npc['pos']) and any(inside(npc['pos'],r) for r in regions), 'Invalid resident')
     for k in ('rv','spawn'):
         require(xy(level[k]) and any(inside(level[k],r) for r in regions), 'Invalid spawn '+k)
+    if 'east_court' in level:
+        start = level['east_court']
+        require(xy(start.get('spawn')) and any(inside(start['spawn'],r) for r in regions), 'Invalid east entry')
+        require(len(start.get('view',[]))==3 and all(type(x) in (float,int) for x in start['view'])
+                and start['view'][1]>0 and 0<=start['view'][2]<24, 'Invalid east view')
     for layer in doc.get('terrain',{}).get('layers',[]):
         if 'lanes' in layer:
             span = layer['rect'][2 if layer.get('axis')=='y' else 3]

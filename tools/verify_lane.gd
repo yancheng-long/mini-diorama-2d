@@ -103,7 +103,9 @@ func _route(u: Dictionary, target: Vector2, room: String) -> void:
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	grid.update()
 	var obstacles: Array = block._unit_colliders_cache[u.id].duplicate()
-	obstacles.append(Rect2(u.dining_table.pos-Vector2(8.5,8.5),Vector2(17,17)))
+	for fixture:Dictionary in u.tilted: obstacles.append(fixture.bounds)
+	var half:Vector2=u.dining_table.half
+	if not u.dining_table.broken: obstacles.append(Rect2(u.dining_table.pos-half,half*2.))
 	for door in u.room_doors:
 		if not door.door_open:
 			obstacles.append(Rect2(door.pos-door.half,door.half*2))
@@ -116,7 +118,7 @@ func _route(u: Dictionary, target: Vector2, room: String) -> void:
 	var best := INF
 	var area: Rect2 = block._world_rect(u.is_east,u.layout.interiors[room])
 	if room == "living":
-		for annex: Rect2i in u.layout.extensions.values():
+		for annex: Rect2i in u.layout.extensions.values()+[u.layout.balcony.grow(-3)]:
 			var section: Rect2 = block._world_rect(u.is_east,annex)
 			if section.has_point(target):
 				area = section

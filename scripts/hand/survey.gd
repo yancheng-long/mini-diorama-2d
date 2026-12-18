@@ -16,6 +16,8 @@ var limits:=Rect2()
 var anchors:=[]
 var places:={}
 var chosen:={}
+var featured:={}
+var indoor:=false
 var plan:SubViewport
 var stock
 var tiles:=[]
@@ -32,8 +34,11 @@ func _init() -> void:
 	hide()
 
 
-func _put(area:String,id:String,key:String,point:Vector2,yaw:float,row:=0,override:={},stamp:=true) -> void:
+func _put(area:String,id:String,key:String,point:Vector2,yaw:float,row:=0,override:={},stamp:=true,solid:=true) -> void:
 	var entry:Dictionary=stock.entries[key] if override.is_empty() else override
+	if not solid and not entry.contacts.is_empty():
+		entry=entry.duplicate(false)
+		entry.contacts=[]
 	var extent:Vector2=entry.body if not override.is_empty() else Vector2(entry.size.x,entry.size.y)
 	var mark:={"token":area+"/"+id,"id":key,"entry":entry,"row":row,
 		"pos":point,"yaw":yaw,"extent":extent}
@@ -73,10 +78,46 @@ func _mount(region:Dictionary) -> void:
 	for block:LaneResidence in d.part.apartments:
 		var placement:String=block.building_id
 		var spec:Dictionary=home[placement]
+		if spec.form=="arcade": spec.name=block.building_name
 		var key:String="house/"+spec.form
-		var model:=_model(key,spec.name+"   "+str(block.floor_count)+"F",block.bounds.size,Models.home_views(block,true))
+		var flats:={}
+		var model:=_model(key,spec.name+"   "+str(block.floor_count)+"F",block.bounds.size,Models.home_views(block,true,flats))
+		Models.home_contacts(model,block)
 		_put(area,placement,key,block.bounds.get_center(),0.,0,model)
-		labels.append([block.bounds.get_center(),spec.name.get_slice(" · ",1) if " · " in spec.name else spec.name])
+		var house:Dictionary=anchors.back()
+		house.site=spec.id
+		if spec.form=="arcade": house.footprint=block.footprint_parts()
+		model.flats={}
+		for uid:int in flats:
+			var u:Dictionary=block.units[uid]
+			var rect:Rect2=flats[uid].frame
+			var title:="%s  ·  %d 室"%[spec.name,uid]
+			var single:=_model(key,title,rect.size,[flats[uid].layers])
+			single.rooms=flats[uid].rooms
+			single.contacts=[]
+			single.angles={}
+			single.tags="%s    ·    %s    ·    %d 处搜取"%[Models.Kit.P.FAMILIES[u.family],["居住中","匆忙撤离","已经搬离"][u.story.state],u.containers.size()]
+			Models.flat_contacts(block,uid,rect.get_center(),single.contacts,single.angles)
+			model.flats[uid]=single
+			if not u.has("locations"): continue
+			if featured.is_empty(): featured={"house":house,"unit":uid}
+			# Keep indoor instances in the locator, never as surface pins that
+			# could intercept clicks on the building above them.
+			for id:String in u.locations:
+				var ref:Dictionary=u.locations[id]
+				var entry:Dictionary=stock.entries[ref.asset]
+				var mark:={"token":house.token+"/"+str(uid)+"/"+id,"id":ref.asset,"entry":entry,"row":ref.row,
+					"pos":ref.frame.origin,"yaw":ref.frame.get_rotation(),"extent":Vector2(entry.size.x,entry.size.y),
+					"house":house,"unit":uid}
+				for key_:String in single.rooms:
+					if single.rooms[key_].has_point(ref.frame.origin-rect.get_center()):
+						mark.room=key_
+						break
+				if not places.has(ref.asset): places[ref.asset]=[]
+				places[ref.asset].append(mark)
+		var short_name:String=spec.name.get_slice(" · ",1) if " · " in spec.name else spec.name
+		if spec.form=="arcade": short_name+=" · "+str(spec.unit)+"单元"
+		labels.append([block.bounds.get_center(),short_name])
 		# A fitted board or hanging vine is part of its house drawing.
 		# Resolve its actual window anchor, including mirrored wings.
 		var next:={}
@@ -91,6 +132,7 @@ func _mount(region:Dictionary) -> void:
 	for sh:EnterableShop in d.part.enterable_shops:
 		var key:String="shop/"+Models.Kit.TRADES[sh.trade]
 		var model:=_model(key,stock.entries[key].label+"   "+str(int(sh.size.x))+" × "+str(int(sh.size.y)),Vector2(sh.size),Models.shop_views(sh))
+		Models.shop_contacts(model,sh,d.drawings[sh.id])
 		_put(area,sh.id,key,sh.center,0.,0,model)
 		labels.append([sh.center,stock.entries[key].label])
 	for f in region.get("fronts",[]):
@@ -98,7 +140,7 @@ func _mount(region:Dictionary) -> void:
 	for p in region.get("objects",[]):
 		if not p.has("asset"): continue
 		var frame:Transform2D=d.frames[p.id]
-		_put(area,p.id,p.asset,frame.origin,frame.get_rotation(),int(p.get("row",0)))
+		_put(area,p.id,p.asset,frame.origin,frame.get_rotation(),int(p.get("row",0)),{},true,p.get("solid",true))
 
 
 func build(catalog,path:String) -> void:
@@ -169,6 +211,8 @@ func pick(cursor:Vector2) -> Dictionary:
 	var best:={}
 	var nearest:=INF
 	for mark in anchors:
+		if mark.has("footprint") and not mark.footprint.any(func(r:Rect2):return r.has_point(where)):
+			continue
 		var gap:Vector2=(where-mark.pos).rotated(-mark.yaw).abs()
 		var reach:Vector2=mark.extent*.5
 		var excess:float=(gap-reach).max(Vector2.ZERO).length()*magnify
@@ -178,6 +222,20 @@ func pick(cursor:Vector2) -> Dictionary:
 			best=mark
 			nearest=score
 	return best
+
+
+# Keep both arms in the map view when locating a multi-section house.
+# Previous/next still focuses the selected section on its own.
+func focus_site(key:String) -> Dictionary:
+	var first:=focus(key,false)
+	if first.is_empty(): return {}
+	var box:=Rect2(first.pos-first.extent*.5,first.extent)
+	for wing:Dictionary in places[key]:
+		if wing.site==first.site: box=box.merge(Rect2(wing.pos-wing.extent*.5,wing.extent))
+	var fit:=(size-Vector2(48.,48.))/box.size
+	center=box.get_center()
+	magnify=clampf(minf(fit.x,fit.y),.19,2.)
+	return first
 
 
 func focus(key:String,move:=true,delta:=0) -> Dictionary:
@@ -201,6 +259,11 @@ func focus(key:String,move:=true,delta:=0) -> Dictionary:
 	queue_redraw()
 	return chosen
 
+func _outline(box:Rect2) -> void:
+	draw_rect(box.grow(1.),Color("4c291d"),false,3.)
+	draw_rect(box,GOLD,false,2.)
+
+
 func _caption(pos:Vector2,s:String,fill:Color,ink:Color) -> void:
 	var width:=ceilf(FONT.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)+14.
 	var rect:=Rect2((pos-Vector2(width*.5,11)).round(),Vector2(width,22))
@@ -216,6 +279,12 @@ func _pin(pos:Vector2,tone:Color) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),INK)
+	if indoor:
+		for i in range(0,int(size.x),22):
+			draw_line(Vector2(i,0),Vector2(i,size.y),Color(1,1,1,.055))
+		for i in range(0,int(size.y),22):
+			draw_line(Vector2(0,i),Vector2(size.x,i),Color(1,1,1,.055))
+		return
 	if not limits.has_area(): return
 	var r:=Rect2(local(limits.position),limits.size*magnify)
 	draw_texture_rect(plan.get_texture(),r,false)
@@ -232,14 +301,17 @@ func _draw() -> void:
 		if magnify>=.38: _caption(at+Vector2(0,-19),pair[1],Color("f5edd3e8"),INK)
 	if not chosen.is_empty():
 		for same in places[chosen.id]:
-			if same.token!=chosen.token: _pin(local(same.pos),GOLD)
+			if same.token!=chosen.token and (magnify<.35 or not same.has("footprint")):
+				_pin(local(same.pos),GOLD)
 		var pos:=local(chosen.pos)
-		draw_set_transform(pos,chosen.yaw)
-		var extent:Vector2=(chosen.extent*magnify).max(Vector2(16,16))
-		var box:=Rect2(-extent*.5,extent)
-		draw_rect(box.grow(1.),Color("4c291d"),false,3.)
-		draw_rect(box,GOLD,false,2.)
-		draw_set_transform(Vector2.ZERO)
+		if chosen.has("footprint"):
+			for rect:Rect2 in chosen.footprint:
+				_outline(Rect2(local(rect.position),rect.size*magnify))
+		else:
+			draw_set_transform(pos,chosen.yaw)
+			var extent:Vector2=(chosen.extent*magnify).max(Vector2(16,16))
+			_outline(Rect2(-extent*.5,extent))
+			draw_set_transform(Vector2.ZERO)
 		if chosen.entry.mode not in ["建筑方案","商铺方案"]: _pin(pos,GOLD)
 	var units:=120 if magnify<.9 else (48 if magnify<2. else 24)
 	var strip:=Vector2(14,size.y-14)

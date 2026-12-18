@@ -35,7 +35,12 @@ func _check() -> void:
 	assert(loose.size()==1 and loose[0].kind=="water")
 	var fixed:Array=g.world.misc_pickups.filter(func(p): return p.get("placement")=="courier_key")
 	assert(fixed.size()==1 and fixed[0].collected)
-	assert(g.world.misc_pickups.size()==4)
+	var gear:Array=g.world.misc_pickups.filter(func(p):return p.get("apt_building","")=="north" and p.apt_unit==101)
+	assert(gear.size()==3 and unit.loose.size()==3)
+	for item in gear:
+		assert(item.collected==(item.kind=="shoes_sneaker") and item.apt_floor==1)
+		assert(unit.loose.has(item))
+	assert(g.world.misc_pickups.size()==4+gear.size())
 	assert(g.world.static_props.size()==total)
 	assert(g.world.static_props.size()==g.world.chunks.all_props.size())
 
@@ -47,6 +52,16 @@ func _run() -> void:
 	var w:WorldData=g.world
 	total=w.static_props.size()
 	var unit:Dictionary=w.apartments[0].units[101]
+	# An older drawing stored a large table offset. Applying it now would
+	# land on the fan. A valid adjacent shift is tested through disk below.
+	var simulated:=preload("res://scripts/hand/level_state.gd").new()
+	simulated.open("scratch",WorldChunkStore.new(),false)
+	var initial:Vector2=unit.dining_table.pos
+	var old_move:Vector2=unit.locations.fan.frame.origin-Vector2(4,4)-initial
+	simulated.store.record_delta("house/north/101/table","v1",simulated.Carry.encode({"pos":old_move,"hp":70.0}))
+	simulated.bind({"part":w})
+	assert(unit.dining_table.pos==initial and unit.dining_table.hp==70)
+	unit.dining_table.hp=unit.dining_table.max_hp
 	unit.door_open=true
 	unit.room_doors[0].door_open=true
 	seat=unit.dining_table.pos+Vector2(1,-1)
@@ -56,7 +71,7 @@ func _run() -> void:
 	w.searchable_containers[1].searched_world=true
 	w.searchable_containers[1].zones[0].items.clear()
 	for item in w.misc_pickups:
-		if item.placement=="courier_key": item.collected=true
+		if item.placement in ["courier_key","flat/north/101/shoes"]: item.collected=true
 	g._on_backpack_item_dropped("water","水",1)
 	g.hud.backpack.add_pouch_item("battery","电池",ItemCatalog.world_tex("battery"),ItemCatalog.world_slices("battery"))
 	var count:int=g.hud.backpack.pouch_items.size()
@@ -66,7 +81,8 @@ func _run() -> void:
 	g.hud.gold_hud.gold=24
 	for side in [-1,1]:
 		g.hand.tick(g,Vector2(1450*side,2),true)
-		assert(g.hand.active.size()==1 and w.apartments.is_empty())
+		var expected:=["east_four","east_four_2"] if side==1 else []
+		assert(g.hand.active.size()==1 and w.apartments.map(func(b):return b.building_id)==expected)
 		g.hand.tick(g,g.player_pos,true)
 		_check()
 	cloud.set_surface(0.,0.,0.)

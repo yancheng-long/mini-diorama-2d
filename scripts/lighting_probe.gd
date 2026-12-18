@@ -67,6 +67,17 @@ func sample_occ(world_xy: Vector2, skylight := false) -> float:
 	return texel.g if skylight else texel.r
 
 
+# Same two-unit ray and vertical opening as stack_lighting.gdshaderinc.
+func opening_weight(p:Vector2,height:float) -> float:
+	var at:=Vector2i((p-occ_origin).floor())
+	if not Rect2i(0,0,_occ_w,_occ_h).has_point(at): return 0.
+	var pane:=_occ_img.get_pixelv(at)
+	var lo:=pane.b*32.
+	var hi:=pane.a*32.
+	var transmission:=smoothstep(lo-.65,lo+.65,height)*(1.-smoothstep(hi-.65,hi+.65,height))
+	return transmission*lerpf(.30,1.,smoothstep(.35,1.25,absf(height-hi+5.)))
+
+
 func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
 	var sun_d := sun_dir.normalized()
 	var sun_ndl := clampf(sun_d.z, 0.0, 1.0)
@@ -75,6 +86,7 @@ func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
 	var ceil_z := occ_params.y
 	var step_len := maxf(occ_params.z, 1.4)
 
+	var measured:=occ_params.w>2.5
 	var occ_vol := occ_active and (world_z >= floor_z - 1.5) and (world_z < ceil_z - 0.5)
 	var cover := _clouds.coverage(world_xy, world_z) if _clouds != null else 0.0
 	var direct := sun_color * Color(1.0 - 0.79 * cover, 1.0 - 0.735 * cover, 1.0 - 0.64 * cover)
@@ -92,25 +104,33 @@ func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
 				var sun_xy_raw := Vector2(sun_d.x, sun_d.y)
 				var sun_xy := sun_xy_raw.normalized() if sun_xy_raw.length() > 0.01 else Vector2(0.0, 1.0)
 				var max_reach := clampf(0.72 / maxf(sun_d.z, 0.28), 0.70, 1.50) * (step_len * 22.0)
-				for s in range(1, 29):
+				var slope:=maxf(0.,sun_d.z)/maxf(.075,Vector2(sun_d.x,sun_d.y).length())
+				var ray_p:=world_xy
+				if measured:
+					max_reach=minf(36.,maxf(.01,ceil_z-world_z)/maxf(.01,slope))
+					ray_p=world_xy.floor()+Vector2(.5,.5)
+				for s in range(1,19 if measured else 29):
 					var dist_s := float(s) * step_len
 					if dist_s > max_reach:
 						break
-					var so := sample_occ(world_xy + sun_xy * dist_s)
+					var so := sample_occ(ray_p + sun_xy * dist_s)
 					if so >= 0.85:
 						sun_vis = 0.0
 						break
 					if so < 0.10 or (so > 0.42 and so < 0.72):
 						sun_vis = clampf(1.0 - (dist_s / max_reach) * 0.65, 0.20, 1.0)
+						if measured and so>.42:
+							var height:float=(world_z-floor_z+dist_s*slope)*31./(ceil_z-floor_z)
+							sun_vis=opening_weight(ray_p+sun_xy*dist_s,height)*(1.-dist_s*.009)
 						break
 
 			# (B) Indirect Window/Sky Diffuse Bounce
 			var bounce := is_portal * 0.85
 			var dirs := [Vector2(1.0, 0.0), Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
-			var b_step := step_len * 1.1
-			var b_max := b_step * 13.0
+			var b_step := 2.6 if measured else step_len * 1.1
+			var b_max := b_step * (6.5 if measured else 13.0)
 			for d in dirs:
-				for k in range(1, 13):
+				for k in range(1,7 if measured else 13):
 					var kd := float(k) * b_step
 					var ok := sample_occ(world_xy + (d as Vector2) * kd)
 					if ok >= 0.85:
@@ -127,55 +147,72 @@ func sample_luminance(world_xy: Vector2, world_z: float = 4.0) -> float:
 			var fill_k := lerpf(0.18, 0.62, day_k)
 			var bounce_k := bounce * lerpf(0.18, 0.86, day_k)
 			var direct_k := (sun_ndl * 0.78 + 0.22) * sun_vis * lerpf(0.45, 0.96, day_k)
-			total_r = ambient_color.r * fill_k + (sun_color.r * 0.45 + ambient_color.r * 0.55) * bounce_k + direct.r * direct_k
-			total_g = ambient_color.g * fill_k + (sun_color.g * 0.45 + ambient_color.g * 0.55) * bounce_k + direct.g * direct_k
-			total_b = ambient_color.b * fill_k + (sun_color.b * 0.45 + ambient_color.b * 0.55) * bounce_k + direct.b * direct_k
+			if measured:
+				var tint:=Color(1.,1.,1.).lerp(Color(1.12,1.11,1.07),day_k)
+				var sun:=direct*Color(1.22,1.13,.98)
+				var base:=ambient_color*fill_k+(sun_color*.45+ambient_color*.55)*tint*bounce_k+sun*direct_k
+				total_r=base.r
+				total_g=base.g
+				total_b=base.b
+			else:
+				total_r = ambient_color.r * fill_k + (sun_color.r * 0.45 + ambient_color.r * 0.55) * bounce_k + direct.r * direct_k
+				total_g = ambient_color.g * fill_k + (sun_color.g * 0.45 + ambient_color.g * 0.55) * bounce_k + direct.g * direct_k
+				total_b = ambient_color.b * fill_k + (sun_color.b * 0.45 + ambient_color.b * 0.55) * bounce_k + direct.b * direct_k
 
 	# (C) Dynamic 3D Point & Spot Lights (Flashlight, Streetlights, RV Headlights) with wall occlusion!
-	var pos_3d := Vector3(world_xy.x, world_xy.y, world_z)
 	for lt in active_lights:
-		var lp: Vector2 = lt.pos
-		var lz := float(lt.z)
-		var rad := float(lt.radius)
-		var to_l := Vector3(lp.x, lp.y, lz) - pos_3d
-		var dist := to_l.length()
-		if dist >= rad:
-			continue
-		var cone_cos := float(lt.get("cone_cos", -1.0))
-		var att := 1.0 - (dist / rad)
-		att = att * att
-		if cone_cos > -0.5:
-			var d_xy := world_xy - lp
-			var d_len := d_xy.length()
-			var to_px := d_xy / maxf(d_len, 0.0001)
-			var ldir2: Vector2 = lt.get("dir", Vector2.RIGHT)
-			var eff_cone := lerpf(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len))
-			var cone_weight := smoothstep(eff_cone, eff_cone + 0.28, to_px.dot(ldir2))
-			if cone_weight == 0.0:
-				continue
-			att *= cone_weight
-		var l_vis := 1.0
-		if occ_vol and cone_cos > -0.5:
-			var seg := lp - world_xy
-			var seg_len := seg.length()
-			var seg_dir := seg / maxf(seg_len, 0.001)
-			var l_step := maxf(step_len * 1.1, seg_len / 30.0)
-			for s in range(1, 31):
-				var ds := float(s) * l_step
-				if ds >= seg_len - step_len * 0.8:
-					break
-				if sample_occ(world_xy + seg_dir * ds) >= 0.85:
-					l_vis = 0.0
-					break
-		if l_vis <= 0.01:
-			continue
+		var att := light_weight(lt, world_xy, world_z)
+		if att <= 0.0: continue
 		var col: Color = lt.color
-		total_r += col.r * att * l_vis
-		total_g += col.g * att * l_vis
-		total_b += col.b * att * l_vis
+		total_r += col.r * att
+		total_g += col.g * att
+		total_b += col.b * att
 
 	# Perceived Rec.709 luminance
 	return total_r * 0.2126 + total_g * 0.7152 + total_b * 0.0722
+
+
+# Evaluate one real emitter with exactly the same falloff, close-range
+# widening and occlusion as interaction lighting. Ambient fill is excluded.
+func light_weight(lt: Dictionary, world_xy: Vector2, world_z: float) -> float:
+	var occ_vol := occ_params.w > 0.5 and world_z >= occ_params.x - 1.5 and world_z < occ_params.y - 0.5
+	var step_len := maxf(occ_params.z, 1.4)
+	var lp: Vector2 = lt.pos
+	var lz := float(lt.z)
+	var rad := float(lt.radius)
+	var to_l := Vector3(lp.x, lp.y, lz) - Vector3(world_xy.x, world_xy.y, world_z)
+	var dist := to_l.length()
+	if dist >= rad:
+		return 0.0
+	var cone_cos := float(lt.get("cone_cos", -1.0))
+	var att := 1.0 - (dist / rad)
+	att = att * att
+	if cone_cos > -0.5:
+		var d_xy := world_xy - lp
+		var d_len := d_xy.length()
+		var to_px := d_xy / maxf(d_len, 0.0001)
+		var ldir2: Vector2 = lt.get("dir", Vector2.RIGHT)
+		var eff_cone := lerpf(cone_cos, -0.25, smoothstep(24.0, 5.0, d_len))
+		var cone_weight := smoothstep(eff_cone, eff_cone + 0.28, to_px.dot(ldir2))
+		if cone_weight == 0.0:
+			return 0.0
+		att *= cone_weight
+	var l_vis := 1.0
+	if occ_vol and cone_cos > -0.5:
+		var seg := lp - world_xy
+		var seg_len := seg.length()
+		var seg_dir := seg / maxf(seg_len, 0.001)
+		var l_step := maxf(step_len * 1.1, seg_len / 30.0)
+		for s in range(1, 31):
+			var ds := float(s) * l_step
+			if ds >= seg_len - step_len * 0.8:
+				break
+			if sample_occ(world_xy + seg_dir * ds) >= 0.85:
+				l_vis = 0.0
+				break
+	if l_vis <= 0.01:
+		return 0.0
+	return att * l_vis
 
 
 func can_interact_at(world_xy: Vector2, world_z: float = 4.0) -> bool:

@@ -62,12 +62,22 @@ func bind(d: Dictionary) -> void:
 		for unit in h.units.values():
 			var key:String = prefix + str(unit.id)
 			_bind(idx,key,unit)
+			for detail in unit.get("details",[]):
+				if detail.has("collected"):
+					_bind(idx,key+"/detail/"+detail.id,detail)
 			for door in unit.room_doors:
 				_bind(idx,key+"/door/"+door.room,door)
 			for item in unit.containers:
 				_bind(idx,"container/"+item.id,item)
 			if unit.get("dining_table") is Dictionary:
-				_bind(idx,key+"/table",unit.dining_table,true)
+				h.fit_dining_set(unit)
+				var table:Dictionary=unit.dining_table
+				var initial:Vector2=table.pos
+				_bind(idx,key+"/table",table,true)
+				# A delta from an earlier drawing can land inside a new cabinet.
+				# Preserve all the other fields and only reject an impossible move.
+				if unit.has("locations") and table.pos!=initial and h.collides_dining_table(table.pos,unit.id):
+					table.pos=initial
 	d.bindings = idx
 
 

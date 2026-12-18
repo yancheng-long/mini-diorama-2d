@@ -5,6 +5,8 @@ var model:Dictionary
 var variant:=0
 var textures:={}
 var cells:=[]
+var contacts:Array=[]
+var contact_angles:Dictionary={}
 var height:=0.
 var rotation_angle:=.36
 var growth:=1.
@@ -32,6 +34,8 @@ func _init() -> void:
 func bind(entry:Dictionary,v:=0) -> void:
 	model=entry
 	variant=v
+	contacts=model.floor_contacts[v] if model.has("floor_contacts") else model.contacts
+	contact_angles=model.floor_angles[v] if model.has("floor_angles") else model.get("angles",{})
 	textures.clear()
 	cells.clear()
 	height=0.
@@ -46,10 +50,13 @@ func bind(entry:Dictionary,v:=0) -> void:
 			turn=layer[6]
 			if layer[7].has_area(): cut=layer[7]
 			step=layer[8]
-		for i in int(layer[1]):
+		var active:Vector2i=model.active_slices[variant] if model.has("active_slices") else Vector2i(0,layer[1])
+		for i in range(active.x,active.y):
 			var z:=float(layer[5])+i*step
 			height=maxf(height,z)
 			cells.append([z,tex,layer[4],turn,Rect2(-cut.size*.5,cut.size),Rect2(cell*Vector2(i,layer[3])+cut.position,cut.size),cells.size()])
+			if layer.size()>9 and z>5. and layer[9]!=Vector2.ZERO:
+				cells.back().append(layer[9])
 	cells.sort_custom(func(a,b):return a[0]<b[0] if a[0]!=b[0] else a[6]<b[6])
 	queue_redraw()
 
@@ -89,7 +96,9 @@ func _draw() -> void:
 			var dims:=tex.get_size()*minf(area.x/tex.get_width(),area.y/tex.get_height())
 			draw_texture_rect(tex,Rect2((area-dims)*.5+Vector2(0,area.y*i),dims),false,Color(0,0,0,.3))
 		return
+	var facing:=Vector2.DOWN.rotated(-rotation_angle)
 	for cmd in cells:
+		if cmd.size()>7 and pitch>.1 and facing.dot(cmd[7])<-.08: continue
 		var bottom:=pivot+Vector2(cmd[2]).rotated(rotation_angle)*factor
 		var z:float=cmd[0]
 		var offset:=Vector2(0,-z*factor*pitch/.85)

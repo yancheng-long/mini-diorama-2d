@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>桂花里住宅平面</title>
+<style>:root{--background:#faf8f1;--foreground:#253b37;--viz-series-1:#247c77;--viz-series-2:#c57235}body{margin:24px auto;padding:0 16px;max-width:1040px;background:var(--background);color:var(--foreground);font:16px/1.6 system-ui,sans-serif}a{color:var(--viz-series-1)}button,select{font:inherit}</style><body>
+<a href="index.html">返回工具目录</a>
+<div id="guihua-six-plan">
+  <style>
+    #guihua-six-plan {
+      --paper: var(--background);
+      --ink: var(--foreground);
+      --glaze: var(--viz-series-1);
+      --spot: var(--viz-series-2);
+      --wall: color-mix(in srgb,var(--ink) 75%,var(--paper));
+      --line: color-mix(in srgb,var(--ink) 46%,var(--paper));
+      --soft: color-mix(in srgb,var(--ink) 18%,var(--paper));
+      --slab: color-mix(in srgb,var(--ink) 5%,var(--paper));
+      --oak: color-mix(in srgb,var(--spot) 6%,var(--paper));
+      --tile: color-mix(in srgb,var(--glaze) 10%,var(--paper));
+    }
+    #guihua-six-plan .printed-plan { display:block; width:100%; margin: 10px 0 6px; }
+    #guihua-six-plan .printed-plan :is(path,rect,circle) { vector-effect:non-scaling-stroke; stroke-linejoin:round; }
+    #guihua-six-plan .key { display:inline-flex; gap:5px; align-items:center; }
+    #guihua-six-plan .keys { justify-content:center; }
+    #guihua-six-plan .disc { width:8px; height:8px; border-radius:50%; background:var(--spot); }
+    #guihua-six-plan .pane { width:15px; height:5px; border-block:1.5px solid var(--glaze); }
+    #guihua-six-plan .leaf { width:10px; height:10px; border-left:1px solid var(--wall); border-bottom:1px solid var(--wall); border-bottom-left-radius:100%; border-top:2px solid var(--wall); }
+  </style>
+  <div class="viz-controls">
+    <div class="viz-row" role="group" aria-label="生成方案">
+      <button type="button" class="btn" aria-pressed="true" data-plan="0">当前地图</button>
+      <button type="button" class="btn" aria-pressed="false" data-plan="1">第二组</button>
+    </div>
+    <label class="form-label">楼层
+      <select class="form-select" aria-label="楼层">
+        <option value="0">1 层</option>
+        <option value="1">2 层</option>
+        <option value="2">3 层</option>
+        <option value="3">4 层</option>
+        <option value="4">5 层</option>
+        <option value="5">6 层</option>
+      </select>
+    </label>
+  </div>
+  <svg class="printed-plan" role="img" aria-label="桂花里 6 号住宅平面" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div class="viz-row keys text-small">
+    <span class="key"><span class="disc"></span>可搜查家具</span>
+    <span class="key"><span class="pane"></span>外窗</span>
+    <span class="key"><span class="leaf"></span>开门方向</span>
+  </div>
+  <div aria-live="polite" class="sr-only" data-info></div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById("guihua-six-plan")
+  const view = root.querySelector(".printed-plan")
+  const options = [...root.querySelectorAll("[data-plan]")]
+  const floor = root.querySelector("select")
+  const details = root.querySelector("[data-info]")
+  const data = {"geometry":[{"furn":{"bed":[7,75,22,28],"cabinet":[99,54,10,15],"cot":[7,21,15,27],"counter":[77,6,32,8],"desk":[6,8,18,9],"fridge":[98,15,11,12],"media":[43,84,7,19],"nightstand":[30,94,7,7],"plant":[54,113,7,8],"sofa":[96,76,12,26],"tea":[73,85,14,9],"vanity":[50,7,13,8],"wardrobe":[6,60,25,9],"washer":[95,112,11,11],"wc":[66,7,7,10]},"openings":[[109,31,3,16],[40,32,3,14],[40,64,3,14],[52,28,14,3],[80,28,14,3]],"rooms":{"bath":[43,6,31,22],"kitchen":[77,6,32,22],"living":[43,31,66,76],"master_bed":[5,53,35,54],"second_bed":[5,6,35,44]},"walls":[[2,3,110,3],[2,6,3,104],[109,6,3,25],[109,47,3,63],[5,107,62,3],[89,107,20,3],[50,110,3,17],[107,110,3,17],[53,124,54,3],[40,6,3,26],[40,46,3,18],[40,78,3,29],[5,50,35,3],[74,6,3,23],[43,28,9,3],[66,28,14,3],[94,28,15,3]],"windows":[[10,3,21,3],[54,3,12,3],[83,3,19,3],[2,30,3,14],[2,80,3,15],[9,107,28,3],[53,124,54,3],[50,112,3,10],[107,112,3,10]]},{"furn":{"bed":[9,75,22,28],"books":[6,45,26,8],"cabinet":[99,54,10,15],"chair":[12,25,9,10],"counter":[77,6,32,8],"desk":[6,8,18,9],"fridge":[98,15,11,12],"media":[47,84,7,19],"nightstand":[32,94,7,7],"plant":[54,113,7,8],"sofa":[96,76,12,26],"tea":[73,85,14,9],"vanity":[50,7,13,8],"wardrobe":[6,60,25,9],"washer":[95,112,11,11],"wc":[66,7,7,10]},"openings":[[109,35,3,16],[44,34,3,14],[44,67,3,14],[53,28,14,3],[82,28,14,3]],"rooms":{"bath":[47,6,27,22],"kitchen":[77,6,32,22],"living":[47,31,62,76],"master_bed":[5,56,39,51],"second_bed":[5,6,39,47]},"walls":[[2,3,110,3],[2,6,3,104],[109,6,3,29],[109,51,3,59],[5,107,62,3],[89,107,20,3],[50,110,3,17],[107,110,3,17],[53,124,54,3],[44,6,3,28],[44,48,3,19],[44,81,3,26],[5,53,39,3],[74,6,3,23],[47,28,6,3],[67,28,15,3],[96,28,13,3]],"windows":[[10,3,21,3],[54,3,12,3],[83,3,19,3],[2,30,3,14],[2,80,3,15],[9,107,28,3],[53,124,54,3],[50,112,3,10],[107,112,3,10]]},{"furn":{"art":[11,28,17,10],"bed":[11,75,22,28],"cabinet":[99,54,10,15],"counter":[77,6,32,8],"desk":[6,8,18,9],"fridge":[98,15,11,12],"media":[51,84,7,19],"nightstand":[34,94,7,7],"plant":[54,113,7,8],"sofa":[96,76,12,26],"tea":[73,85,14,9],"vanity":[50,7,13,8],"wardrobe":[6,60,25,9],"washer":[95,112,11,11],"wc":[66,7,7,10]},"openings":[[109,32,3,16],[48,36,3,14],[48,70,3,14],[54,28,14,3],[84,28,14,3]],"rooms":{"bath":[51,6,23,22],"kitchen":[77,6,32,22],"living":[51,31,58,76],"master_bed":[5,59,43,48],"second_bed":[5,6,43,50]},"walls":[[2,3,110,3],[2,6,3,104],[109,6,3,26],[109,48,3,62],[5,107,62,3],[89,107,20,3],[50,110,3,17],[107,110,3,17],[53,124,54,3],[48,6,3,30],[48,50,3,20],[48,84,3,23],[5,56,43,3],[74,6,3,23],[51,28,3,3],[68,28,16,3],[98,28,11,3]],"windows":[[10,3,21,3],[54,3,12,3],[83,3,19,3],[2,30,3,14],[2,80,3,15],[9,107,28,3],[53,124,54,3],[50,112,3,10],[107,112,3,10]]},{"furn":{"bed":[7,75,22,28],"cabinet":[99,54,10,15],"cot":[7,21,15,27],"counter":[77,6,32,8],"desk":[6,8,18,9],"fridge":[98,15,11,12],"media":[43,84,7,19],"nightstand":[30,94,7,7],"plant":[54,113,7,8],"sofa":[96,76,12,26],"tea":[73,85,14,9],"vanity":[50,7,13,8],"wardrobe":[6,60,25,9],"washer":[95,112,11,11],"wc":[66,7,7,10]},"openings":[[109,31,3,16],[40,32,3,14],[40,64,3,14],[52,28,14,3],[80,28,14,3]],"rooms":{"bath":[43,6,31,22],"kitchen":[77,6,32,22],"living":[43,31,66,76],"master_bed":[5,53,35,54],"second_bed":[5,6,35,44]},"walls":[[2,3,110,3],[2,6,3,104],[109,6,3,25],[109,47,3,63],[5,107,62,3],[89,107,20,3],[50,110,3,17],[107,110,3,17],[53,124,54,3],[40,6,3,26],[40,46,3,18],[40,78,3,29],[5,50,35,3],[74,6,3,23],[43,28,9,3],[66,28,14,3],[94,28,15,3]],"windows":[[15,3,21,3],[54,3,12,3],[83,3,19,3],[2,34,3,14],[2,85,3,15],[12,107,28,3],[53,124,54,3],[50,112,3,10],[107,112,3,10]]},{"furn":{"bed":[9,75,22,28],"books":[6,45,26,8],"cabinet":[99,54,10,15],"chair":[12,25,9,10],"counter":[77,6,32,8],"desk":[6,8,18,9],"fridge":[98,15,11,12],"media":[47,84,7,19],"nightstand":[32,94,7,7],"plant":[54,113,7,8],"sofa":[96,76,12,26],"tea":[73,85,14,9],"vanity":[50,7,13,8],"wardrobe":[6,60,25,9],"washer":[95,112,11,11],"wc":[66,7,7,10]},"openings":[[109,35,3,16],[44,34,3,14],[44,67,3,14],[53,28,14,3],[82,28,14,3]],"rooms":{"bath":[47,6,27,22],"kitchen":[77,6,32,22],"living":[47,31,62,76],"master_bed":[5,56,39,51],"second_bed":[5,6,39,47]},"walls":[[2,3,110,3],[2,6,3,104],[109,6,3,29],[109,51,3,59],[5,107,62,3],[89,107,20,3],[50,110,3,17],[107,110,3,17],[53,124,54,3],[44,6,3,28],[44,48,3,19],[44,81,3,26],[5,53,39,3],[74,6,3,23],[47,28,6,3],[67,28,15,3],[96,28,13,3]],"windows":[[15,3,21,3],[54,3,12,3],[83,3,19,3],[2,34,3,14],[2,85,3,15],[12,107,28,3],[53,124,54,3],[50,112,3,10],[107,112,3,10]]},{"furn":{"art":[11,28,17,10],"bed":[11,75,22,28],"cabinet":[99,54,10,15],"counter":[77,6,32,8],"desk":[6,8,18,9],"fridge":[98,15,11,12],"media":[51,84,7,19],"nightstand":[34,94,7,7],"plant":[54,113,7,8],"sofa":[96,76,12,26],"tea":[73,85,14,9],"vanity":[50,7,13,8],"wardrobe":[6,60,25,9],"washer":[95,112,11,11],"wc":[66,7,7,10]},"openings":[[109,32,3,16],[48,36,3,14],[48,70,3,14],[54,28,14,3],[84,28,14,3]],"rooms":{"bath":[51,6,23,22],"kitchen":[77,6,32,22],"living":[51,31,58,76],"master_bed":[5,59,43,48],"second_bed":[5,6,43,50]},"walls":[[2,3,110,3],[2,6,3,104],[109,6,3,26],[109,48,3,62],[5,107,62,3],[89,107,20,3],[50,110,3,17],[107,110,3,17],[53,124,54,3],[48,6,3,30],[48,50,3,20],[48,84,3,23],[5,56,43,3],[74,6,3,23],[51,28,3,3],[68,28,16,3],[98,28,11,3]],"windows":[[15,3,21,3],[54,3,12,3],[83,3,19,3],[2,34,3,14],[2,85,3,15],[12,107,28,3],[53,124,54,3],[50,112,3,10],[107,112,3,10]]}],"variants":[{"floor":[[[3,"三口之家",78.5,65.5],[0,"搬走的住户",76.5,62.5]],[[4,"园艺师的家",75.5,65.5],[1,"旧书店主的家",76.5,61.5]],[[5,"插画师的家",74.5,63.5],[2,"裁缝的家",77.5,61.5]],[[4,"旧书店主的家",80.5,66.5],[0,"三口之家",74.5,66.5]],[[5,"裁缝的家",78.5,66.5],[2,"插画师的家",78.5,65.5]],[[3,"搬走的住户",78.5,65.5],[1,"园艺师的家",75.5,64.5]]],"seed":"C29NG"},{"floor":[[[0,"搬走的住户",76.5,66.5],[4,"旧书店主的家",78.5,62.5]],[[2,"插画师的家",74.5,62.5],[3,"搬走的住户",76.5,65.5]],[[1,"园艺师的家",79.5,66.5],[5,"插画师的家",80.5,61.5]],[[2,"裁缝的家",80.5,66.5],[3,"三口之家",77.5,61.5]],[[0,"三口之家",74.5,61.5],[4,"园艺师的家",79.5,62.5]],[[1,"旧书店主的家",79.5,65.5],[5,"裁缝的家",80.5,61.5]]],"seed":"BLOOM"}]}
+  const ns = "http://www.w3.org/2000/svg"
+  const objects = new Set(["fridge","cabinet","vanity","desk","wardrobe"])
+  let which = 0, level = 0
+  function ink(key) { return key === "none" ? key : "var(--"+key+")" }
+  function print(g, type, attrs) {
+    const obj = document.createElementNS(ns, type)
+    for (const [key,value] of Object.entries(attrs)) obj.setAttribute(key,value)
+    g.appendChild(obj)
+    return obj
+  }
+  function rect(g,a,fill,stroke="none",r=0) {
+    const [x,y,width,height] = a
+    return print(g,"rect",{x,y,width,height,rx:r,fill:ink(fill),stroke:ink(stroke),"stroke-width":.85})
+  }
+  function dot(g,cx,cy,r,fill,stroke="none") {
+    print(g,"circle",{cx,cy,r,fill:ink(fill),stroke:ink(stroke),"stroke-width":.85})
+  }
+  function line(g,d,c="line",w=.85) {
+    return print(g,"path",{d,fill:"none",stroke:ink(c),"stroke-width":w,"stroke-linecap":"round"})
+  }
+  function label(x,y,str,sz=13) {
+    print(view,"text",{x,y,"font-size":sz,fill:ink("ink"),"font-weight":500,"text-anchor":"middle"}).textContent = str
+  }
+  function unit(group,rec,s) {
+    const plan = data.geometry[rec[0]]
+    rect(group,[2,3,110,107],"paper")
+    rect(group,[50,109,60,18],"tile")
+    for(const [k,v] of Object.entries(plan.rooms)) rect(group,v,k==="kitchen" || k==="bath" ? "tile" : "oak")
+    for(const v of plan.walls) rect(group,v,"wall")
+    for(const win of plan.windows) {
+      const [x,y,w,h] = win
+      rect(group,win,"paper")
+      line(group,w>h ? "M"+x+" "+(y+.4)+"h"+w+" m0 2.2h-"+w : "M"+(x+.4)+" "+y+"v"+h+" m2.2 0v-"+h,"glaze",1.1)
+    }
+    for(const [x,y,w,h] of plan.openings) {
+      const r = Math.max(w,h)-1
+      const p = w<h ? "M"+(x+1.5)+" "+(y+.5) : "M"+(x+.5)+" "+(y+1.5)
+      line(group,p+(w<h ? "h-"+r : "v-"+r),"wall",1.3)
+      const arc = w<h ? "h-"+r+"a"+r+" "+r+" 0 0 0 "+r+" "+r : "v-"+r+"a"+r+" "+r+" 0 0 1 "+r+" "+r
+      line(group,p+arc,"line",.75)
+    }
+    const pieces = {...plan.furn, table:[rec[2]-8.5,rec[3]-8.5,17,17]}
+    for (const [k,a] of Object.entries(pieces)) {
+      const [x,y,w,h]=a, cx=x+w/2, cy=y+h/2
+      if(k==="plant") {
+        for(const [dx,dy] of [[-1,-1],[1,-1],[0,1]]) dot(group,cx+dx,cy+dy,2.25,"soft","line")
+        continue
+      }
+      rect(group,a,k==="media" ? "line":"slab","line",k==="table"?2:1)
+      if(objects.has(k)) {
+        dot(group,cx,cy,Math.min(3,Math.max(1.8,3.4/s)),"spot","paper")
+      } else if(k==="bed" || k==="cot") {
+        const n=k==="cot"?1:2
+        for(let j=0;j<n;j++) rect(group,[x+1.5+j*(w-2)/n,y+1.6,(w-2)/n-1,5],"paper","line",1.1)
+        rect(group,[x+.7,y+9,w-1.4,h-9.7],"soft","none",1)
+        line(group,"M"+(x+1)+" "+(y+11)+"h"+(w-2))
+      } else if(k==="sofa") {
+        for(let j=0;j<3;j++) rect(group,[x+.7,y+1.5+j*7.7,8,7.4],"paper","line",.9)
+      } else if(k==="washer" || k==="wc") {
+        dot(group,cx,cy,Math.min(w,h)*.31,"paper","line")
+      } else if(k==="counter") {
+        rect(group,[x+1,y+1,9,h-2],"paper","line",1.3)
+        for(let j=0;j<2;j++) dot(group,x+21+j*6,cy,2.3,"soft","line")
+      } else if(k==="books") {
+        for(let j=1;j<5;j++) line(group,"M"+(x+w*j/5)+" "+y+"v"+h)
+      }
+    }
+  }
+  function redraw() {
+    const w = Math.floor(root.getBoundingClientRect().width)
+    if(w<1) return
+    const s=(w-4)/272, h=Math.ceil(s*132+49), t=25, cx=w/2
+    view.setAttribute("viewBox","0 0 "+w+" "+h)
+    view.setAttribute("height",h)
+    view.replaceChildren()
+    const homes=data.variants[which].floor[level]
+    const names=homes.map((rec,i)=>(level+1)+"0"+(i+1)+" · "+rec[1])
+    const desc=names.join("，")+"。中间是楼梯，南边是阳台。每户可搜查写字台、洗手台柜、冰箱、玄关柜和衣柜。"
+    view.setAttribute("aria-label",desc)
+    if(details.textContent!==desc) details.textContent=desc
+    const g=print(view,"g",{transform:"translate(2 "+t+") scale("+s+")"})
+    rect(g,[112,4,48,123],"slab")
+    rect(g,[112,4,48,3],"wall")
+    rect(g,[122,4,28,3],"paper","glaze")
+    rect(g,[112,123,48,4],"wall")
+    rect(g,level===0?[117,123,20,4]:[119,123,34,4],level===0?"paper":"tile",level===0?"none":"glaze")
+    for(const x of [115,137]) {
+      rect(g,[x,60,20,32],"paper","line")
+      for(let j=1;j<8;j++) line(g,"M"+x+" "+(60+4*j)+"h20","soft")
+    }
+    line(g,"M125 88v-24m-3 4 3-4 3 4 M147 64v24m-3-4 3 4 3-4","wall",1.3)
+    unit(g,homes[0],s)
+    unit(print(g,"g",{transform:"translate(272 0) scale(-1 1)"}),homes[1],s)
+    const fs=w<430?12:14
+    label(2+57*s,16,names[0],fs)
+    label(w-2-57*s,16,names[1],fs)
+    label(cx,16,"↑ 北",12)
+    label(cx,t+s*31+4,"楼梯",12)
+    label(2+80*s,h-7,"阳台",12)
+    label(w-2-80*s,h-7,"阳台",12)
+    if(level===0) label(cx,h-7,"入口 ↑",12)
+  }
+  function setState(value) {
+    which = value?.seed === data.variants[1].seed ? 1 : 0
+    level = Number.isInteger(value?.floor) && value.floor>=1 && value.floor<=6 ? value.floor-1 : 0
+    options.forEach((btn,i)=>btn.setAttribute("aria-pressed",String(i===which)))
+    floor.value=String(level)
+    redraw()
+  }
+  function choose(plan,no) {
+    const modelContent = {seed:data.variants[plan].seed,floor:no+1}
+    setState(modelContent)
+    window.openai?.setWidgetState?.({modelContent,privateContent:null}).catch(()=>{})
+  }
+  options.forEach((btn,i)=>btn.addEventListener("click",()=>choose(i,level)))
+  floor.addEventListener("change",()=>choose(which,Number(floor.value)))
+  window.addEventListener("openai:set_globals",event=>{
+    const globals=event.detail?.globals
+    if(globals && "widgetState" in globals) setState(globals.widgetState?.modelContent)
+  })
+  setState(window.openai?.widgetState?.modelContent)
+  new ResizeObserver(redraw).observe(root)
+})()
+</script>
+</body></html>

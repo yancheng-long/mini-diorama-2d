@@ -23,12 +23,15 @@ var query:=LineEdit.new()
 var board:=Control.new()
 var top:=Control.new()
 var view:=Plate.new()
+var lines:=Control.new()
 var cards:=[]
 var keys:=[]
 var page:=0
 var selected:=""
 var group:="全部"
 var filter:=""
+var category:=""
+var show_rules:=false
 var hints:=[]
 var values:=[0.,0.,.50]
 var comparison:=false
@@ -42,6 +45,11 @@ var angle:=.36
 var zoom:=1.
 var mode:=0
 var row:=0
+var apartment:=0
+var plan_view:=Plate.new()
+var room:=""
+const ROOMS:={"living":"客厅","master_bed":"主卧","second_bed":"次卧","third_bed":"小卧室","hall":"过道","kitchen":"厨房","bath":"卫生间",
+	"balcony":"阳台","private_hall":"过厅","dining":"餐厅","foyer":"玄关"}
 var status_msg:=""
 var until:=0
 var theme_tag:=""
@@ -54,6 +62,13 @@ func _ready() -> void:
 	survey.position=Vector2(46,132)
 	survey.size=Vector2(560,438)
 	board.add_child(survey)
+	plan_view.position=survey.position
+	plan_view.size=survey.size
+	plan_view.rotation_angle=0.
+	plan_view.pitch=0.
+	plan_view.growth=1.02
+	plan_view.hide()
+	board.add_child(plan_view)
 	board.size=Vector2(1280,720)
 	board.mouse_filter=MOUSE_FILTER_IGNORE
 	board.draw.connect(_paper)
@@ -81,6 +96,11 @@ func _ready() -> void:
 	view.position=STAGE.position
 	view.size=STAGE.size
 	board.add_child(view)
+	# Keep outlines in the plate's coordinate system and clip to its edges
+	# after projection, without clamping or moving any corner on zoom.
+	lines.mouse_filter=MOUSE_FILTER_IGNORE
+	lines.draw.connect(_contacts)
+	view.add_child(lines)
 	top.size=board.size
 	top.mouse_filter=MOUSE_FILTER_IGNORE
 	top.draw.connect(_marks)
@@ -155,12 +175,20 @@ func _paper() -> void:
 	for i in Catalog.GROUPS.size():
 		var name_:String=Catalog.GROUPS[i]
 		_bar(name_,45+47*i,141,44,"group/"+name_,group==name_)
-	_txt("主题",46,193,15,SUB)
-	var x:=93
-	for topic in Catalog.TOPICS:
-		_bar(topic,x,174,81,"topic/"+topic,theme_tag==topic)
-		x+=86
-	_txt("空格并选   |  或",444,192,14,SUB)
+	_bar("主题",45,174,53,"topics",not show_rules)
+	_bar("交互",101,174,53,"rules",show_rules)
+	var x:=159
+	if show_rules:
+		for k in Catalog.Rules.TITLES:
+			var title:String=Catalog.Rules.TITLES[k]
+			var wide:=54 if title.length()>2 else 48
+			_bar({"loot":"物资","device":"功能","structure":"结构","ambient":"氛围"}.get(k,title),
+				x,174,wide,"class/"+k,category==k)
+			x+=wide+3
+	else:
+		for topic in Catalog.TOPICS:
+			_bar(topic,x,174,90,"topic/"+topic,theme_tag==topic)
+			x+=95
 	_txt("筛选",46,228,15,SUB)
 	for i in STATUS.size():
 		_bar(STATUS[i],93+i*59,209,54,"filter/"+STATUS[i],(filter=="" and not i) or filter==STATUS[i])
@@ -195,27 +223,86 @@ func _paper() -> void:
 
 
 func _plan_page() -> void:
-	_txt("青禾里   /   留灯的人",45,112,20,INK,228)
+	_txt("青禾里   /   留灯的人",45,112,20,INK,207)
+	if not survey.featured.is_empty():
+		_bar(str(survey.featured.unit)+" 室",254,91,74,"featured",apartment==survey.featured.unit and survey.chosen==survey.featured.house)
 	for i in 4:
-		_bar(["全图","院落","据点","桥面"][i],335+i*70,91,63,"jump/"+str(i))
+		_bar(["全图","院落","据点","桥面"][i],335+i*55,91,50,"jump/"+str(i))
+	if survey.places.has("house/arcade"):
+		_bar("4号楼",555,91,54,"arcade",survey.chosen.get("id")=="house/arcade")
 	_swatch(Rect2(survey.position,survey.size).grow(3),PAPER,INK)
 	var p:Dictionary=survey.chosen
 	if p.is_empty():
 		_txt("点击场地中的物件，右页查看素材",45,601,16,RUST)
 	else:
-		_txt(p.token,45,601,16,RUST,362)
+		_txt(p.token+("/"+str(apartment) if apartment else ""),45,601,16,RUST,362)
 		_txt("坐标   %d, %d"%[p.pos.x,p.pos.y],408,601,16,INK,200,HORIZONTAL_ALIGNMENT_RIGHT)
 		_bar("定位",45,621,61,"focus/0")
 		_bar("上一个",111,621,80,"focus/-1")
 		_bar("下一个",195,621,80,"focus/1")
 		_bar("复制位置",283,621,88,"location")
-		_txt("%d  处同款"%survey.places[p.id].size(),386,640,15,SUB,216,HORIZONTAL_ALIGNMENT_RIGHT)
-	_txt("单击查看    ·    拖动平移    ·    滚轮缩放",45,673,15,SUB)
-	_txt("左页按实际占地制图",381,673,14,SUB,226,HORIZONTAL_ALIGNMENT_RIGHT)
+		if p.has("house"):
+			_bar("查看 "+str(p.unit)+" 室",381,621,105,"owner")
+		_txt("%d  处同款"%survey.places[p.id].size(),490,640,15,SUB,112,HORIZONTAL_ALIGNMENT_RIGHT)
+	if apartment:
+		_txt("点选房间放大   ·   再次点击查看整户",45,673,15,SUB)
+		_txt("Esc   返回上一级",381,673,14,SUB,226,HORIZONTAL_ALIGNMENT_RIGHT)
+	else:
+		_txt("单击查看    ·    拖动平移    ·    滚轮缩放",45,673,15,SUB)
+		_txt("左页按实际占地制图",381,673,14,SUB,226,HORIZONTAL_ALIGNMENT_RIGHT)
 	_stage()
 
 
+func _unit(uid:int) -> void:
+	var home:Dictionary=survey.chosen.entry
+	apartment=uid
+	room=""
+	zoom=1.
+	if uid==0: view.bind(home,row)
+	else:
+		row=uid/100
+		var single:Dictionary=home.flats[uid]
+		plan_view.bind(single)
+		plan_view.layout()
+		plan_view.refresh()
+		view.bind(single)
+
+
+func _room_at(cursor:Vector2) -> String:
+	var at:=(cursor-plan_view.position-plan_view.pivot)/plan_view.factor
+	for key:String in plan_view.model.rooms:
+		if plan_view.model.rooms[key].has_point(at): return key
+	return ""
+
+
+func _room(key:String) -> void:
+	room=key
+	zoom=1.
+	view.flat=false
+	angle=-.15
+	var unit:=plan_view.model
+	if room=="":
+		view.bind(unit)
+		return
+	var e:=preload("res://scripts/hand/gallery_plans.gd").section(unit,room)
+	e.label="%d 室   ·   %s"%[apartment,ROOMS.get(room,room)]
+	angle={"bath":-.39,"master_bed":-1.26,"balcony":-.36}.get(room,-.2)
+	view.bind(e)
+
+
+func _inspect(ref:Dictionary) -> void:
+	_locate(ref.house)
+	survey.center=ref.house.pos
+	survey.magnify=1.52
+	zoom=1.
+	angle=-.15
+	view.flat=false
+	_unit(ref.unit)
+	if ref.has("room"): _room(ref.room)
+
+
 func _locate(chosen:Dictionary) -> void:
+	apartment=0
 	survey.chosen=chosen
 	survey.queue_redraw()
 	if not chosen.is_empty():
@@ -243,6 +330,7 @@ func _turn_page(to_plan:bool) -> void:
 		if target<0:
 			group="全部"
 			filter=""
+			category=""
 			query.text=""
 			theme_tag=""
 			keys=catalog.search("")
@@ -295,31 +383,80 @@ func _stage() -> void:
 		_swatch(Rect2(x,508,values[i]*165,4),LAKE)
 		_swatch(Rect2(x+values[i]*165-4,502,9,16),RUST,Color("723520"))
 		hints.append([Rect2(x-5,500,175,20),"slide/"+str(i)])
-	var paired:bool=e.mode in ["建筑方案","商铺方案"]
-	var style:="外观" if row==0 else ("室内" if e.sets.size()==2 else "%d 楼"%row)
+	var book:Dictionary=survey.chosen.entry if apartment else e
+	var paired:bool=book.mode in ["建筑方案","商铺方案"]
+	var style:="外观" if row==0 else ("室内" if book.mode=="商铺方案" else "%d 楼"%row)
 	_txt(style if paired else "式样",662,551,15,SUB)
 	_bar("‹",708,531,35,"row_prev")
-	_txt("%d / %d"%[row+1,e.sets.size()],745,550,15,INK,70,HORIZONTAL_ALIGNMENT_CENTER)
+	_txt("%d / %d"%[row+1,book.sets.size()],745,550,15,INK,70,HORIZONTAL_ALIGNMENT_CENTER)
 	_bar("›",816,531,35,"row_next")
 	_bar("分层",868,531,67,"explode",view.pitch>.85)
-	_txt("拖动旋转   ·   滚轮缩放",943,551,15,SUB,284,HORIZONTAL_ALIGNMENT_RIGHT)
+	if book.has("flats") and row>0:
+		_bar("整层",954,531,75,"unit/0",not apartment)
+		var n:=3 if book.flats.has(row*100+3) else 2
+		var dx:=66 if n==3 else 99
+		for i in n:
+			var uid:=row*100+i+1
+			if book.flats.has(uid):
+				_bar("%d 室"%uid,1037+dx*i,531,dx-6,"unit/"+str(uid),apartment==uid)
+	else:
+		_txt("拖动旋转   ·   滚轮缩放",943,551,15,SUB,284,HORIZONTAL_ALIGNMENT_RIGHT)
 	board.draw_line(Vector2(661,570),Vector2(1230,570),Color("b9ad8f"))
 	_txt("%s   /   %s     %d 片     %d × %d     贴图估算 %.2f MB"%[e.material,e.mount,view.cells.size(),e.size.x,e.size.y,e.memory/1048576.],663,596,16)
-	var size_:String="%.1f × %.1f"%[e.body.x,e.body.y] if e.body.x else "无独立碰撞"
+	var size_:String="%.1f × %.1f"%[e.body.x,e.body.y]
+	if view.contacts.is_empty(): size_="无独立碰撞"
+	elif not e.body.x: size_="%d 处支撑"%view.contacts.size()
+	elif view.contacts.size()>1: size_+="   ·   %d 处碰撞"%view.contacts.size()
 	_txt("占地   "+size_+"     关卡直接引用   "+str(catalog.used.get(e.id,0)),663,624,15,SUB)
-	_txt(status_msg if status_msg else str(e.tags).trim_prefix(str(e.id).to_lower()).strip_edges(),663,657,15,RUST,563)
+	if show_rules and not survey.visible and status_msg.is_empty():
+		var rule:Dictionary=e.interaction
+		_swatch(Rect2(662,636,84,30),LAKE if rule.kind!="missing" else RUST)
+		_txt(Catalog.Rules.TITLES[rule.kind],662,657,16,PAPER,84,HORIZONTAL_ALIGNMENT_CENTER)
+		var label:=Catalog.Rules.summary(rule)
+		if label.is_empty(): label="无独立操作" if rule.kind!="missing" else "请补充分类"
+		elif rule.kind=="loot" and e.id.begins_with("room/"): label="预留拾取   ·   尚未绑定物资"
+		elif rule.kind!="ambient": label="预设   "+label
+		_txt(label,757,657,14 if FONT.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>466 else 15,RUST,472)
+	else:
+		_txt(status_msg if status_msg else str(e.tags).trim_prefix(str(e.id).to_lower()).strip_edges(),663,657,15,RUST,563)
+
+
+func _contacts() -> void:
+	if selected.is_empty() or not view.collision or view.flat: return
+	var width:=1.25 if view.contacts.size()>8 else 2.
+	lines.draw_set_transform(view.pivot,view.rotation_angle,Vector2.ONE*view.factor)
+	for i in view.contacts.size():
+		var rect:Rect2=view.contacts[i]
+		if view.contact_angles.has(i):
+			var at:Vector2=view.pivot+rect.get_center().rotated(view.rotation_angle)*view.factor
+			lines.draw_set_transform(at,view.rotation_angle+view.contact_angles[i],Vector2.ONE*view.factor)
+			lines.draw_rect(Rect2(-rect.size*.5,rect.size),GOLD,false,width/view.factor)
+			lines.draw_set_transform(view.pivot,view.rotation_angle,Vector2.ONE*view.factor)
+		else:
+			lines.draw_rect(rect,GOLD,false,width/view.factor)
+
+
+func _floor_marks() -> void:
+	var pointed:=_room_at(current)
+	var corner:=plan_view.position+plan_view.pivot
+	top.draw_string(FONT,Vector2(61,161),"%d 室"%apartment,HORIZONTAL_ALIGNMENT_LEFT,-1,19,PAPER)
+	for key:String in plan_view.model.rooms:
+		var r:Rect2=plan_view.model.rooms[key]
+		var box:=Rect2(corner+r.position*plan_view.factor,r.size*plan_view.factor)
+		var highlight:=key==room or key==pointed
+		if highlight:
+			top.draw_rect(box,Color(GOLD,.12))
+			top.draw_rect(box,GOLD if room==key else PAPER,false,2.)
+		var title:String=ROOMS.get(key,key)
+		var width:=FONT.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+12
+		var pos:=(box.get_center()-Vector2(width*.5,11)).round()
+		top.draw_rect(Rect2(pos,Vector2(width,22)),GOLD if highlight else Color("172721d9"))
+		top.draw_string(FONT,pos+Vector2(0,16),title,HORIZONTAL_ALIGNMENT_CENTER,width,15,INK if highlight else PAPER)
 
 
 func _marks() -> void:
 	if selected.is_empty(): return
-	var origin:=STAGE.position+view.pivot
-	var e:Dictionary=view.model
-	if view.collision and not view.flat and e.body.x:
-		var size_:Vector2=e.body*view.factor*.5
-		var points:=PackedVector2Array()
-		for p in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1),Vector2(-1,-1)]:
-			points.append((origin+(size_*p).rotated(angle)).clamp(STAGE.position,STAGE.end))
-		top.draw_polyline(points,GOLD,2.)
+	if plan_view.visible: _floor_marks()
 	if comparison and not view.flat:
 		var x:=STAGE.position.x+STAGE.size.x*divider
 		top.draw_line(Vector2(x,120),Vector2(x,425),Color("ffedb7"),2.)
@@ -332,7 +469,7 @@ func _marks() -> void:
 
 func _reload() -> void:
 	page=0
-	keys=catalog.search(query.text,group,filter)
+	keys=catalog.search(query.text,group,filter,category)
 	_page(0)
 
 
@@ -352,6 +489,7 @@ func _page(delta:int) -> void:
 
 
 func _select(i:int) -> void:
+	apartment=0
 	view.visible=i<keys.size()
 	selected=keys[i] if view.visible else ""
 	row=0
@@ -361,6 +499,12 @@ func _select(i:int) -> void:
 
 
 func _refresh() -> void:
+	var show_plan:=apartment!=0 and survey.visible
+	plan_view.visible=show_plan
+	if not show_plan: room=""
+	if survey.indoor!=show_plan:
+		survey.indoor=show_plan
+		survey.queue_redraw()
 	if selected!="":
 		view.rotation_angle=angle
 		view.growth=zoom
@@ -369,6 +513,7 @@ func _refresh() -> void:
 		view.mark_split=(board.position.x+(STAGE.position.x+divider*STAGE.size.x)*scale_ui)/maxf(size.x,1.) if comparison else -1.
 		view.layout()
 		view.refresh()
+	lines.queue_redraw()
 	board.queue_redraw()
 	top.queue_redraw()
 
@@ -389,19 +534,37 @@ func _act(key:String) -> void:
 	query.release_focus()
 	match cmd:
 		"index","map": _turn_page(cmd=="map")
+		"featured": _inspect(survey.featured)
+		"owner": _inspect(survey.chosen)
+		"unit": _unit(int(arg))
 		"jump":
+			if apartment: _unit(0)
 			survey.center=[survey.limits.get_center(),Vector2(-70,-65),Vector2(136,16),Vector2(599,458)][int(arg)]
 			survey.magnify=[.19,.52,1.47,.89][int(arg)]
 			survey.queue_redraw()
 		"location":
-			DisplayServer.clipboard_set(survey.chosen.token)
-			status_msg="已复制位置    "+survey.chosen.token
+			var path:String=survey.chosen.token+("/"+str(apartment) if apartment else "")
+			DisplayServer.clipboard_set(path)
+			status_msg="已复制位置    "+path
 			until=Time.get_ticks_msec()+2200
+		"arcade":
+			_locate(survey.focus_site("house/arcade"))
+			zoom=1.
+			angle=-.22
+			view.flat=false
 		"focus": _locate(survey.focus(selected,true,int(arg)))
 		"select": _select(page*N+int(arg))
 		"prev": _page(-1)
 		"next": _page(1)
+		"topics","rules":
+			show_rules=cmd=="rules"
+			if not show_rules: category=""
+			_reload()
+		"class":
+			category="" if category==arg else arg
+			_reload()
 		"clear","topic":
+			category=""
 			filter=""
 			group="全部"
 			query.text=arg
@@ -414,6 +577,7 @@ func _act(key:String) -> void:
 			group=arg
 			_reload()
 		"reset":
+			if room!="": _room("")
 			zoom=1.
 			angle=.36
 			values=[0.,0.,.50]
@@ -427,9 +591,13 @@ func _act(key:String) -> void:
 			comparison=false
 		"row_next","row_prev":
 			if selected.is_empty(): return
-			var e:Dictionary=view.model
+			var e:Dictionary=survey.chosen.entry if apartment else view.model
 			row=posmod(row+(1 if cmd=="row_next" else -1),e.sets.size())
-			view.bind(e,row)
+			var uid:=row*100+apartment%100
+			if apartment and e.flats.has(uid): _unit(uid)
+			else:
+				apartment=0
+				view.bind(e,row)
 		"weather": mode=int(arg)
 		"compare":
 			comparison=not comparison
@@ -475,7 +643,11 @@ func _drag() -> void:
 func _input(event:InputEvent) -> void:
 	if event is InputEventKey and event.pressed:
 		if survey.visible:
-			if event.keycode==KEY_ESCAPE: _turn_page(false)
+			if event.keycode==KEY_ESCAPE:
+				if room!="": _room("")
+				elif apartment: _unit(0)
+				else: _turn_page(false)
+				_refresh()
 			elif event.keycode in [KEY_LEFT,KEY_RIGHT] and not survey.chosen.is_empty():
 				_act("focus/1" if event.keycode==KEY_RIGHT else "focus/-1")
 			return
@@ -493,7 +665,9 @@ func _input(event:InputEvent) -> void:
 	current=(event.position-board.position)/scale_ui
 	if event is InputEventMouseMotion:
 		if drag!="": _drag()
-		else: board.queue_redraw()
+		else:
+			board.queue_redraw()
+			if apartment: top.queue_redraw()
 		return
 	if not event is InputEventMouseButton: return
 	if not event.pressed:
@@ -504,6 +678,12 @@ func _input(event:InputEvent) -> void:
 			drag=""
 		return
 	if survey.visible and Rect2(survey.position,survey.size).has_point(current):
+		if apartment:
+			if event.button_index==MOUSE_BUTTON_LEFT:
+				var target:=_room_at(current)
+				_room("" if target==room else target)
+				_refresh()
+			return
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
 				survey.zoom_at(current-survey.position,1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1)

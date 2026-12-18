@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>铺装与草地过渡</title>
+<style>:root{--background:#faf8f1;--foreground:#253b37;--viz-series-1:#247c77;--viz-series-2:#c57235}body{margin:24px auto;padding:0 16px;max-width:1040px;background:var(--background);color:var(--foreground);font:16px/1.6 system-ui,sans-serif}a{color:var(--viz-series-1)}button,select{font:inherit}</style><body>
+<a href="index.html">返回工具目录</a>
+<div id="paving-to-meadow">
+  <style>
+    #paving-to-meadow .ground-patch {
+      width:100%;display:block;image-rendering:pixelated;margin:10px 0 12px;
+      --brick:color-mix(in srgb,light-dark(#b86c4b,#aa674e) 96%,var(--background));
+      --clay:color-mix(in srgb,light-dark(#956642,#865d3f) 96%,var(--background));
+      --leaf:color-mix(in srgb,light-dark(#64834a,#567740) 96%,var(--background));
+    }
+    #paving-to-meadow .ground-stat {display:flex;flex-wrap:wrap;align-items:center;gap:6px 15px;margin:10px 0 6px}
+    #paving-to-meadow .ground-stat span{display:inline-flex;align-items:center;gap:5px}
+    #paving-to-meadow .ground-stat i{width:11px;height:11px}
+    #paving-to-meadow .ground-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+    #paving-to-meadow .ground-head{margin-right:72px}
+  </style>
+  <h3 class="ground-head">砖地、泥土与草地 · 像素遮罩示意</h3>
+  <div class="ground-stat tabular-nums text-small" aria-live="polite">
+    <span><i aria-hidden="true"></i><output></output></span>
+    <span><i aria-hidden="true"></i><output></output></span>
+    <span><i aria-hidden="true"></i><output></output></span>
+  </div>
+  <canvas width="240" height="78" class="ground-patch" role="img" aria-label="从铺砖路面过渡到裸露土壤和成片草丛的俯视示意"></canvas>
+  <div class="ground-foot">
+    <label class="form-label" for="ground-spread">覆盖进度　<output class="tabular-nums" id="ground-value" for="ground-spread">50%</output></label>
+    <label class="form-check form-switch">
+      <input type="checkbox" class="form-check-input" id="ground-mask">
+      <span class="form-check-label">只看材质分区</span>
+    </label>
+  </div>
+  <input id="ground-spread" class="form-range" type="range" min="0" max="100" value="50" step="1">
+  <script>
+  (function(){
+    const host=document.getElementById('paving-to-meadow');
+    const $=sel=>host.querySelector(sel),canvas=$('canvas'),w=canvas.width,h=canvas.height;
+    const ctx=canvas.getContext('2d',{alpha:false}), pixels=ctx.createImageData(w,h);
+    const range=$('#ground-spread'),mask=$('#ground-mask'),value=$('#ground-value');
+    const swatches=Array.from(host.querySelectorAll('i')),stats=Array.from(host.querySelectorAll('.ground-stat output'));
+    const names=['砖地','泥土','草地'];
+    const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+    function dot(x,y,k=0){
+      let n=Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(k,83492791);
+      n=Math.imul(n^(n>>>16),0x7feb352d);
+      n=Math.imul(n^(n>>>15),0x846ca68b);
+      return ((n^(n>>>16))>>>0)/4294967296;
+    }
+    function patch(x,y,d,k){
+      const a=Math.floor(x/d),b=Math.floor(y/d);
+      let f=x/d-a,g=y/d-b;
+      f=f*f*(3-2*f);g=g*g*(3-2*g);
+      return (dot(a,b,k)*(1-f)+dot(a+1,b,k)*f)*(1-g)+(dot(a,b+1,k)*(1-f)+dot(a+1,b+1,k)*f)*g;
+    }
+    const n=w*h,soilAt=new Float32Array(n),grassAt=new Float32Array(n),surfaces=Array.from({length:3},()=>new Float32Array(n));
+    const [brick,dirt,leaf]=surfaces;
+    const index=(x,y)=>y*w+x;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=index(x,y),row=Math.floor((y+2)/8),u=x+5+row%2*8;
+      const bx=u%16,by=(y+2)%8,block=Math.floor(u/16);
+      const seam=bx===0||by===0,edge=bx===1||bx===15||by===1||by===7;
+      const rough=dot(x,y,5),region=patch(x,y,28,5)-.5,grain=patch(x,y,4,3)-.5;
+      const chip=edge&&rough<.085;
+      const groove=seam||chip;
+      const hue=dot(block,row,9)-.5;
+      let face=.96+hue*.37+region*.26+grain*.13+(rough-.5)*.115;
+      if(by===1||bx===1)face+=.18;
+      if(by===7||bx===15)face-=.2;
+      if(dot(x,y,8)<.013)face-=.17;
+      brick[i]=groove?.50+rough*.12+region*.15:face;
+      dirt[i]=.94+region*.36+grain*.44+(rough-.5)*.24+(patch(x,y,10,12)-.5)*.34;
+      leaf[i]=.96+region*.68+grain*.31+(patch(x,y,8,7)-.5)*.45+(dot(x,y,14)-.5)*.25;
+      const mass=(patch(x,y,23,21)-.5)*.39+(patch(x,y,8,13)-.5)*.16+(patch(x,y,3,17)-.5)*.075;
+      const field=.5+.53*(.5-x/(w-1))+.095*(y/h-.5)+mass;
+      const erode=(groove?.048:edge?.012:0)+(rough-.5)*.042;
+      soilAt[i]=clamp(field-.054-erode,.008,.88);
+      grassAt[i]=clamp(Math.max(soilAt[i]+.012,field+.055+(patch(x,y,6,4)-.5)*.132+(dot(x,y,8)-.5)*.057-(groove?.02:0)),.055,.992);
+    }
+    for(let y=3;y<h-2;y++)for(let x=2;x<w-2;x++){
+      const i=index(x,y),r=dot(x,y,20);
+      if(r<.018){
+        dirt[i]=1.32;dirt[i+1]=r<.009?1.15:.83;dirt[i+w]=.61;
+        if(r<.006){dirt[i-1]=1.08;dirt[i+w+1]=.68}
+      }
+      if(dot(x,y,1)<.085){
+        const s=dot(x,y,42)>.5?1:-1;
+        leaf[i]*=.69;leaf[i-w]*=1.15;leaf[i-w*2+s]*=1.34;
+        if(r<.37){leaf[i-w-s]*=1.25;leaf[i+1]*=.86}
+      }
+    }
+    const colors=['--brick','--clay','--leaf'],keys=['--viz-series-1','--viz-series-2','--viz-series-3'];
+    function palette(){
+      const bank=mask.checked?keys:colors;
+      const computed=getComputedStyle(canvas);
+      return bank.map((key,k)=>{
+        swatches[k].style.backgroundColor='var('+key+')';
+        swatches[k].style.backgroundColor=computed.getPropertyValue(key);
+        ctx.fillStyle=getComputedStyle(swatches[k]).backgroundColor;
+        ctx.fillRect(0,0,1,1);
+        return ctx.getImageData(0,0,1,1).data.slice(0,3);
+      });
+    }
+    let pal,types=new Uint8Array(n);
+    function paint(refresh){
+      if(refresh||!pal)pal=palette();
+      const stage=Number(range.value)/100,cnt=[0,0,0],flat=mask.checked;
+      for(let i=0;i<n;i++){
+        const t=stage>=grassAt[i]?2:stage>=soilAt[i]?1:0;
+        types[i]=t;cnt[t]++;
+      }
+      for(let i=0;i<n;i++){
+        const t=types[i],k=i*4,c=pal[t];
+        let tone=flat?1:surfaces[t][i];
+        if(!flat&&t===1&&i>w&&types[i-w]!==1)tone*=.76;
+        if(!flat&&t===2&&i>=w&&types[i-w]!==2)tone*=1.19;
+        if(!flat&&t===0&&i+w<n&&types[i+w]===1)tone*=.91;
+        const sun=flat?0:Math.max(0,tone-1)*44;
+        pixels.data[k]=c[0]*tone+sun;
+        pixels.data[k+1]=c[1]*tone+sun*.78;
+        pixels.data[k+2]=c[2]*tone+sun*.28;
+        pixels.data[k+3]=255;
+      }
+      ctx.putImageData(pixels,0,0);
+      value.textContent=range.value+'%';
+      const pct=cnt.map(v=>v*100/n),whole=pct.map(Math.floor);
+      const seq=[0,1,2].sort((a,b)=>(pct[b]-whole[b])-(pct[a]-whole[a]));
+      const leftover=100-whole[0]-whole[1]-whole[2];
+      for(let i=0;i<leftover;i++)whole[seq[i]]++;
+      stats.forEach((el,j)=>{el.textContent=names[j]+' '+whole[j]+'%'});
+      canvas.setAttribute('aria-label',(flat?'材质分区示意':'地面像素示意')+'，'+stats.map(el=>el.textContent).join('，'));
+    }
+    function remember(){
+      window.openai?.setWidgetState?.({modelContent:{coverage:Number(range.value)},privateContent:{zones:mask.checked}})?.catch(()=>{});
+    }
+    function restore(state){
+      const p=state?.modelContent?.coverage;
+      if(Number.isInteger(p)&&p>=0&&p<=100)range.value=String(p);
+      if(typeof state?.privateContent?.zones==='boolean')mask.checked=state.privateContent.zones;
+      paint(true);
+    }
+    range.addEventListener('input',()=>paint(false));
+    range.addEventListener('change',()=>{paint(false);remember()});
+    mask.addEventListener('change',()=>{paint(true);remember()});
+    window.addEventListener('openai:set_globals',e=>{
+      const g=e.detail?.globals;
+      if(g?.widgetState)restore(g.widgetState);else paint(true);
+    });
+    window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener('change',()=>paint(true));
+    restore(window.openai?.widgetState);
+  })();
+  </script>
+</div>
+</body></html>

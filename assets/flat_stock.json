@@ -1,0 +1,413 @@
+{
+  "slices": 24,
+  "pieces": {
+    "kilim": {
+      "name": "菱纹门垫",
+      "row": 0,
+      "size": [
+        15,
+        10,
+        1
+      ],
+      "mount": "floor",
+      "material": "织物",
+      "tags": "玄关 脚垫 地毯"
+    },
+    "throw": {
+      "name": "条纹披毯与靠垫",
+      "row": 1,
+      "size": [
+        11,
+        13,
+        6
+      ],
+      "mount": "fixture",
+      "material": "织物",
+      "tags": "沙发 客厅 搬家 抱枕 毛毯"
+    },
+    "novels": {
+      "name": "散开的书与眼镜",
+      "row": 2,
+      "size": [
+        12,
+        8,
+        3
+      ],
+      "mount": "floor",
+      "material": "纸张",
+      "tags": "客厅 书本 裁缝 纸页"
+    },
+    "supper": {
+      "name": "两席未收的晚饭",
+      "row": 3,
+      "size": [
+        12,
+        16,
+        4
+      ],
+      "mount": "fixture",
+      "material": "陶瓷",
+      "tags": "餐桌 餐具 饭碗 碟子 茶缸 客厅"
+    },
+    "key_tray": {
+      "name": "钥匙碟与留言",
+      "row": 4,
+      "size": [
+        12,
+        5,
+        3
+      ],
+      "mount": "fixture",
+      "material": "陶瓷",
+      "tags": "玄关 柜子 信封 字条 钥匙"
+    },
+    "portraits": {
+      "name": "一家人的旧相框",
+      "row": 5,
+      "size": [
+        18,
+        2,
+        10
+      ],
+      "mount": "wall",
+      "material": "木作",
+      "tags": "客厅 墙面 合影 风景 挂画 相片"
+    },
+    "fan": {
+      "name": "老式落地扇",
+      "row": 6,
+      "size": [
+        10,
+        7,
+        19
+      ],
+      "mount": "ground",
+      "material": "金属",
+      "tags": "电扇 家电 客厅 旧式"
+    },
+    "pot": {
+      "name": "红搪瓷汤锅",
+      "row": 7,
+      "size": [
+        8,
+        5,
+        5
+      ],
+      "mount": "fixture",
+      "material": "金属",
+      "tags": "厨房 炉灶 锅具 餐具"
+    },
+    "pantry": {
+      "name": "调料架和碗碟",
+      "row": 8,
+      "size": [
+        10,
+        4,
+        5
+      ],
+      "mount": "fixture",
+      "material": "陶瓷",
+      "tags": "厨房 餐具 罐子 瓶"
+    },
+    "basin_set": {
+      "name": "牙杯与香皂",
+      "row": 9,
+      "size": [
+        3,
+        6,
+        5
+      ],
+      "mount": "fixture",
+      "material": "陶瓷",
+      "tags": "卫生间 洗手台 洗漱 洗浴"
+    },
+    "mirror": {
+      "name": "圆角浴室镜",
+      "row": 10,
+      "size": [
+        11,
+        2,
+        13
+      ],
+      "mount": "wall",
+      "material": "玻璃",
+      "tags": "卫生间 家居 梳妆 镜子"
+    },
+    "towels": {
+      "name": "铜杆与两条毛巾",
+      "row": 11,
+      "size": [
+        13,
+        3,
+        12
+      ],
+      "mount": "wall",
+      "material": "织物",
+      "tags": "卫生间 毛巾 浴巾 挂钩"
+    },
+    "bath_mat": {
+      "name": "棉织脚垫",
+      "row": 12,
+      "size": [
+        12,
+        7,
+        1
+      ],
+      "mount": "floor",
+      "material": "织物",
+      "tags": "浴室 卫生间 防滑垫"
+    },
+    "open_rail": {
+      "name": "敞开的衣柜滑门",
+      "row": 13,
+      "size": [
+        23,
+        2,
+        21
+      ],
+      "mount": "fixture",
+      "material": "木作",
+      "tags": "衣柜 卧室 挂衣 敞开 收纳"
+    },
+    "quilt": {
+      "name": "掀开的拼布被",
+      "row": 14,
+      "size": [
+        19,
+        8,
+        3
+      ],
+      "mount": "fixture",
+      "material": "织物",
+      "tags": "主卧 卧室 床品 被子 格纹"
+    },
+    "threads": {
+      "name": "针线筐",
+      "row": 15,
+      "size": [
+        9,
+        7,
+        7
+      ],
+      "mount": "ground",
+      "material": "藤编",
+      "tags": "次卧 裁缝 手作 缝纫 工具 收纳"
+    },
+    "pattern": {
+      "name": "散落的裁衣纸样",
+      "row": 16,
+      "size": [
+        15,
+        11,
+        2
+      ],
+      "mount": "floor",
+      "material": "纸张",
+      "tags": "次卧 裁缝 布料 纸样 剪刀"
+    },
+    "dress": {
+      "name": "挂着的枣红大衣",
+      "row": 17,
+      "size": [
+        10,
+        3,
+        19
+      ],
+      "mount": "wall",
+      "material": "织物",
+      "tags": "玄关 裁缝 衣架 外套 大衣"
+    },
+    "basket": {
+      "name": "脏衣篮与换洗衣物",
+      "row": 18,
+      "size": [
+        9,
+        8,
+        11
+      ],
+      "mount": "ground",
+      "material": "藤编",
+      "tags": "洗衣 洗衣机 布料 卫生间 阳台"
+    },
+    "curtain": {
+      "name": "扎起的细格窗帘",
+      "row": 19,
+      "size": [
+        22,
+        3,
+        22
+      ],
+      "mount": "wall",
+      "material": "织物",
+      "tags": "卧室 窗户 布料 裁缝"
+    },
+    "dried_stems": {
+      "name": "搪瓷瓶与干花",
+      "row": 20,
+      "size": [
+        6,
+        5,
+        10
+      ],
+      "mount": "fixture",
+      "material": "陶瓷",
+      "tags": "玄关 小花瓶 窗台 植物 花草"
+    },
+    "key_dish": {
+      "name": "玄关钥匙碟",
+      "row": 21,
+      "size": [
+        5,
+        5,
+        3
+      ],
+      "mount": "fixture",
+      "material": "陶瓷",
+      "tags": "门厅 钥匙"
+    },
+    "letter": {
+      "name": "泛黄留言条",
+      "row": 22,
+      "size": [
+        6,
+        4,
+        2
+      ],
+      "mount": "fixture",
+      "material": "纸张",
+      "tags": "玄关 便笺 信封"
+    },
+    "booklet": {
+      "name": "旧蓝皮小册",
+      "row": 23,
+      "size": [
+        4,
+        7,
+        3
+      ],
+      "mount": "floor",
+      "material": "纸张",
+      "tags": "客厅 旧书"
+    },
+    "reading": {
+      "name": "摊开的书与眼镜",
+      "row": 24,
+      "size": [
+        8,
+        6,
+        3
+      ],
+      "mount": "floor",
+      "material": "纸张",
+      "tags": "客厅 阅读 眼镜"
+    },
+    "paper_pattern": {
+      "name": "纸样和布头",
+      "row": 25,
+      "size": [
+        15,
+        10,
+        2
+      ],
+      "mount": "floor",
+      "material": "纸张",
+      "tags": "次卧 裁缝 布料 纸样"
+    },
+    "sewing_tool": {
+      "name": "裁衣软尺",
+      "row": 26,
+      "size": [
+        6,
+        3,
+        1
+      ],
+      "mount": "floor",
+      "material": "织物",
+      "tags": "裁缝 工具 软尺"
+    },
+    "receipt": {
+      "name": "卷边的购货单",
+      "row": 27,
+      "size": [
+        5,
+        6,
+        2
+      ],
+      "mount": "fixture",
+      "material": "纸张",
+      "tags": "收据 账单 厨房"
+    },
+    "tickets": {
+      "name": "两枚旧车票",
+      "row": 28,
+      "size": [
+        7,
+        5,
+        2
+      ],
+      "mount": "floor",
+      "material": "纸张",
+      "tags": "车票 卧室 票根"
+    },
+    "parcel": {
+      "name": "打包清单与包裹",
+      "row": 29,
+      "size": [
+        12,
+        7,
+        5
+      ],
+      "mount": "fixture",
+      "material": "纸张",
+      "tags": "客厅 茶几 纸箱 行李 搬家"
+    },
+    "suitcase": {
+      "name": "敞开的行李箱与衣物",
+      "row": 30,
+      "size": [
+        14,
+        12,
+        6
+      ],
+      "mount": "fixture",
+      "material": "织物",
+      "tags": "主卧 床上 行李 旅行箱 换洗"
+    },
+    "machine": {
+      "name": "缝纫机与布料",
+      "row": 31,
+      "size": [
+        18,
+        9,
+        10
+      ],
+      "mount": "fixture",
+      "material": "金属",
+      "tags": "书桌 次卧 裁缝 衣料 手作"
+    },
+    "lounge_rug": {
+      "name": "客厅大地毯",
+      "row": 32,
+      "size": [
+        34,
+        24,
+        1
+      ],
+      "mount": "floor",
+      "material": "织物",
+      "tags": "客厅 茶几 地毯"
+    },
+    "table_set": {
+      "name": "餐桌桌旗、餐垫和一对餐椅",
+      "row": 33,
+      "size": [
+        18,
+        16,
+        9
+      ],
+      "mount": "fixture",
+      "material": "木作",
+      "tags": "客厅 餐桌 椅子 桌布"
+    }
+  }
+}

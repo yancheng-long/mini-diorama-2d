@@ -173,21 +173,33 @@ def verify_hand_sources(exe):
         ("briefs", "PASS authored dwellings"),
         ("library", "PASS library coverage"),
         ("hand_site", "PASS authored site"),
+        ("court_plan", "PASS seeded parcels"),
+        ("arcade", "PASS 24 occupied addresses"),
         ("courtyard", "PASS authored tour"),
+        ("flat", "PASS flat interactions"),
+        ("discovery", "PASS 101 discovery"),
         ("hand_save", "PASS authored unload"),
     ]:
         label = "verify_" + name
+        extra = ["--east-court"] if name == "arcade" else []
         run(exe, label, ["--headless", "--fixed-fps", "60", "--quit-after", "640",
-                         "--script", "tools/" + label + ".gd", "--", "--no-save"], expected, 180)
+                         "--script", "tools/" + label + ".gd", "--", "--no-save", *extra], expected, 180)
 
 
 def verify_hand_views(exe, name):
     views = {
         "hand": "entry clean yard camp supplies high door west east snow road bridge",
-        "plate": "default site stove house plan shop compare bank home empty",
+        "plate": ("default site east_house stove house plan shop compare bank home fridge counter empty "
+                  "ambient device flat101 bounds101 arc103 arc_bed room_living room_master_bed room_second_bed room_kitchen room_bath room_balcony"),
+        "flat": "entry living reverse master_bed wardrobe second_bed atelier kitchen bath rain balcony",
+        "focus": "plain observe lit beam flight taken atelier",
+        "house": ("street facade evening yard entrance back porch stairs1 stairs2 balcony master_bed "
+                  "second_bed third_bed bath kitchen morning living later whole turn rain night deck1 deck2"),
     }
     report = OUT / (name + "_hand.csv")
-    if report.exists() or any(any(OUT.glob(f"{name}_{key}_*.png")) for key in views):
+    house = OUT / (name + "_house.csv")
+    if report.exists() or house.exists() or (OUT / (name + "_focus.wav")).exists() or any(
+            any(OUT.glob(f"{name}_{key}_*.png")) for key in views):
         sys.exit("Give the new hand-level captures a fresh identifier.")
     run(exe, name + "_hand", ["--fixed-fps", "60", "--quit-after", "1800",
         "--script", "tools/visit_hand.gd", "--", name, "--no-save", "--measure"],
@@ -195,24 +207,33 @@ def verify_hand_views(exe, name):
     run(exe, name + "_plate", ["--fixed-fps", "60", "--quit-after", "520",
         "--script", "tools/verify_plates.gd", "--", name, "--no-save"],
         "PASS all catalogue thumbnails", 150)
+    run(exe, name + "_flat", ["--fixed-fps", "60", "--quit-after", "380",
+        "--script", "tools/verify_flat.gd", "--", name, "--no-save", "--capture"],
+        "PASS interior views", 150)
+    run(exe, name + "_focus", ["--fixed-fps", "60", "--quit-after", "640",
+        "--script", "tools/verify_discovery.gd", "--", name, "--no-save", "--capture"],
+        "PASS 101 discovery", 180)
+    run(exe, name + "_house", ["--fixed-fps", "60", "--quit-after", "1250",
+        "--script", "tools/verify_arcade.gd", "--", name, "--no-save", "--capture", "--measure"],
+        "PASS 24 occupied addresses", 235)
     for key, keys in views.items():
         for label in keys.split():
             path = OUT / f"{name}_{key}_{label}.png"
             if not path.is_file() or path.stat().st_size < 4096:
                 sys.exit("Missing hand capture " + label)
-    with report.open() as f:
-        rows = list(csv.DictReader(f))
-    scenarios = "entry camp snow bridge road door".split()
-    if Counter(row["scenario"] for row in rows) != {k:180 for k in scenarios}:
-        sys.exit("Incomplete hand-level route")
-    # These additional stationary views report frame costs independently.
-    # All existing moving routes and limits continue to run below.
-    for label in scenarios:
-        samples = [int(row["us"])/1000 for row in rows if row["scenario"] == label]
-        q = statistics.quantiles(samples, n=100, method="inclusive")
-        print(f"hand {label}: P50 {q[49]:.2f} P95 {q[94]:.2f} P99 {q[98]:.2f} "
-              f"max {max(samples):.2f} over16.67 {sum(x>16.67 for x in samples)}")
-    print("PASS hand measurements and all 22 captures")
+    # Report stationary views independently of the existing moving route limits.
+    for csv_path, route, count in [(report, "entry camp snow bridge road door", 180),
+                                  (house, "facade entrance stairs1 living deck1", 120)]:
+        with csv_path.open() as f:
+            rows = list(csv.DictReader(f))
+        if Counter(row["scenario"] for row in rows) != {k: count for k in route.split()}:
+            sys.exit("Incomplete hand-level route " + csv_path.name)
+        for label in route.split():
+            samples = [int(row["us"])/1000 for row in rows if row["scenario"] == label]
+            q = statistics.quantiles(samples, n=100, method="inclusive")
+            print(f"{csv_path.stem} {label}: P50 {q[49]:.2f} P95 {q[94]:.2f} P99 {q[98]:.2f} "
+                  f"max {max(samples):.2f} over16.67 {sum(x>16.67 for x in samples)}")
+    print("PASS hand measurements and all", sum(len(v.split()) for v in views.values()), "captures")
 
 
 def check_quality(name):
@@ -247,7 +268,7 @@ def check_quality(name):
                     q[98] >= 16.67 or max(samples) > 33.33 or
                     (label == route and q[94] >= 12)):
                 failed.append(label)
-    for suffix, seconds in [("_field_mix", 9), ("_devices", 14)]:
+    for suffix, seconds in [("_field_mix", 9), ("_devices", 14), ("_focus", .8)]:
         with wave.open(str(OUT / (name + suffix + ".wav")), "rb") as f:
             count = f.getnframes()
             if (f.getnchannels(), f.getsampwidth()) != (2, 2) or count <= seconds * f.getframerate():
@@ -261,7 +282,7 @@ def check_quality(name):
                 failed.append(suffix)
     if failed:
         sys.exit("Quality gate failed: " + ", ".join(failed))
-    print("PASS quality metrics. Compare matching views and listen to both mixes.")
+    print("PASS quality metrics. Compare matching views and listen to the mixes and room pickups.")
 
 
 def main():

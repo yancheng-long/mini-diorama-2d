@@ -1,5 +1,6 @@
 extends RefCounted
 ## Spatial tags for art live here. ItemCatalog tags continue to describe gameplay.
+const Rules := preload("res://scripts/hand/interaction_rules.gd")
 const Stock := preload("res://scripts/hand/stock.gd")
 const Buildings := preload("res://scripts/building_catalog.gd")
 const ROOT := "res://assets/sprites/"
@@ -99,9 +100,12 @@ func _add(id:String, label:String, group:String, role:String, layer_sets:Array,
 	var tokens := " ".join([id,label,group,role,materials,mode,mount,CONTEXT.get(role,""),tags])
 	if id=="tree_plane": tokens += " 梧桐 法桐"
 	var model:={"id":id,"label":label,"group":group,"role":role,"material":materials,"tags":tokens.to_lower(),
-		"sets":layer_sets,"body":body,"mode":mode,"mount":mount,"slices":slices,"size":size,
+		"sets":layer_sets,"body":body,"contacts":[Rect2(-body*.5,body)] if body.x>0 else [],"mode":mode,"mount":mount,"slices":slices,"size":size,
 		"bytes":bytes,"memory":memory,"code":code,"paths":known.keys()}
-	if not preview: entries[id]=model
+	if not preview:
+		model.interaction=Rules.describe(id,role,mode)
+		model.tags+=" "+Rules.words(model.interaction)
+		entries[id]=model
 	return model
 
 
@@ -123,7 +127,8 @@ func _props() -> void:
 				for i in tiers:
 					pieces.append(_layer(s.tex,s.slices,maxi(s.get("rows",1),tiers),i+row,s.get("offset",Vector2.ZERO),i*s.slices*.85))
 				variants.append(pieces)
-		_add(id, str(s.name).get_slice(" (",0),group,role,variants,s.col_size,"可摆放","地面",s.zone,int(s.has("role")))
+		var model:=_add(id, str(s.name).get_slice(" (",0),group,role,variants,s.col_size,"可摆放","地面",s.zone,int(s.has("role")))
+		model.contacts=[Stock.prop_contact(s)]
 	for k:String in Stock.archive():
 		var key := "field/"+k
 		var s:Dictionary = Stock.archive()[k]
@@ -132,20 +137,38 @@ func _props() -> void:
 		var mode := "可附着" if s.mount=="wall" else ("外观摆件" if group in ["建筑","商铺"] else "可摆放")
 		var options:=[parts.layers]
 		for row in range(1,int(s.get("rows",1))): options.append(Stock.pieces(key,row).layers)
-		_add(key,s.name,group,s.role,options,parts.body,mode,MOUNT.get(s.mount,s.mount),s.get("finish","")+" "+s.get("tags",""),1)
+		var model:=_add(key,s.name,group,s.role,options,parts.body,mode,MOUNT.get(s.mount,s.mount),s.get("finish","")+" "+s.get("tags",""),1)
+		model.contacts=Stock.contacts(parts)
 		if s.has("material"):
 			entries[key].tags=entries[key].tags.replace(entries[key].material,s.material)
 			entries[key].material=s.material
 	for k:String in Stock.Fixtures.FITTINGS:
 		var key:="trim/"+k
 		_add(key,TITLES[k],"建筑","shell",[Stock.pieces(key,0).layers],Vector2.ZERO,"可附着","外墙","窗边 装饰",2)
-	var i:=0
-	for k:String in Stock.Home.ITEMS:
-		var key:="home/"+k
-		var layers:=[]
-		for j in 3: layers.append(Stock.pieces(key,j).layers)
-		_add(key,HOME[i],"室内","home",layers,Vector2(Stock.Home.ITEMS[k]),"可摆放","地板")
-		i+=1
+	# Measure the packed rows once while opening the library. Transparent
+	# headroom above a stool must not push its preview to the bottom edge.
+	for source in [["home/",LaneResidence.FURNITURE,""],["arc/",Stock.ARCADE,"连廊 · "]]:
+		var atlas:Image=source[1].get_image()
+		var i:=0
+		for k:String in Stock.Home.ITEMS:
+			var key:String=source[0]+k
+			var pack:=Stock.pieces(key,0)
+			var layers:=[pack.layers,Stock.pieces(key,1).layers,Stock.pieces(key,2).layers]
+			var model:=_add(key,source[2]+HOME[i],"室内","home",layers,pack.body,"可摆放","地板")
+			model.active_slices=[]
+			for variant in layers:
+				model.active_slices.append(Stock.home_range(atlas,variant[0][3]))
+			i+=1
+	for k:String in Stock.rooms():
+		var key:="room/"+k
+		var part:Dictionary=Stock.rooms()[k]
+		var pack:=Stock.pieces(key,0)
+		var mode:="可附着" if part.mount in ["fixture","wall"] else "可摆放"
+		var mount:String={"fixture":"家具","wall":"内墙","floor":"地板","ground":"地板"}[part.mount]
+		var model:=_add(key,part.name,"室内","detail",[pack.layers],pack.body,mode,mount,"住宅 小区 "+part.tags,1)
+		model.tags=model.tags.replace(model.material,part.material)
+		model.material=part.material
+		model.active_slices=[Vector2i(0,int(part.size[2]))]
 
 
 func _fronts() -> void:
@@ -158,8 +181,9 @@ func _fronts() -> void:
 				_layer(s.get("upper",s.mid),32,1,0,Vector2.ZERO,68*.85),_layer(s.roof,s.slices,1,0,Vector2.ZERO,100*.85)]
 			var style:String = s.style
 			var group:="商铺" if k=="shophouse" else "建筑"
-			_add("front/"+style,TITLES.get(style,style),group,"retail" if group=="商铺" else "housing",
+			var model:=_add("front/"+style,TITLES.get(style,style),group,"retail" if group=="商铺" else "housing",
 				[layers],s.size,"分层外观","地面","可调楼层 "+k,2 if style!=k else 0)
+			model.contacts=[Rect2(s.offset-s.size*.5,s.size)]
 
 
 func _items() -> void:
@@ -171,7 +195,7 @@ func _items() -> void:
 			var n:int=s.get("hd_slices" if kind=="hd_done" else kind+"_slices",4)
 			var label:String=s.get("name",id)
 			_add(kind+"/"+id,label+{"hd":" · 近看","hd_done":" · 已完成"}.get(kind,""),"物品","item",
-				[[_layer(tex,n)]],Vector2.ZERO,"背包" if kind!="world" else "拾取物","物品",s.get("rarity",""))
+				[[_layer(tex,n)]],Vector2.ZERO,"背包" if kind!="world" else "拾取物","物品",s.get("rarity","")+" "+" ".join(s.get("tags",[])))
 
 
 func _discover(dir:String) -> void:
@@ -187,7 +211,7 @@ func _discover(dir:String) -> void:
 
 func _raw() -> void:
 	for path:String in sheets:
-		if paths.has(path) and not path.get_file().begins_with("lane_"): continue
+		if paths.has(path) and path.get_file().get_slice("_",0) not in ["lane","arc"]: continue
 		var id:=path.trim_prefix(ROOT).trim_suffix(".png")
 		var group:="图纸"
 		var role:="sheet"
@@ -199,7 +223,7 @@ func _raw() -> void:
 		elif id.begins_with("lane_market") or id.get_slice("_",0) in ["shop","barber","clinic","pharmacy","noodle"]:
 			group="商铺"
 			role="shop"
-		elif id.begins_with("apt_") or id.begins_with("lane_") or id.begins_with("bldg_"):
+		elif id.begins_with("arc_") or id.begins_with("apt_") or id.begins_with("lane_") or id.begins_with("bldg_"):
 			group="建筑"
 			role="shell"
 		elif id.begins_with("ground") or id.begins_with("terrain/"):
@@ -208,7 +232,7 @@ func _raw() -> void:
 				"flag":"石板路","pier":"木栈道","gravel":"碎石","sand":"河沙","granite":"花岗岩","brick":"砖路"}.get(id.get_file(),id)
 		elif id.get_slice("_",0) in ["cassette","vinyl","turntable","prop"]: group="物品"
 		if "occ" in id or "hover" in id: group="图纸"
-		if id=="lane_furniture": continue
+		if id in ["lane_furniture","arc_home"]: continue
 		var info:Array=sheets[path]
 		var variants:=[]
 		for row in int(info[3]): variants.append([_layer(path,int(info[2]),int(info[3]),row)])
@@ -236,6 +260,12 @@ func build(level_path:="res://levels/courtyard.json") -> void:
 				for section in building.get("sections",[{}]):
 					_reference("house/"+section.get("form",building.form))
 					for p in section.get("overlays",building.get("overlays",[])): _reference(p.asset)
+					for flat in section.get("flats",building.get("flats",{})).values():
+						var plan:Dictionary=flat if building.form=="arcade" else flat.get("interior",{})
+						for piece:String in plan.get("furniture",{}):
+							var item:Dictionary=plan.furniture[piece]
+							if piece!="table" and not item.get("remove",false): _reference(item.get("asset","home/"+piece))
+						for obj in plan.get("details",{}).values(): _reference(obj.asset)
 			for sh in r.get("shops",[]): _reference("shop/"+sh.trade)
 			for facade in r.get("fronts",[]): _reference("front/"+facade.style)
 		if level.has("terrain"):
@@ -250,7 +280,7 @@ func _reference(key:String) -> void:
 	used[key]=int(used.get(key,0))+1
 
 
-func search(query:String, group:="全部", status:="") -> Array:
+func search(query:String, group:="全部", status:="", category:="") -> Array:
 	var words:=query.to_lower().replace("，"," ").replace(","," ").replace("废弃小区","废旧小区").strip_edges()
 	for k:String in TOPICS: words=words.replace(k,TOPICS[k][0])
 	var tokens:=words.split(" ",false)
@@ -259,11 +289,12 @@ func search(query:String, group:="全部", status:="") -> Array:
 	for id:String in entries:
 		var e:Dictionary=entries[id]
 		if group!="全部" and group!=e.group: continue
+		if category!="" and category!=e.interaction.kind: continue
 		if status=="可放" and e.mode not in ["可摆放","可附着","外观摆件","分层外观","建筑方案","商铺方案","拾取物"]: continue
 		if status=="未放" and (used.has(id) or e.mode in ["待标注","源图","背包"]): continue
 		if status=="在用" and not used.has(id): continue
 		if status=="同图" and not e.paths.any(func(p):return aliases.has(p) or p in aliases.values()): continue
-		if status=="缺项" and e.mode!="待标注": continue
+		if status=="缺项" and e.mode!="待标注" and e.interaction.kind!="missing": continue
 		var score:=0
 		for word:String in tokens:
 			var matches:=false

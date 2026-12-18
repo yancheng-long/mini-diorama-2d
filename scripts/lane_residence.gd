@@ -23,7 +23,7 @@ const PROXIES := {
 	"wardrobe": preload("res://assets/sprites/lane_hover_wardrobe.png"),
 	"cabinet": preload("res://assets/sprites/lane_hover_cabinet.png"),
 }
-const DOORS := {"second_bed": "次卧门", "master_bed": "主卧门", "kitchen": "厨房门", "bath": "卫生间门"}
+const DOORS := {"second_bed": "次卧门", "master_bed": "主卧门", "kitchen": "厨房门", "bath": "卫生间门", "third_bed": "小卧室门"}
 const CORE_HALF := P.LANDING.size.x / 2
 var garden := false
 var terrace: Dictionary
@@ -50,6 +50,8 @@ const STRIP := preload("res://assets/sprites/lane_strip.png")
 const TILES := preload("res://assets/sprites/lane_tiles.png")
 var _stair_map: ImageTexture
 var _stair_image: Image
+# Book views leave this zero to show the complete cutaway.
+var wall_view:=Vector2.ZERO
 
 
 func build(plan: Dictionary) -> void:
@@ -100,44 +102,67 @@ func build(plan: Dictionary) -> void:
 			continue
 		for r in [wings[side].body,wings[side].balcony]:
 			_exterior_colliders.append(_world_rect(side == 2,r))
+	_populate_units(plan)
+
+
+func _populate_units(plan:Dictionary) -> void:
 	var item_ids := P.Layout.ITEMS.keys()
 	for uid: int in plan.homes:
 		var config: Dictionary = plan.homes[uid]
-		var east := uid % 100 == 2
+		var custom:=config.has("threshold")
+		var east := not custom and uid % 100 == 2
 		var layout: Dictionary = config.layout
-		var entry := origin + Vector2(23 if east else -23, layout.entry - P.H / 2)
+		var entry := origin + (Rect2(config.threshold).get_center() if custom else Vector2(23 if east else -23, layout.entry - P.H / 2))
 		var unit := _solid(entry, Vector2(3, 8), "%s · %d室 · %s" % [building_name, uid, P.FAMILIES[config.family]], 110)
 		unit.merge({"id": uid, "floor": uid / 100, "is_east": east, "layout": layout, "row": config.row,
 			"door_label": "%d室" % uid,
 			"story":config.story, "style": config.style, "family": config.family, "locked": false, "door_pos": entry, "door_open": false,
 			"door_angle": 0.0, "room_doors": [], "containers": []})
+		if custom:
+			unit.half=Vector2(config.threshold.size)*.5
+			unit.angle0=config.angle0
+			unit.swing=config.swing
+			unit.bay=config.bay
 		var table := _solid(_wing_local_to_world(east, config.table.x, config.table.y), Vector2(8.5, 8.5), "餐桌", 90)
 		table.merge({"unit_id": uid, "floor": uid / 100, "tex": DINING})
+		if config.has("table_angle"): table.angle=-config.table_angle if east else config.table_angle
 		table.weight = 6.0
 		unit["dining_table"] = table
 		units[uid] = unit
-		if uid >= 200:
+		if not custom and uid >= 200:
 			_dress_windows(plan,config,uid,east)
 		var walls: Array[Rect2] = []
 		for wall in layout.walls:
 			walls.append(_world_rect(east, wall))
 		_unit_wall_colliders_cache[uid] = walls
-		var all := walls.duplicate()
+		_unit_colliders_cache[uid] = walls.duplicate()
+		unit.tilted=[]
 		# Same rotated boxes for rendering, hit tests and collision. Resolve the
 		# sprite rows and mirror direction only once when building the block.
 		var parts := []
-		for key in layout.furniture:
+		var fits:Dictionary=config.get("fits",{})
+		for key:String in layout.furniture:
 			var box: Rect2i = layout.furniture[key]
-			var palette: int = config.story.trim if key in ["sofa","chair","nightstand","books","sideboard"] else config.style
-			var row: int = palette * item_ids.size() + item_ids.find(key)
-			var special: bool = key in ["cot","tea","bed"]
-			match key:
-				"cot": row = config.family
-				"tea": row = 6 + config.story.state
-				"bed": row = 9 + config.story.state
-			var turn := P.Layout.Fit.sprite_turn(key, layout.turns[key], east)
-			parts.append({"special":special,"row": row, "box": box, "turn": turn})
-			all.append(_world_rect(east, box))
+			var fit:Dictionary=fits.get(key,{})
+			var kind:String=fit.get("kind",key)
+			var palette: int = config.story.trim if kind in ["sofa","chair","nightstand","books","sideboard"] else config.style
+			var explicit_row:bool=fit.get("row",-1)>=0
+			if explicit_row: palette=fit.row
+			var row: int = palette * item_ids.size() + item_ids.find(kind)
+			var special: bool = kind in ["cot","tea","bed"] and not explicit_row
+			if special:
+				match kind:
+					"cot": row = config.family
+					"tea": row = 6 + config.story.state
+					"bed": row = 9 + config.story.state
+			var turn := P.Layout.Fit.sprite_turn(kind, layout.turns[key], east)
+			var spin:=float(fit.get("spin",0.))*(-1. if east else 1.)
+			parts.append({"id":key,"kind":kind,"special":special,"row":row,"box":box,"turn":turn,"spin":spin})
+			if is_zero_approx(spin):
+				_unit_colliders_cache[uid].append(_world_rect(east, box))
+			else:
+				var frame:=Transform2D(turn*PI*.5+spin,_world_rect(east,box).get_center())
+				register_fixture(unit,frame,Vector2(P.Layout.ITEMS[kind]))
 		unit.parts = parts
 		var zones := PackedVector4Array()
 		for r: Rect2i in layout.extensions.values() + [layout.balcony.grow(-3)]:
@@ -145,7 +170,6 @@ func build(plan: Dictionary) -> void:
 			var center := rect.get_center()
 			zones.append(Vector4(center.x, center.y, rect.size.x*.5, rect.size.y*.5))
 		unit.zones = zones
-		_unit_colliders_cache[uid] = all
 		for room in layout.doors:
 			var opening := _world_rect(east, layout.doors[room])
 			var axis := Vector2(layout.axes[room])
@@ -159,7 +183,10 @@ func build(plan: Dictionary) -> void:
 				"swing": layout.swings[room] * (-1.0 if east else 1.0)})
 			unit.room_doors.append(rd)
 		for key in P.CONTAINERS:
-			unit.containers.append(_container(key, uid, config))
+			if not layout.furniture.has(key): continue
+			var container:=_container(key, uid, config)
+			unit.containers.append(container)
+			if key=="desk": unit.desk=container
 
 
 static func _solid(pos: Vector2, half: Vector2, title: String, hp: float) -> Dictionary:
@@ -176,9 +203,11 @@ func _container(key: String, uid: int, config: Dictionary) -> Dictionary:
 		"rv_fridge" if fridge else "rv_cabinet", rect.get_center(), rect.size * .5, PROXIES[key], PROXIES[key],
 		WorldData.TEX_UI_RV_FRIDGE_HD if fridge else WorldData.TEX_UI_RV_CABINET_HD, rng,
 		config.supply.get(key,[]) if config.has("supply") else null)
-	c.merge({"unit_id": uid, "floor": uid / 100, "room": spec[0], "short_name": spec[1],
+	c.merge({"unit_id": uid, "fixture_id": key, "floor": uid / 100, "room": spec[0], "short_name": spec[1],
 		"name": "%d室 · %s" % [uid, spec[1]], "hover_tex": PROXIES[key], "hover_slices": spec[3], "world_slices": spec[3]}, true)
 	c.angle = P.Layout.Fit.sprite_turn(key, config.layout.turns[key], units[uid].is_east) * PI * .5
+	if config.has("fits") and config.fits.has(key):
+		c.angle+=config.fits[key].spin*(-1. if units[uid].is_east else 1.)
 	if config.has("supply"): return c
 	var resident: Dictionary = P.RESIDENTS[config.family]
 	var pool: Array
@@ -345,6 +374,18 @@ func collides_for_actor(pos: Vector2, radius: float, stage: int, unit_id: int) -
 	return _blocked(pos, radius, stage, unit_id, false)
 
 
+# Only non-cardinal fittings need a local test. Keep the rectangular cache
+# for the base plan and the moving table, and discard both with the unit.
+func register_fixture(u:Dictionary,frame:Transform2D,size:Vector2) -> void:
+	var half:=size*.5
+	if is_zero_approx(frame.x.x) or is_zero_approx(frame.x.y):
+		if is_zero_approx(frame.x.x): half=Vector2(half.y,half.x)
+		_unit_colliders_cache[u.id].append(Rect2(frame.origin-half,half*2.))
+		return
+	var rect:=Rect2(-half,size)
+	u.tilted.append({"frame":frame,"inverse":frame.inverse(),"shape":rect,"bounds":frame*rect})
+
+
 func _blocked(pos: Vector2, radius: float, stage: int, unit_id: int, ignore_table: bool) -> bool:
 	var r := minf(radius, 3.2)
 	if stage < 0:
@@ -377,6 +418,8 @@ func _blocked(pos: Vector2, radius: float, stage: int, unit_id: int, ignore_tabl
 	for rect: Rect2 in _unit_colliders_cache[uid]:
 		if rect.grow(r).has_point(pos):
 			return true
+	for turned:Dictionary in units[uid].tilted:
+		if turned.shape.grow(r).has_point(turned.inverse*pos): return true
 	for rd in units[uid].room_doors:
 		if not rd.door_open and not rd.broken and Rect2(rd.pos - rd.half, rd.half * 2.0).grow(r).has_point(pos):
 			return true
@@ -384,17 +427,38 @@ func _blocked(pos: Vector2, radius: float, stage: int, unit_id: int, ignore_tabl
 	return not ignore_table and not t.broken and Rect2(t.pos - t.half, t.half * 2.0).grow(r).has_point(pos)
 
 
+# The detachable chair pair changes the table's occupied width. Recompute
+# on installation, after restoring collected flags and when the set is taken.
+func fit_dining_set(u:Dictionary) -> void:
+	if not u.get("detached_seats",false): return
+	var half:Vector2=Vector2(u.dining_table.tex.get_size()) / Vector2(9,1) * .5
+	for d:Dictionary in u.details:
+		if d.asset=="table_set" and d.moving and not d.collected:
+			half=half.max(d.cut.size*.5)
+	if absf(sin(u.dining_table.get("angle",0.)))>.5: half=Vector2(half.y,half.x)
+	u.dining_table.half=half
+
+
 func collides_dining_table(cand_pos: Vector2, uid: int) -> bool:
 	if not units.has(uid):
 		return true
 	var p := _world_to_wing_local(units[uid].is_east, cand_pos)
 	var layout: Dictionary = units[uid].layout
-	var box := Rect2(p - Vector2(8.5, 8.5), Vector2(17, 17))
+	var half:Vector2=units[uid].dining_table.half
+	var box := Rect2(p - half, half*2.)
 	var floor_area := Rect2(layout.interiors.living).intersection(box).get_area()
 	if layout.extensions.has("dining"):
 		floor_area += Rect2(layout.extensions.dining).intersection(box).get_area()
 	if not is_equal_approx(floor_area, box.get_area()):
 		return true
+	# Test the axes of the table and both axes of each angled footprint.
+	var world_box:=Rect2(cand_pos-box.size*.5,box.size)
+	for turned:Dictionary in units[uid].tilted:
+		if not world_box.intersects(turned.bounds): continue
+		var frame:Transform2D=turned.frame
+		var pad:=Vector2(frame.x.abs().dot(half),frame.y.abs().dot(half))
+		var distance:Vector2=(turned.inverse*cand_pos).abs()
+		if distance.x<turned.shape.size.x*.5+pad.x and distance.y<turned.shape.size.y*.5+pad.y: return true
 	return super.collides_dining_table(cand_pos, uid)
 
 
@@ -436,9 +500,12 @@ func _mask(level: int) -> Dictionary:
 		if level > wings[side].levels:
 			continue
 		var u: Dictionary = units[level * 100 + side]
+		# In RGBA8, .10 rounds down to 25/255 (outdoors). Authored
+		# interiors use the same unambiguous occupancy as open passages.
+		var indoor:=passage.r if u.has("details") else .1
 		for r in [u.layout.body,u.layout.balcony]:
 			var floor_box := _world_rect(u.is_east,r)
-			img.fill_rect(Rect2i(floor_box.position-bounds.position,floor_box.size),Color(.1,.65,0))
+			img.fill_rect(Rect2i(floor_box.position-bounds.position,floor_box.size),Color(indoor,.65,0))
 		# Window light is clipped to the receiving room. Build short bands
 		# on a door-state change, never run a pixel loop per frame.
 		for win: Rect2i in u.layout.windows:
@@ -447,7 +514,7 @@ func _mask(level: int) -> Dictionary:
 					continue
 				for distance in range(24,0,-4):
 					var patch := _world_rect(u.is_east,room.intersection(win.grow(distance)))
-					img.fill_rect(Rect2i(patch.position-bounds.position,patch.size),Color(.1,1.0-distance*.014,0))
+					img.fill_rect(Rect2i(patch.position-bounds.position,patch.size),Color(indoor,1.0-distance*.014,0))
 		for r in u.layout.walls+u.layout.windows:
 			var box := _world_rect(u.is_east,r)
 			img.fill_rect(Rect2i(box.position-bounds.position,box.size),Color(.3,1,0) if r in u.layout.windows else solid)
@@ -585,7 +652,36 @@ func _interior(items: Array[Dictionary], u: Dictionary, z: float, step: float, a
 	if u.story.rug:
 		_piece(items, RUG, 1, 9, row, u, rug, z+1.5*step, alpha)
 	for part in u.parts:
-		_piece(items, HOUSEHOLD if part.special else FURNITURE, 32, 12 if part.special else P.Layout.ITEMS.size()*3, part.row, u, part.box, z, alpha, part.turn, 3)
+		if part.has("bare"):
+			_piece(items,part.bare,8,1,0,u,part.box,z,alpha,part.turn)
+		else:
+			_piece(items, HOUSEHOLD if part.special else FURNITURE, 32, 12 if part.special else P.Layout.ITEMS.size()*3, part.row, u, part.box, z, alpha, part.turn, P.Layout.Fit.SPRITE_MARGIN)
+		if part.spin!=0.: items.back().rot+=part.spin
+	# Draw the household's actual desk equipment in both the book and the game.
+	if not u.get("bare_desk",false):
+		var desk:Dictionary=u.desk
+		_part(items,DESK_OBJECTS,12,P.FAMILIES.size(),u.family,desk.pos-origin,z+step*(2+P.CONTAINERS.desk[3]),alpha,1.)
+		items.back().rot=desk.angle
+	if not u.has("details"): return
+	for d:Dictionary in u.details:
+		var stack:=detail_stack(u,d,z,step,alpha)
+		if not stack.is_empty(): items.append(stack)
+
+
+# Shared by world drawing, hit testing, discovery silhouettes and gold flights.
+func detail_stack(u:Dictionary,d:Dictionary,z:float,step:float,alpha:=1.) -> Dictionary:
+	if d.get("collected",false): return {}
+	var visibility:=alpha*(1.-float(room_cap_alpha.get(d.room,0.)))
+	if d.front!=Vector2.ZERO and wall_view!=Vector2.ZERO:
+		visibility*=smoothstep(-.55,.12,wall_view.dot(d.front))
+	if visibility<=.008 or (d.moving and u.dining_table.broken): return {}
+	var anchor:Vector2=u.dining_table.pos if d.moving else origin
+	var stack:=WorldData._make_item(d.tex,d.count,d.rows,d.row,anchor+d.offset,d.angle,0)
+	stack.merge({"spacing_mul":pitch,"z_offset":z+step*d.z,"opacity":1. if visibility>=.9999 else visibility,
+		"depth_bias":3.,"no_shadow":true,"sub_rect":d.cut},true)
+	if d.asset=="lounge_rug": stack.depth_bias=2.
+	if wall_view==Vector2.ZERO and d.front!=Vector2.ZERO: stack.display_front=d.front
+	return stack
 
 
 func attach_storefront(shop: EnterableShop, fixtures: Array[Rect2]) -> void:
@@ -661,10 +757,6 @@ func _append_structure(draw_items: Array[Dictionary], layer_spacing: float,
 			if in_building and not on_roof and f == current_floor:
 				_interior(draw_items,unit,z,step,alpha)
 			if active_unit_id == uid:
-				var desk := _world_rect(unit.is_east, unit.layout.furniture.desk)
-				_part(draw_items, DESK_OBJECTS, 12, P.FAMILIES.size(), unit.family,
-					desk.get_center() - origin, z + step * (2 + P.CONTAINERS.desk[3]), alpha, 1.0)
-				draw_items.back().rot = P.Layout.Fit.sprite_turn("desk", unit.layout.turns.desk, unit.is_east) * PI * .5
 				_append_furnishings(draw_items, hovered_interact, active_search, unit, z, step)
 		_append_entry_doors(draw_items, hovered_interact, f, z, step)
 	var deck_z := roof_deck_z(layer_spacing) - 2 * step

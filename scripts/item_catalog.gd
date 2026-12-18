@@ -417,6 +417,12 @@ const SPECS := {
 		"base_value": 8, "weight_g": 210, "vol_label": "1格",
 		"tags": ["工具", "电子", "二手"],
 		"desc": "可装电池照明，光束会暴露位置。",
+		# Recognition can narrow physical light coverage, never extend it.
+		"reveal": {
+			"reveal_loot": true, "categories": ["loot"], "include": [], "exclude": [],
+			"min_rarity": "", "outline_mode": "fixed", "outline_color": Color("fff1c9"),
+			"range": 176.0, "angle": 360.0, "rise": 0.08, "hold": 0.15, "fade": 0.35,
+		},
 		"load_readout": LoadReadout.CHARGE, "accepted_ids": ["battery"],
 	},
 	"battery": {

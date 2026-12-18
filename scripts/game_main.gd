@@ -617,6 +617,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _is_any_modal_ui_open():
 			return
 		match event.physical_keycode:
+			KEY_Q:
+				if hand != null and hand.discovery.applies(apt) and not _camera_input_locked():
+					hand.discovery.next_target = true
 			KEY_1, KEY_2, KEY_3, KEY_4:
 				hud.hotbar.select_slot(event.physical_keycode - KEY_1)
 			KEY_MINUS, KEY_EQUAL:
@@ -1306,6 +1309,8 @@ func _route_pickup(
 
 
 func do_interact(target: Dictionary) -> void:
+	if hand != null and target.has("discovered") and not hand.discovery.can_commit(self, target):
+		return
 	var target_pos: Vector2 = target.get("pos", WorldData.DOOR_POS)
 	if target.kind=="container" and target.ref.has("market_interior"):
 		if apt.in_building or not target.ref.market_interior.contains_point(player_pos):
@@ -1616,6 +1621,9 @@ func _process(delta: float) -> void:
 		_stream_at_player()
 		if hand != null: hand.autosave(self,world_dt)
 		_simulate(world_dt, delta)
+	elif hand != null:
+		hand.discovery.clear()
+		_hovered_interact = {}
 	_world_music.update_score(delta, hud.backpack.cassette_deck, hud.backpack.turntable_deck, world_dt <= 0.0)
 	_field_audio.update_mix(delta, _night_mix, _rain_intensity, _shelter, world_dt <= 0.0, combat)
 	_tick_camera(delta)
@@ -1893,7 +1901,7 @@ func _simulate(world_dt: float, delta: float) -> void:
 	_tick_merchant_trade(world_dt)
 	npc_manager.tick(world_dt, crowd, combat, world)
 	_tick_fx(world_dt)
-	_tick_interaction()
+	_tick_interaction(world_dt)
 
 
 func _update_hud_and_holds(world_dt: float) -> void:
@@ -2504,7 +2512,9 @@ func _mouse_in_stack(
 	z_offset: float = 0.0,
 	pad: float = 2.0,
 	lean_vec: Vector2 = Vector2.ZERO,
-	rows: int = 1
+	rows: int = 1,
+	row: int = 0,
+	crop: Rect2 = Rect2()
 ) -> bool:
 	# EXACT pixel-accurate 2.5D stacked-volume hit test matching StackRenderer2D:727!
 	# - Properly divides texture height by `rows` (fixes 15x multi-row character sheets!)
@@ -2518,27 +2528,27 @@ func _mouse_in_stack(
 	var th := tex.get_height()
 	var f_sw := float(tw) / float(n_slices)
 	var f_sh := float(th) / float(n_rows)
-	var sw := f_sw * sc.x
-	var sh := f_sh * sc.y
+	var cropped := crop.has_area()
+	var cell := crop.size if cropped else Vector2(f_sw, f_sh)
+	var sw := cell.x * sc.x
+	var sh := cell.y * sc.y
 	var up_dir := Vector2.UP.rotated(_cam_angle)
 	var step_h := _renderer.layer_spacing * spacing_mul * sc.y
 	var p_bot := pos + up_dir * z_offset
 	var p_top := p_bot + up_dir * (step_h * float(n_slices - 1)) + lean_vec * 5.0
 
-	# Fast broad-phase swept AABB rejection (tight padding)
+	# Bound both endpoints in local sprite axes. Testing a single cross
+	# section at the nearest point on the centre line drops rotated corners.
 	var tight_pad := minf(pad, 1.0)
-	var seg := p_top - p_bot
-	var seg_l2 := seg.length_squared()
-	var t_broad := clampf((mouse_world - p_bot).dot(seg) / seg_l2, 0.0, 1.0) if seg_l2 > 0.001 else 0.0
-	var closest := p_bot + seg * t_broad
-	var local_broad := (mouse_world - closest).rotated(-rot)
-	if absf(local_broad.x) > (sw * 0.5 + tight_pad) or absf(local_broad.y) > (sh * 0.5 + tight_pad):
+	var local_mouse := (mouse_world - (p_bot + p_top) * .5).rotated(-rot).abs()
+	var extent := (Vector2(sw, sh) + (p_top - p_bot).rotated(-rot).abs()) * .5
+	if local_mouse.x > extent.x + tight_pad or local_mouse.y > extent.y + tight_pad:
 		return false
 
 	# Exact per-slice pixel alpha check (top-to-bottom): ONLY true if cursor is over real opaque pixels!
 	var img := _get_cached_tex_image(tex)
 	if img == null or img.is_empty():
-		return true
+		return not cropped
 	var inv_max := 1.0 / float(maxi(1, n_slices - 1))
 	var inv_sx := 1.0 / maxf(0.001, sc.x)
 	var inv_sy := 1.0 / maxf(0.001, sc.y)
@@ -2547,11 +2557,11 @@ func _mouse_in_stack(
 		var frac := float(i) * inv_max
 		var lp := p_bot + up_dir * (step_h * float(i)) + lean_vec * (frac * 5.0)
 		var l_d := (mouse_world - lp).rotated(-rot)
-		var lx := l_d.x * inv_sx + f_sw * 0.5
-		var ly := l_d.y * inv_sy + f_sh * 0.5
-		if lx >= 0.0 and lx < f_sw and ly >= 0.0 and ly < f_sh:
-			var px := clampi(int(floor(float(i) * f_sw + lx)), 0, tw - 1)
-			var py := clampi(int(floor(ly)), 0, int(f_sh) - 1)
+		var lx := l_d.x * inv_sx + cell.x * 0.5
+		var ly := l_d.y * inv_sy + cell.y * 0.5
+		if lx >= 0.0 and lx < cell.x and ly >= 0.0 and ly < cell.y:
+			var px := clampi(floori(float(i) * f_sw + crop.position.x + lx), 0, tw - 1)
+			var py := clampi(floori(float(row) * f_sh + crop.position.y + ly), 0, th - 1)
 			if img.get_pixel(px, py).a > 0.15:
 				return true
 		i -= 1
@@ -2612,8 +2622,14 @@ func _is_target_lit_enough(target_pos: Vector2, z_h: float) -> bool:
 	return light_probe.can_interact_at(front_p, z_h)
 
 
-func _tick_interaction() -> void:
+func _tick_interaction(dt := 0.0) -> void:
 	_hovered_interact = {}
+	if hand != null:
+		if hand.discovery.applies(apt):
+			_hovered_interact = hand.discovery.step(self, dt, get_global_mouse_position(),
+				Input.is_physical_key_pressed(KEY_Z), _has_pointer and get_window().has_focus())
+			return
+		hand.discovery.clear()
 	if _dead or _aiming or rv.driving or not _drag_table.is_empty() or _is_any_modal_ui_open() or hud.quick_wheel.is_open:
 		return
 	_find_hover_candidate(get_global_mouse_position())
@@ -3093,7 +3109,11 @@ func _render_frame() -> void:
 	rv.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search, player_pos, _cam_angle)
 	for block in world.apartments:
 		if _renderer.apartment_in_view(block):
-			block.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search)
+			if block==apt and block is LaneResidence: block.wall_view=Vector2.DOWN.rotated(_cam_angle)
+			if world.authored and apt.in_building and block is LaneResidence:
+				hand.draw_home(self,block,_draw_items,_renderer.layer_spacing)
+			else:
+				block.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact, _active_search)
 	npc_manager.append_draw_items(_draw_items)
 	# Outer silhouette outline when hovering or actively holding to trade with ANY MerchantNpc!
 	for npc in npc_manager.npcs:
@@ -3288,7 +3308,8 @@ func _render_frame() -> void:
 		shader_lights.append({
 			"pos": player_pos + facing_dir * 2.0, "z": 11.0 + p_elev_z, "radius": 176.0,
 			"color": Color(1.46, 1.35, 0.98),
-			"cone_cos": 0.64, "dir": facing_dir, "cast_shadow": true,
+			"cone_cos": 0.64, "dir": facing_dir, "cast_shadow": true, "held": _equipped_id(),
+			"reveal": ItemCatalog.spec(_equipped_id()).get("reveal", {}),
 		})
 		# Soft car-headlight-style feathered air haze from the handheld lens (zero harsh glare!)
 		_light_items.append({
@@ -3392,6 +3413,7 @@ func _render_frame() -> void:
 		})
 
 	_renderer.reserve_climb = crowd.climb_reserve_time>0.0
+	_renderer.deck_plane = apt.static_floor_limit(_renderer.layer_spacing) if apt.in_building else 0.
 	if hand != null: hand.lights(self,_draw_items,shader_lights,_light_items)
 	_renderer.items = _draw_items
 	_renderer.dark_zombies = dark_z_list

@@ -33,6 +33,10 @@ def import_stock(art):
         # Archive only the complete sprite strips, never a map position or layout seed.
         entry = dict(name=s['title_zh'], group=s['group'], role=s['role'], mount=s['mount'],
                      size=s['volume'], body=s['footprint_hint'] or [0,0], parts=[])
+        # Strip offsets use the canvas pivot, placement uses the foundation centre.
+        pivot = s['footprint_center_to_pivot']
+        if any(pivot):
+            entry['pivot'] = pivot
         if key in skins:
             entry['finish'] = key
         if s.get('plan'):

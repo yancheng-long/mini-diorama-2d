@@ -1,5 +1,16 @@
 # 源码索引
 
+## 2026-12-18 东院连廊住宅
+
+| 工作 | 入口 |
+| --- | --- |
+| 手工配置与使用约定 | [COURT_NOTES.md](COURT_NOTES.md)、[东院清单](levels/qinghe/east.json)、[关卡校验](tools/hand_level.py) 的 `check_arcade` |
+| 用地和整楼 | [blueprint.gd](scripts/residence/blueprint.gd) 的 `make`、`from_lot`，以及 [city_plan.gd](scripts/city_plan.gd) 的 `populate` |
+| 竖向窗列与住户 | [tenancy.gd](scripts/residence/tenancy.gd) 的 `stack`、`make`、`_furnish`、`finish_shell` |
+| 楼梯、进出和采光 | [stair_course.gd](scripts/residence/stair_course.gd)、[section.gd](scripts/residence/section.gd) 的 `update`、`_blocked`、`_mask` |
+| 精灵、窗帘、光照 | [bake_arcade.py](tools/bake_arcade.py)、[skin.gd](scripts/residence/skin.gd)、[lighting_probe.gd](scripts/lighting_probe.gd)、[stack_lighting.gdshaderinc](shaders/stack_lighting.gdshaderinc) |
+| 蓝图与实走 | [verify_court_plan.gd](tools/verify_court_plan.gd)、[verify_arcade.gd](tools/verify_arcade.gd)、[verify_plates.gd](tools/verify_plates.gd) |
+
 ## 2026-12-18 手工关卡与图录
 
 | 工作 | 入口 |
@@ -8,6 +19,12 @@
 | 入口、区域、居民、镜头和地形 | [levels/courtyard.json](levels/courtyard.json) 与 [levels/qinghe](levels/qinghe)，空地用 [levels/blank.json](levels/blank.json) |
 | 主循环与区域切换 | [game_main.gd](scripts/game_main.gd) 的 `level_path` 和 `_stream_at_player`，[hand/level.gd](scripts/hand/level.gd) 的 `setup / tick / _bind` |
 | 物件、锚点、灯和固有碰撞 | [assembly.gd](scripts/hand/assembly.gd)、[stock.gd](scripts/hand/stock.gd)、[field_stock.json](assets/field_stock.json)、[refuge_stock.json](assets/refuge_stock.json) |
+| 物品占地与碰撞校准 | [stock.gd](scripts/hand/stock.gd) 的 `pieces / contacts / fit`、[world_chunk_manager.gd](scripts/world_chunk_manager.gd) 的 `register_turned_wall / hits_wall`、[verify_library.gd](tools/verify_library.gd) |
+| 按户布置、陈设密度、附着和拾取 | [flat.gd](scripts/hand/flat.gd) 的 `prepare / select_decor / install` 与 [101 室清单](levels/qinghe/compound.json)，实走见 [verify_flat.gd](tools/verify_flat.gd) |
+| 图录交互类别与能力 | [interaction_rules.gd](scripts/hand/interaction_rules.gd)、[catalog.gd](scripts/hand/catalog.gd) 的 `search`、[library.gd](scripts/hand/library.gd) 的交互筛选 |
+| 悬停、观察、重叠切换与入账 | [room_discovery.gd](scripts/hand/room_discovery.gd) 的 `step / can_commit`、[gold_hud.gd](scripts/gold_hud.gd) 的 `collect_detail`、[实走检查](tools/verify_discovery.gd) |
+| 手电筛选与同屏描边 | [item_catalog.gd](scripts/item_catalog.gd) 的 `flashlight.reveal`、[reveal.gd](scripts/hand/reveal.gd)、[discovery_ink.gd](scripts/hand/discovery_ink.gd)、[遮罩](shaders/discovery_mask.gdshader)、[外沿](shaders/discovery_edge.gdshader) |
+| 室内原画和预览 | [bake_flat_stock.gd](tools/bake_flat_stock.gd)、[flat_stock.json](assets/flat_stock.json)、[gallery_plans.gd](scripts/hand/gallery_plans.gd) 的 `home_views / section` |
 | 住宅单元和固定商铺 | [buildings.gd](scripts/hand/buildings.gd)、[floor_book.gd](scripts/hand/floor_book.gd)、[residential.tres](assets/plans/residential.tres)、[market_plan.gd](scripts/market_plan.gd) |
 | 气候、坡道、斑驳重绘 | [climate.gd](scripts/hand/climate.gd)、[ground.gd](scripts/hand/ground.gd)、[hand_finish.gdshaderinc](shaders/hand_finish.gdshaderinc)、[hand_ground.py](tools/hand_ground.py) |
 | 只读图册、展台与场地图 | [library.gd](scripts/hand/library.gd)、[catalog.gd](scripts/hand/catalog.gd)、[plate.gd](scripts/hand/plate.gd)、[gallery_plans.gd](scripts/hand/gallery_plans.gd)、[survey.gd](scripts/hand/survey.gd) |

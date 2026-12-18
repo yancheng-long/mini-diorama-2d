@@ -7,6 +7,7 @@ const PROP := 0.46
 const WALL := 0.47
 const FACADE := 121.0/255.0
 const TILE := 0.48
+const CASEMENT := 124.0/255.0
 const PANE := 0.49
 const SHOPFRONT := 0.496
 # Distinct 8-bit keys in the existing scenery interval.
@@ -157,7 +158,8 @@ func update(dt: float, world: WorldData, apt: ApartmentBuildingSystem, rv: RvSys
 	for block in world.apartments:
 		var roof := block.roof_deck_z(spacing)
 		var top := lerpf(eye.z + 12.0, roof, block.roof_alpha) if block.in_building else roof
-		_push(block.bounds, top, camera, half_view, down)
+		for piece:Rect2 in block.footprint_parts():
+			_push(piece,top,camera,half_view,down)
 	for building in _buildings:
 		_push(building.rect, building.view_height, camera, half_view, down)
 	for deck in world.terrain.overpass_decks:

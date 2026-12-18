@@ -69,6 +69,12 @@ var _sun_shadow_node := Node2D.new()
 var _shadow_group := CanvasGroup.new()
 var _shadow_node := Node2D.new()
 var _static_node := Node2D.new()
+# On an elevated landing only the middle buckets are immutable. Draw the
+# occupants above this band as normal, preserving the same half-unit order.
+var deck_plane:=0.
+var _deck_node:=Node2D.new()
+var _deck_bin:=Z_BUCKETS
+var _deck_items:Array[Dictionary]=[]
 var _static_items: Array[Dictionary] = []
 var _static_sig: int = -1
 # Reuse only a contiguous suffix of the SAME sorted buckets. Move the
@@ -116,14 +122,24 @@ var _wire_mat := ShaderMaterial.new()
 var _wire_angle := INF
 var _wire_count := -1
 var hand_surface := false
+var _measured_windows := false
+
+
+func _select_stack_shader() -> void:
+	if hand_surface:
+		_stack_mat.shader = preload("res://shaders/hand_stack.gdshader")
+	elif _measured_windows:
+		_stack_mat.shader = preload("res://shaders/residence_stack.gdshader")
+	else:
+		_stack_mat.shader = SHADER_STACK
+	clouds.bind(_stack_mat)
 
 
 func _ready() -> void:
-	_stack_mat.shader = preload("res://shaders/hand_stack.gdshader") if hand_surface else SHADER_STACK
+	_select_stack_shader()
 	material = _stack_mat
 	_sun_mat.shader = SHADER_SHADOW
 	_local_shadow_mat.shader = SHADER_SHADOW
-	clouds.bind(_stack_mat)
 	clouds.bind(_sun_mat)
 	clouds.bind(_local_shadow_mat)
 	_sun_shadow_group.material = _sun_mat
@@ -211,6 +227,10 @@ func _ready() -> void:
 	_static_node.use_parent_material = true
 	_static_node.draw.connect(_draw_static_cache)
 	add_child(_static_node)
+	_deck_node.z_index=1
+	_deck_node.use_parent_material=true
+	_deck_node.draw.connect(_draw_deck)
+	add_child(_deck_node)
 
 
 func view_radius() -> float:
@@ -241,9 +261,16 @@ func bind_district(world: WorldData) -> void:
 		edge = Vector2(world.world_half_w,world.world_half_h)
 	_shadow_ground = PackedVector2Array([-edge, Vector2(edge.x, -edge.y), edge, Vector2(-edge.x, edge.y)])
 	_tower_shadows.clear()
+	var has_windows := false
 	for block in world.apartments:
 		if block is LaneResidence:
 			_tower_shadows.append(block)
+			has_windows = has_windows or block.uses_window_heights()
+	# Only opted-in districts need the aperture path. Keep old worlds on
+	# their original program without a per-fragment building type check.
+	if not hand_surface and has_windows != _measured_windows:
+		_measured_windows = has_windows
+		if is_node_ready(): _select_stack_shader()
 	if world.ready_districts.is_empty():
 		_prime_residences = not _tower_shadows.is_empty()
 
@@ -336,6 +363,8 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 	# A rotating view changes every upper transform. Bucket it once together
 	# with the street, with the same per-slice clipping and depth ties. The
 	# first stable frame records a reusable suffix at the new orientation.
+	_deck_items.clear()
+	_deck_bin=roundi((deck_plane+Z_MIN_OFFSET)*Z_BUCKET_SCALE) if deck_plane>72. else Z_BUCKETS
 	_reuse_upper = camera_rotation == _draw_angle
 	_draw_angle = camera_rotation
 	_split_z = VAULT_SPLIT if reserve_climb else STREET_SPLIT
@@ -350,11 +379,15 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		var top := z + (int(item.slices) - 1) * step
 		if top < STREET_SPLIT:
 			continue
-		var material_key: float = lens.surface.get(item.tex, 0.0)
+		if _deck_bin<Z_BUCKETS and roundi((top+Z_MIN_OFFSET)*Z_BUCKET_SCALE)>=_deck_bin:
+			_deck_items.append(item)
+			if roundi((z+Z_MIN_OFFSET)*Z_BUCKET_SCALE)>=_deck_bin and not item.has("surface_grade"):
+				continue
+		var material_key: float = item.get("holo",lens.surface.get(item.tex, 0.0))
 		# Cull the upper sweep before hashing, not when replaying it. Panning
 		# only changes the cache when another roof can actually enter the frame.
 		var tex: Texture2D = item.tex
-		var size := tex.get_size() / Vector2(item.slices, item.rows)
+		var size:Vector2=item.sub_rect.size if item.has("sub_rect") else tex.get_size()/Vector2(item.slices,item.rows)
 		var radius := (size * Vector2(item.scale)).length() * .5 + Vector2(item.lean_vec).length() * 5.0 + 8.0
 		var p: Vector2 = item.pos
 		if item.has("surface_grade"):
@@ -364,9 +397,10 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		p += drift
 		if not item.has("indoor_shadow") and not _sweep_reaches_view(p + up_dir * maxf(z, STREET_SPLIT), p + up_dir * top, radius):
 			continue
-		var scenery := material_key != 0.0 or item.has("wind_sway") or tex == WorldData.TEX_RV_ROOF
+		var residential:=item.has("slice_extent")
+		var scenery := residential or material_key != 0.0 or item.has("wind_sway") or tex == WorldData.TEX_RV_ROOF
 		if (not scenery or item.has("split_layer") or item.has("glass_panes")
-				or item.has("crack_stage") or item.has("indoor_shadow") or item.has("holo") or item.get("outline_only", false)):
+				or item.has("crack_stage") or item.has("indoor_shadow") or (item.has("holo") and not residential) or item.get("outline_only", false)):
 			_split_z = maxf(_split_z, VAULT_SPLIT if top < VAULT_SPLIT else BRIDGE_SPLIT)
 			_reuse_upper = top < BRIDGE_SPLIT
 			continue
@@ -381,7 +415,7 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 			continue
 		sig = hash([sig, item.tex, item.pos, item.rot, item.scale, item.row, item.rows, item.lean_vec,
 			item.slices, step, item.lod_step, z, item.get("wind_sway"), item.get("wind_trunk_frac"),
-			item.get("sub_rect"), item.get("surface_grade"), item.get("opacity"), item.get("painted"), item.flash])
+			item.get("sub_rect"), item.get("holo"), item.get("surface_grade"), item.get("opacity"), item.get("painted"), item.flash])
 	# Stages of a resident can change en route without its position changing.
 	# Include the small shared roster and trees before sealing the initial
 	# page, independently of which ones happen to be in the starting view.
@@ -413,7 +447,9 @@ func sync_and_redraw(ground_mat: ShaderMaterial) -> void:
 		_prime_residences = false
 	_atlas.flush()
 	_upper_bin = roundi((_split_z + Z_MIN_OFFSET) * Z_BUCKET_SCALE)
-	sig = hash(Vector2i(sig, _upper_bin))
+	sig = hash(Vector3i(sig, _upper_bin, _deck_bin))
+	_deck_node.visible=_reuse_upper and _deck_bin<Z_BUCKETS
+	if _deck_node.visible: _deck_node.queue_redraw()
 	var was_visible := _static_node.visible
 	_static_node.visible = _reuse_upper and not _static_items.is_empty()
 	if _static_node.visible and (sig != _static_sig or not was_visible):
@@ -641,9 +677,10 @@ func _draw_sun_shadows() -> void:
 	var proj := WorldData.shadow_proj_vec(sun_dir)
 	for block in _tower_shadows:
 		var offset := proj * block.roof_deck_z(layer_spacing)
-		if _sweep_reaches_view(block.origin, block.origin + offset, block.bounds.size.length() * .5):
+		var middle:=block.bounds.get_center()
+		if _sweep_reaches_view(middle, middle + offset, block.bounds.size.length() * .5):
 			_sun_shadow_node.draw_set_transform(Vector2.ZERO)
-			_project_shell(block.bounds, offset)
+			for piece:Rect2 in block.footprint_parts(): _project_shell(piece,offset)
 	for item in _visible_cache:
 		if item.get("no_shadow", false) or item.has("projected_shell") or item.get("z_offset", 0.0) > 4.0:
 			continue
@@ -948,11 +985,15 @@ func _draw_static_cache() -> void:
 	_draw_layers(_static_node, _static_items, true)
 
 
-func _draw_layers(target: Node2D, d_list: Array[Dictionary], upper_pass: bool) -> void:
+func _draw_deck() -> void:
+	_draw_layers(_deck_node,_deck_items,false,true)
+
+
+func _draw_layers(target: Node2D, d_list: Array[Dictionary], upper_pass: bool, deck:=false) -> void:
 	var up_dir := _view_up
 	var canvas := target.get_canvas_item()
-	var first := _upper_bin if upper_pass else 0
-	var last := _upper_bin if _reuse_upper and not upper_pass else Z_BUCKETS
+	var first := _deck_bin if deck else (_upper_bin if upper_pass else 0)
+	var last := _deck_bin if upper_pass else (_upper_bin if _reuse_upper and not deck else Z_BUCKETS)
 	for b in range(first, last):
 		(_z_buckets[b] as Array).clear()
 
@@ -966,7 +1007,7 @@ func _draw_layers(target: Node2D, d_list: Array[Dictionary], upper_pass: bool) -
 		var has_grade := item.has("surface_grade")
 		# The first six concrete strips are sorted six units below their
 		# geometric center. A road edge may straddle the replay boundary.
-		if _reuse_upper and not upper_pass and base_z - (6.0 if has_grade else 0.0) >= _split_z:
+		if _reuse_upper and not upper_pass and not deck and base_z - (6.0 if has_grade else 0.0) >= _split_z:
 			continue
 		var tex: Texture2D = item.tex
 		var slices: int = item.slices
@@ -990,7 +1031,7 @@ func _draw_layers(target: Node2D, d_list: Array[Dictionary], upper_pass: bool) -
 		var top := base_z + float(slices - 1) * step
 		if upper_pass and top < _split_z:
 			continue
-		if _reuse_upper and top >= _split_z and step > 0.0:
+		if _reuse_upper and not deck and top >= _split_z and step > 0.0:
 			# Resolve a boundary slice with the same rounding as insertion.
 			var split := maxi(0, floori((_split_z - base_z) / (step * lod_step))) * lod_step
 			if roundi((base_z + split * step + Z_MIN_OFFSET) * Z_BUCKET_SCALE) < _upper_bin:
@@ -1004,6 +1045,16 @@ func _draw_layers(target: Node2D, d_list: Array[Dictionary], upper_pass: bool) -
 				i = split
 			else:
 				stop = mini(stop, split)
+		if (deck or upper_pass) and _deck_bin<Z_BUCKETS and step>0.:
+			# Use the same rounding as insertion, including odd spacing.
+			var plane:float=(_deck_bin-.5)/Z_BUCKET_SCALE-Z_MIN_OFFSET
+			var cut:=maxi(0,floori((plane-base_z)/(step*lod_step)))*lod_step
+			if roundi((base_z+cut*step+Z_MIN_OFFSET)*Z_BUCKET_SCALE)<_deck_bin: cut+=lod_step
+			if has_grade:
+				while cut < 6 and roundi((base_z+cut*step-6.+Z_MIN_OFFSET)*Z_BUCKET_SCALE)<_deck_bin:
+					cut+=lod_step
+			if deck: i=cut
+			else: stop=mini(stop,cut)
 		# Glass bands have their own depth bins. Reject the whole vehicle
 		# only when both the body and all inset panes miss the viewport.
 		if item.has("glass_panes") and not upper_pass:
@@ -1029,13 +1080,22 @@ func _draw_layers(target: Node2D, d_list: Array[Dictionary], upper_pass: bool) -
 			if x > view_half_extents.x + half_size.x + extra or y > h or y + step * (stop - 1) < -h:
 				continue
 			if step > 0.0:
-				i = maxi(0, ceili((-h - y) / (step * lod_step))) * lod_step
+				# A view crop may narrow the deck interval but must never reopen
+				# its cached lower buckets. Those are not cleared on every draw.
+				i = maxi(i, ceili((-h - y) / (step * lod_step)) * lod_step)
 				stop = mini(stop, floori((h - y) / step) + 1)
+		# The baker gives exact nonempty slice bounds. Cropping preserves the
+		# original source stride, physical height, material and depth ties.
+		if item.has("slice_extent"):
+			var occupied:Vector2i=item.slice_extent
+			i=maxi(i,occupied.x)
+			stop=mini(stop,occupied.y)
+			if i>=stop: continue
 		# Parked bodies still need paint tint and independently sorted glass panes.
 		if (_fixed_enabled and (item.has("fixed_span") or item.has("static_slab"))
 				and not item.has("glass_panes") and not item.get("painted",false)
 				and not has_grade and lean == Vector2.ZERO and crack_stage == 0):
-			var key: float = lens.surface.get(tex, 0.0)
+			var key: float = item.get("holo",lens.surface.get(tex, 0.0))
 			var run: SliceRun = item.get("slice_run")
 			if run == null or run.texture != tex or run.step != step or run.key != key or run.atlas_id != _atlas.get_instance_id():
 				run = _build_run(item, tex, step, key, base_z, sub.size, sway)
@@ -1096,6 +1156,7 @@ func _draw_layers(target: Node2D, d_list: Array[Dictionary], upper_pass: bool) -
 				for band in 2:
 					var z := lerpf(pane[0].z, pane[2].z, 0.25 + float(band) * 0.5)
 					var glass_bin := clampi(roundi((z + Z_MIN_OFFSET) * Z_BUCKET_SCALE), 0, Z_BUCKETS - 1)
+					if glass_bin < first or glass_bin >= last: continue
 					var glass_bucket: Array = _z_buckets[glass_bin]
 					glass_bucket.append(Vector3(idx, -2 - pane_idx * 2 - band, z))
 		if indoor_shadow:
@@ -1103,8 +1164,9 @@ func _draw_layers(target: Node2D, d_list: Array[Dictionary], upper_pass: bool) -
 			# and strictly UNDER the character's body! Works on Ground, 1F..5F, Balconies, Rooftop & RV!
 			var sh_z := base_z + 1.35
 			var sh_bin := clampi(roundi((sh_z + Z_MIN_OFFSET) * Z_BUCKET_SCALE), 0, Z_BUCKETS - 1)
-			var sb: Array = _z_buckets[sh_bin]
-			sb.append(Vector3(idx, -1, sh_z))
+			if sh_bin >= first and sh_bin < last:
+				var sb: Array = _z_buckets[sh_bin]
+				sb.append(Vector3(idx, -1, sh_z))
 		while i < stop:
 			var z_h := base_z + float(i) * step
 			var sort_z := z_h
@@ -1247,35 +1309,39 @@ func _draw_outlines() -> void:
 		var outline: float = float(item.outline)
 		if outline <= 0.01:
 			continue
-		var base_z: float = item.get("z_offset", 0.0)
-		var tex: Texture2D = item.tex
-		var slices: int = item.slices
-		var rows: int = item.rows
-		var row: int = item.row
-		var sw := float(tex.get_width()) / float(slices)
-		var sh := float(tex.get_height()) / float(rows)
-		var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
-		var sc: Vector2 = item.scale
-		var step := layer_spacing * float(item.spacing_mul) * sc.y
-		var lean_vec: Vector2 = item.lean_vec
-		var dst := Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y)
-		var inv_max := 1.0 / float(maxi(1, slices - 1))
-		var split_l: int = item.get("split_layer", -1)
-		var u_rot: float = item.get("upper_rot", item.rot)
-		var upper_scale: Vector2 = item.get("upper_scale", sc) if split_l >= 0 else sc
-		var u_row: int = item.get("upper_row", row)
-		var i := 0
-		while i < slices:
-			var is_up := (split_l >= 0 and i >= split_l)
-			var r_use := u_row if is_up else row
-			var ang_use := u_rot if is_up else float(item.rot)
-			var frac := float(i) * inv_max
-			var z_h := base_z + float(i) * step
-			var layer_pos: Vector2 = item.pos + up_dir * z_h + lean_vec * (frac * 5.0)
-			var src := Rect2(i * sw + sub.position.x, r_use * sh + sub.position.y, sub.size.x, sub.size.y)
-			_outline_node.draw_set_transform(layer_pos, ang_use, upper_scale if is_up else sc)
-			_outline_node.draw_texture_rect_region(tex, dst, src, sil_col)
-			i += 1
+		draw_silhouette(_outline_node, item, up_dir, layer_spacing, sil_col)
+
+
+static func draw_silhouette(canvas: Node2D, item: Dictionary, up_dir: Vector2, spacing: float, sil_col: Color) -> void:
+	var base_z: float = item.get("z_offset", 0.0)
+	var tex: Texture2D = item.tex
+	var slices: int = item.slices
+	var rows: int = item.rows
+	var row: int = item.row
+	var sw := float(tex.get_width()) / float(slices)
+	var sh := float(tex.get_height()) / float(rows)
+	var sub: Rect2 = item.get("sub_rect", Rect2(0, 0, sw, sh))
+	var sc: Vector2 = item.scale
+	var step := spacing * float(item.spacing_mul) * sc.y
+	var lean_vec: Vector2 = item.lean_vec
+	var dst := Rect2(-sub.size.x * 0.5, -sub.size.y * 0.5, sub.size.x, sub.size.y)
+	var inv_max := 1.0 / float(maxi(1, slices - 1))
+	var split_l: int = item.get("split_layer", -1)
+	var u_rot: float = item.get("upper_rot", item.rot)
+	var upper_scale: Vector2 = item.get("upper_scale", sc) if split_l >= 0 else sc
+	var u_row: int = item.get("upper_row", row)
+	var i := 0
+	while i < slices:
+		var is_up := (split_l >= 0 and i >= split_l)
+		var r_use := u_row if is_up else row
+		var ang_use := u_rot if is_up else float(item.rot)
+		var frac := float(i) * inv_max
+		var z_h := base_z + float(i) * step
+		var layer_pos: Vector2 = item.pos + up_dir * z_h + lean_vec * (frac * 5.0)
+		var src := Rect2(i * sw + sub.position.x, r_use * sh + sub.position.y, sub.size.x, sub.size.y)
+		canvas.draw_set_transform(layer_pos, ang_use, upper_scale if is_up else sc)
+		canvas.draw_texture_rect_region(tex, dst, src, sil_col)
+		i += 1
 
 
 func _draw_wires() -> void:

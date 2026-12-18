@@ -1055,8 +1055,9 @@ func _add_lane_court(block: LaneResidence, store: WorldChunkStore, trees: Array[
 func _add_apartment(block: ApartmentBuildingSystem, height: float) -> void:
 	apartments.append(block)
 	chunks.register_apartment(block)
-	shadow_casters.append({"rect": block.bounds, "height": height, "apartment": block,
-		"swept": block is LaneResidence})
+	for piece:Rect2 in block.footprint_parts():
+		shadow_casters.append({"rect":piece,"height":height,"apartment":block,
+			"swept":block is LaneResidence})
 
 
 func _add_prop_box(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2) -> void:

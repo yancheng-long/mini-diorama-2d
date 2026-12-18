@@ -2,11 +2,14 @@ extends RefCounted
 ## Site briefs supply the exact shape, openings and inventory. The same
 ## LaneResidence and EnterableShop systems handle play in both kinds of world.
 const P:=preload("res://scripts/slab_plan.gd")
+const Flat:=preload("res://scripts/hand/flat.gd")
 const M:=preload("res://scripts/market_plan.gd")
 const B:=preload("res://scripts/building_catalog.gd")
 const FORMS:=["full","elbow","bevel","bay"]
 const NAMES:={"walk":"通廊板楼","court":"庭院双翼楼","gallery":"单侧大户型","gate":"小户型单元","step":"错台住宅"}
 const TRADES:=["books","flowers","hardware","corner","diner","chemist","fashion","grocery"]
+const Arcade:=preload("res://scripts/residence/blueprint.gd")
+const Section:=preload("res://scripts/residence/section.gd")
 const BASE:="res://assets/plans/residential.tres"
 static var _drawings:Dictionary
 
@@ -50,6 +53,7 @@ static func residence(k:String,id:String,name_:String,axis:Vector2,site:Dictiona
 				if item=="plant" and h.family==0: continue
 				h.layout.furniture.erase(item)
 				h.layout.turns.erase(item)
+		if options.has("interior"): Flat.prepare(h,options.interior)
 		for item in h.supply:
 			assert(P.CONTAINERS.has(item), "没有指定的柜体 "+item)
 	for uid in flats:
@@ -87,6 +91,15 @@ static func place(d:Dictionary,frames:Dictionary) -> void:
 	var w:WorldData=d.part
 	d.drawings={}
 	for site in d.spec.get("homes",[]):
+		if site.form=="arcade":
+			for section:Dictionary in Arcade.make(site):
+				var home:=Section.new()
+				home.build(section)
+				home.install(w)
+				d.drawings[section.id]=section
+				frames[section.id]=Transform2D(section.frame.x,section.frame.y,section.center)
+				frames[section.id+".entry"]=Transform2D(section.frame.x,section.frame.y,section.entry)
+			continue
 		var first:=Vector2(site.pos[0],site.pos[1])
 		var next_x:=first.x
 		var extensions:Array=site.get("sections",[{}])
@@ -104,6 +117,7 @@ static func place(d:Dictionary,frames:Dictionary) -> void:
 			next_x=plan.footprint.end.x
 			var block:=LaneResidence.new()
 			block.build(plan)
+			Flat.install(block,plan,w)
 			_mount_panels(block,options.get("overlays",[]))
 			w._add_apartment(block,block.roof_deck_z()/.85)
 			d.drawings[id]=plan
@@ -126,8 +140,14 @@ static func place(d:Dictionary,frames:Dictionary) -> void:
 		var rot:=deg_to_rad(site.get("angle",0))
 		var floors:=int(site.get("floors",3))
 		assert(floors>=2 and floors<=7 and B.FRONTAGES.has(kind))
+		var spec:Dictionary=B.FRONTAGES[kind]
+		var frame:=Transform2D(rot,pos)
+		var local:=Rect2(spec.offset-spec.size*.5,spec.size)
+		var envelope:=preload("res://scripts/hand/stock.gd").fit(d,frame,local)
 		w._add_yj_modular_building(null,0,kind,pos,rot,floors-1,form)
-		frames[site.id]=Transform2D(rot,pos)
+		w.colliders[-1]=envelope
+		w.shadow_casters[-1].rect=envelope
+		frames[site.id]=frame
 
 
 # Attach decoration to an actual opening. The room, wall, sill dressing and

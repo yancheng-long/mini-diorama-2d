@@ -4,6 +4,7 @@ const R := preload("res://scripts/city_rules.gd")
 const Town := preload("res://scripts/town_plan.gd")
 const Market := preload("res://scripts/market_plan.gd")
 const Street := preload("res://scripts/street_plan.gd")
+const Arcade := preload("res://scripts/residence/blueprint.gd")
 const Homes := preload("res://scripts/slab_plan.gd")
 
 # A road boundary belongs to the grid line, never to the first cell to load.
@@ -99,6 +100,12 @@ static func populate(store:WorldChunkStore,site:Dictionary,exclude:=-1) -> Array
 		"retail":
 			return Market.divide(store,site.id,lot,exclude,false,site.get("continuous",false))
 		"residential":
+			# Opt-in by lot. Never consume the district RNG or replace a saved block.
+			var options:Dictionary=site.get("options",{})
+			if options.get("form","")=="arcade":
+				var seed_value:=store.building_seed(WorldChunkStore.chunk_coord_for(Vector2(lot.position)),site.id)
+				var spec:=Arcade.from_lot(lot,site.id,seed_value,int(options.get("turn",0)),int(options.get("floors",4)))
+				return [] if spec.is_empty() else Arcade.make(spec)
 			var house := Homes.from_lot(store,site.id,lot,site.get("options",{}))
 			return [] if house.is_empty() else [house]
 		"mixed":

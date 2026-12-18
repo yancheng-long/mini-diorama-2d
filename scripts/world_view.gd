@@ -49,7 +49,7 @@ func _is_misc_pickup_visible(mp: Dictionary, apt: ApartmentBuildingSystem) -> bo
 	if apt.active_unit_id != au:
 		return false
 	var ar := String(mp.get("apt_room", ""))
-	return ar == "" or float(apt.room_cap_alpha.get(ar, 1.0)) < 0.85
+	return apt.room_loot_visible(ar)
 
 
 func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: ApartmentBuildingSystem,
@@ -212,7 +212,7 @@ func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: Apar
 		if building == null or not _is_misc_pickup_visible(mp, building):
 			continue
 		var vis := RvSystem.pickup_visual(String(mp.kind))
-		var mpout := 1.0 if (String(_hovered_interact.get("kind", "")) == "misc_pickup" and _hovered_interact.get("ref") == mp) else 0.0
+		var mpout := 1.0 if (String(_hovered_interact.get("kind", "")) == "misc_pickup" and is_same(_hovered_interact.get("ref"), mp)) else 0.0
 		_draw_items.append({
 			"tex": vis.tex, "slices": int(vis.slices), "rows": 1, "row": 0,
 			"pos": Vector2(mp.pos), "rot": 0.2, "scale": pickup_scale("misc_pickup", mp),

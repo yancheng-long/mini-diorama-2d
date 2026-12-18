@@ -20,6 +20,7 @@ var _buildings_by_chunk: Dictionary = {}   # Vector2i -> Array[Dictionary]
 var _props_by_chunk: Dictionary = {}       # Vector2i -> source indices
 var _containers := {}
 var _sight := {}
+var _turned_walls := {}
 var all_buildings: Array[Dictionary] = []
 var all_props: Array[Dictionary] = []
 var _active_chunks_cache: Array[Vector2i] = []
@@ -33,6 +34,7 @@ func clear() -> void:
 	_containers.clear()
 	_sight.clear()
 	_walls.clear()
+	_turned_walls.clear()
 	_shop_doors.clear()
 	_shade.clear()
 	_prop_window = Rect2i()
@@ -186,6 +188,12 @@ func register_wall(rect: Rect2, opaque := true) -> void:
 		_index(_sight, rect, rect)
 
 
+# Register once when an authored region mounts. The same stream suffix
+# as ordinary walls removes these buckets on unload and rebuilds them on reentry.
+func register_turned_wall(bounds:Rect2,to_local:Transform2D,shape:Rect2) -> void:
+	_index(_turned_walls,bounds,[to_local,shape])
+
+
 # Index the entire footprint, including the two cells across a chunk seam.
 # Actors and vehicles probe at most 24 u away from a wall.
 func register_apartment(block: ApartmentBuildingSystem) -> void:
@@ -194,11 +202,19 @@ func register_apartment(block: ApartmentBuildingSystem) -> void:
 
 func apartment_at(point: Vector2, margin := 0.0) -> ApartmentBuildingSystem:
 	var key := Vector2i((point / CELL).floor())
+	var near:ApartmentBuildingSystem
+	var gap:=margin
 	if _flats.has(key):
 		for block: ApartmentBuildingSystem in _flats[key]:
-			if block.bounds.grow(margin).has_point(point):
-				return block
-	return null
+			if not block.bounds.grow(margin).has_point(point): continue
+			if block.is_point_in_building_footprint(point): return block
+			if margin<=0.: continue
+			for area:Rect2 in block.footprint_parts():
+				var d:=(point-area.get_center()).abs()-area.size*.5
+				if maxf(d.x,d.y)<gap:
+					gap=maxf(d.x,d.y)
+					near=block
+	return near
 
 
 func blocks_sight(a: Vector2, b: Vector2) -> bool:
@@ -249,6 +265,18 @@ func hits_wall(pos: Vector2, radius: float) -> bool:
 				for rect: Rect2 in _walls[key]:
 					if rect.grow(radius).has_point(pos):
 						return true
+	if not _turned_walls.is_empty():
+		# A locally grown corner can reach sqrt(2)*radius across a cell edge.
+		var pad:=Vector2.ONE*(radius*sqrt(2.))
+		lo=Vector2i(((pos-pad)/CELL).floor())
+		hi=Vector2i(((pos+pad)/CELL).floor())
+		for y in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var key:=Vector2i(x,y)
+				if not _turned_walls.has(key): continue
+				for box:Array in _turned_walls[key]:
+					var local:Rect2=box[1]
+					if local.grow(radius).has_point(box[0]*pos): return true
 	return false
 
 
@@ -342,7 +370,7 @@ func _extend(grid:Dictionary,key:Vector2i,values:Array) -> void:
 	grid[key].append_array(values)
 
 func attach_stream(part:WorldData,offset:int) -> void:
-	for field in ["_walls","_shop_doors","_shade","_flats","_sight","_static_colliders_l0"]:
+	for field in ["_walls","_turned_walls","_shop_doors","_shade","_flats","_sight","_static_colliders_l0"]:
 		var source:Dictionary = part.chunks.get(field)
 		for key in source:
 			_extend(get(field),key,source[key])

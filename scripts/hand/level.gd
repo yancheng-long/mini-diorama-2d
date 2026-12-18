@@ -7,11 +7,13 @@ const Ground := preload("res://scripts/hand/ground.gd")
 const Progress := preload("res://scripts/hand/level_state.gd")
 const Tables := preload("res://scripts/city_stream.gd").TABLES
 const REACH := 552.0
+const ArcadeSection:=preload("res://scripts/residence/section.gd")
 var data := {}
 var active := {}
 var ground_spec:Dictionary = {}
 var _yaw:=INF
 var progress := Progress.new()
+var discovery := preload("res://scripts/hand/room_discovery.gd").new()
 var climate := preload("res://scripts/hand/climate.gd").new()
 var vacant := ApartmentBuildingSystem.new()
 var _last := Vector2.INF
@@ -26,6 +28,7 @@ func setup(game,path:String) -> void:
 	var w:WorldData = game.world
 	w.authored = true
 	game._renderer.hand_surface = true
+	discovery.bind(game._renderer)
 	if data.has("terrain"): ground_spec=Ground.configure(game,_dir.path_join(data.terrain))
 	var size := Vector2.ZERO
 	for spec in data.regions:
@@ -38,14 +41,17 @@ func setup(game,path:String) -> void:
 	vacant.bounds = Rect2(Vector2(-1e8,-1e8),Vector2.ZERO)
 	vacant.building_id = ""
 	game.apt = vacant
-	game.player_pos = Assembly.point(data.spawn)
+	var start:=data
+	if data.has("east_court") and OS.get_cmdline_user_args().has("--east-court"):
+		start=data.east_court
+	game.player_pos = Assembly.point(start.spawn)
 	game.rv.pos = Assembly.point(data.rv)
 	game.rv.angle = deg_to_rad(data.get("rv_angle",0))
-	if data.has("view"):
-		game._cam_angle = float(data.view[0])
-		game._zoom_goal = float(data.view[1])
+	if start.has("view"):
+		game._cam_angle = float(start.view[0])
+		game._zoom_goal = float(start.view[1])
 		game._cam_zoom = game._zoom_goal
-		game._hour = float(data.view[2])
+		game._hour = float(start.view[2])
 	progress.open(data.id,game.chunk_store,data.get("persist",true) and not OS.get_cmdline_user_args().has("--no-save"))
 	progress.restore_drops(w)
 
@@ -70,6 +76,7 @@ func _activate(game,slot:Dictionary,area:Rect2) -> Dictionary:
 
 
 func _bind(game) -> void:
+	discovery.clear()
 	var w:WorldData = game.world
 	for field in Tables:
 		w.get(field).clear()
@@ -128,6 +135,35 @@ func tick(game,point:Vector2,force:=false) -> void:
 		_bind(game)
 
 
+# The active block already cuts its own roof. For a different building,
+# project each storey towards the occupied floor and cut only those that
+# cross the indoor view. Keep the cached exterior and physical walls intact.
+func draw_home(game,block:LaneResidence,items:Array[Dictionary],spacing:float) -> void:
+	var down:=Vector2.DOWN.rotated(game._cam_angle)
+	var start:=items.size()
+	if block==game.apt: block.wall_view=down
+	block.append_draw_items(items,spacing,game._hovered_interact,game._active_search)
+	if block==game.apt: return
+	var delta:=block.bounds.get_center()-Vector2(game.player_pos)
+	var half:=block.bounds.size*.5
+	# Separating axes for the building footprint swept up the screen.
+	var side:=down.orthogonal()
+	var across:=absf(delta.dot(side))-half.dot(side.abs())
+	if across>=36.: return
+	for i in range(start,items.size()):
+		var part:=items[i]
+		var reach:float=part.z_offset+(part.slices-1)*spacing*part.spacing_mul-game.apt.player_z
+		if reach<=0.: continue
+		var mid:=down*(reach*.5)
+		var gap:Vector2=(delta-mid).abs()-half-mid.abs()
+		var alpha:=smoothstep(17.,36.,maxf(across,maxf(gap.x,gap.y)))
+		if alpha>=1.: continue
+		items[i]=part.duplicate(false)
+		items[i].erase("static_slab")
+		items[i].erase("slice_run")
+		items[i].opacity*=alpha
+
+
 func frame(game,dt:float) -> void:
 	climate.tick(game,dt)
 	if ground_spec.is_empty(): return
@@ -178,6 +214,16 @@ func save(game) -> bool:
 
 
 func lights(game,items:Array[Dictionary],points:Array[Dictionary],glows:Array[Dictionary]) -> void:
+	# A single local lamp follows the occupied floor. It cannot illuminate
+	# the same room on six storeys or consume six slots in the light budget.
+	var block=game.apt
+	if block is ArcadeSection and block.active_unit_id>0 and game._night_mix>.01:
+		var u:Dictionary=block.units[block.active_unit_id]
+		if u.powered:
+			var pos:Vector2=block.world(u.lamp+Vector2(u.lamp_dir*3.,0.))
+			var z:float=block.floor_z_height(u.floor,game._renderer.layer_spacing)+block.slice_step(game._renderer.layer_spacing)*20.
+			points.append({"pos":pos,"z":z,"radius":64.,"color":Color("ffbc76")*(game._night_mix*1.43),
+				"cone_cos":-1.,"dir":Vector2.RIGHT})
 	var now:float=game._weather_time
 	var center:Vector2=game._renderer.view_center
 	var reach:float=game._renderer.view_radius()+155.

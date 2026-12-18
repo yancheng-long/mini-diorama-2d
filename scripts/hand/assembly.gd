@@ -16,6 +16,7 @@ const Stock := preload("res://scripts/hand/stock.gd")
 static func objects(d: Dictionary) -> void:
 	var part: WorldData = d.part
 	var anchors := {}
+	d.turns={}
 	preload("res://scripts/hand/buildings.gd").place(d,anchors)
 	d.effects=[]
 	d.emitters=[]
@@ -56,16 +57,26 @@ static func objects(d: Dictionary) -> void:
 		if p.get("powered",true) and (p.asset in ["street_lamp","yj_lamp"] or spec.get("role","")=="lamp" or spec.has("bulb")):
 			part._register_lamp(p.asset,frame.origin,frame.get_rotation())
 		var first := part.static_props.size()
+		var solid:bool=p.get("solid",true)
+		if solid:
+			bundle.collider=Stock.fit(d,frame,Stock.prop_contact(spec))
+			if bundle.shadow_caster.has("rect") and not spec.has("crown"):
+				bundle.shadow_caster.rect=bundle.collider
 		part._append_bundle(bundle)
 		for i in range(first+1,part.static_props.size()):
 			part.static_props[i].z_offset += z
-		if not p.get("solid",true): part.colliders.pop_back()
+		if not solid: part.colliders.pop_back()
 		if not p.get("shadow",true) and not bundle.shadow_caster.is_empty():
 			part.shadow_casters.pop_back()
 	d.frames = anchors
 	for area in d.spec.get("barriers",[]):
 		part.colliders.append(bounds(area))
-	for rect in part.colliders:
-		part.chunks.register_wall(rect,false)
+	for i in part.colliders.size():
+		if d.turns.has(i):
+			var turn:Array=d.turns[i]
+			part.chunks.register_turned_wall(part.colliders[i],turn[0],turn[1])
+		else:
+			part.chunks.register_wall(part.colliders[i],false)
+	d.erase("turns")
 	for caster in part.shadow_casters:
 		part.chunks.register_shade(caster,float(caster.height)*.85*WorldData.MAX_SHADOW_PROJECTION)
