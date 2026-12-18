@@ -40,6 +40,9 @@ static var peaceful_reset := false
 static var saved_view := {}
 
 var world := WorldData.new()
+const HandLevel := preload("res://scripts/hand/level.gd")
+@export_file("*.json") var level_path := ""
+var hand:HandLevel
 var city_stream := preload("res://scripts/city_stream.gd").new()
 var chunk_store := WorldChunkStore.new()
 var crowd := CrowdSystem.new()
@@ -169,15 +172,168 @@ func _ready() -> void:
 	_setup_input_actions()
 	if peaceful_reset and saved_view.has("seed"):
 		chunk_store.set_world_seed(saved_view.seed)
-	world.build_district(chunk_store)
+	_ground_mat.shader = SHADER_GROUND if level_path.is_empty() else preload("res://shaders/hand_ground.gdshader")
 	city_stream.Surface.prepare_tiles()
+	if level_path.is_empty():
+		world.build_district(chunk_store)
+		apt = world.apartments[0]
+		_setup_original_ground()
+	else:
+		hand = HandLevel.new()
+		hand.setup(self,level_path)
+		# The streamed floor pieces own the ground material on this path.
+		add_child(_ground)
+		add_child(_edge)
+		add_child(_shop_floor)
+		_edge.hide()
+		hand.tick(self,player_pos,true)
 	_renderer.power_wires = world.power_wire_spans
 	_renderer.bind_district(world)
 	rv.setup()
-	apt = world.apartments[0]
-	crowd.setup(world, rv, apt)
+	crowd.setup(world,rv,apt)
 
-	_ground_mat.shader = SHADER_GROUND
+	_renderer.z_index = 0
+	add_child(_renderer)
+
+	_light_layer.z_index = 20
+	add_child(_light_layer)
+
+	_camera.ignore_rotation = false
+	add_child(_camera)
+	_camera.make_current()
+
+	add_child(combat)
+	combat.setup(world, crowd, _renderer)
+	add_child(_field_audio)
+	add_child(_world_music)
+	combat.gold_dropped.connect(_collect_ground_gold)
+
+	var post_layer := CanvasLayer.new()
+	post_layer.layer = 1
+	add_child(post_layer)
+	_tilt_mat.shader = SHADER_TILT
+	var tilt_rect := ColorRect.new()
+	tilt_rect.material = _tilt_mat
+	tilt_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tilt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	post_layer.add_child(tilt_rect)
+
+	_aim_mask_mat.shader = SHADER_AIM_MASK
+	var aim_rect := ColorRect.new()
+	aim_rect.material = _aim_mask_mat
+	aim_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	aim_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	post_layer.add_child(aim_rect)
+
+	_rain_mat.shader = SHADER_RAIN_SCREEN
+	_rain_overlay = ColorRect.new()
+	_rain_overlay.material = _rain_mat
+	_rain_overlay.visible = false
+	_rain_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rain_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	post_layer.add_child(_rain_overlay)
+	if hand != null: hand.climate.setup(self,post_layer,hand.data.get("surface",{}))
+	var sr := Rect2(-1e8,-1e8,0,0) if world.authored else WorldData.SHOP_INTERIOR_RECT
+	_ground_mat.set_shader_parameter("u_shop_rect", Vector4(sr.position.x, sr.position.y, sr.size.x, sr.size.y))
+
+	add_child(hud)
+	hud.backpack.cassette_deck.attach_badge(hud)
+	combat.enemy_defeated.connect(hud.backpack.cassette_deck.score.on_defeat)
+	hud.backpack.turntable_deck.attach_badge(hud)
+	_build_debug_time_ui()
+	hud.action_key_pressed.connect(_trigger_key)
+	hud.backpack_toggled.connect(_toggle_backpack)
+	hud.backpack.closed.connect(func(): hud.blueprint_build.close_ui(); hud.lockpick_ui.close_ui(); if hud.merchant_trade.is_open: _on_merchant_trade_cancelled())
+	hud.backpack.try_drop_blueprint_cb = func(iid: String, sp: Vector2): return hud.blueprint_build.try_drop_from_backpack(iid, sp)
+	hud.backpack.try_drop_lockpick_cb = func(iid: String, sp: Vector2): return hud.lockpick_ui.try_insert_lockpick(iid, sp)
+	hud.merchant_trade.trade_confirmed.connect(_on_merchant_trade_confirmed)
+	hud.merchant_trade.trade_cancelled.connect(_on_merchant_trade_cancelled)
+	hud.merchant_trade.cancel_animation_finished.connect(_exit_merchant_trade)
+	hud.lockpick_ui.lock_click_sfx.connect(func(c: float): combat.play_sfx(SFX_LOCK_CLICK, lerpf(-9.0, -2.5, c), 0.10))
+	hud.lockpick_ui.door_unlocked.connect(_on_lockpick_door_unlocked)
+	hud.lockpick_ui.lockpick_returned.connect(func(): hud.backpack.add_pouch_item("lockpick", "开锁器", ItemCatalog.world_tex("lockpick"), ItemCatalog.world_slices("lockpick")))
+	hud.lockpick_ui.closed.connect(func(): if hud.backpack.is_open: hud.backpack.close_bag())
+	hud.water_tank.bottle_fill_completed.connect(_on_water_tank_fill_bottle)
+	hud.water_tank.direct_drink_requested.connect(_on_water_tank_direct_drink)
+	hud.water_tank.sponge_replace_requested.connect(_on_water_tank_replace_sponge)
+	hud.blueprint_build.build_click_sfx.connect(_on_blueprint_build_sfx)
+	hud.blueprint_build.build_completed.connect(_on_blueprint_build_completed)
+	hud.manual_paper.page_flipped.connect(func(is_cover: bool): combat.play_sfx(SFX_PAPER, -4.5 if is_cover else -7.5, 0.14))
+	# Survival Pocket Notebook is docked permanently at the TOP of the Tab wheel.
+	# Starter pack for immediate testing: 1 Water (right-click Drink) + 1 Authentic & 1 Counterfeit Feitian Moutai (Red collectible, right-click Inspect!)
+	hud.backpack.add_pouch_item("water", "矿泉水", WorldData.TEX_BOTTLE, 5, Vector2(-52.0, 12.0))
+	hud.backpack.add_pouch_item("moutai", "飞天陈酿", WorldData.TEX_MOUTAI, 5, Vector2(6.0, -14.0), {"is_fake": false})
+	hud.backpack.add_pouch_item("moutai", "飞天陈酿", WorldData.TEX_MOUTAI, 5, Vector2(54.0, 22.0), {"is_fake": true})
+	hud.backpack.add_pouch_item("lockpick", "开锁器", ItemCatalog.world_tex("lockpick"), ItemCatalog.world_slices("lockpick"), Vector2(-18.0, 32.0))
+	hud.backpack.add_pouch_item("fire_axe", "消防斧", ItemCatalog.world_tex("fire_axe"), ItemCatalog.world_slices("fire_axe"), Vector2(22.0, -32.0))
+	hud.backpack.item_inspect_requested.connect(_on_item_inspect_requested)
+	hud.hotbar.backpack_clicked.connect(_toggle_backpack)
+	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
+	hud.backpack.item_used.connect(_on_backpack_item_used)
+	hud.backpack.item_dropped_to_world.connect(_on_backpack_item_dropped)
+	hud.backpack.box_tapped.connect(func(opened: bool): combat.play_sfx(SFX_BOX, -2.5 if opened else -6.5, 0.12))
+	hud.backpack.container_item_taken.connect(_on_container_item_taken)
+	hud.backpack.container_item_stored.connect(_on_container_item_stored)
+	hud.backpack.container_zone_revealed.connect(func(): combat.play_sfx(SFX_PAPER, -3.5, 0.10))
+	hud.backpack.collectible_revealed.connect(_on_collectible_revealed)
+	hud.backpack.try_load_revolver_cb = _try_manual_load_revolver
+	hud.backpack.try_load_battery_cb = _try_load_battery_into_flashlight
+	hud.quick_wheel.action_triggered.connect(_on_quick_wheel_action)
+	hud.radio_menu.action_selected.connect(_on_radio_menu_action)
+
+	for i in 56:
+		_leaves.append({
+			"pos": Vector2(randf_range(-420, 420), randf_range(-420, 420)),
+			"z": randf_range(6.0, 36.0),
+			"phase": randf_range(0.0, TAU),
+			"col": Color(0.56, 0.42, 0.22, 0.85) if (i % 2 == 0) else Color(0.44, 0.34, 0.18, 0.85),
+		})
+	_renderer.leaves = _leaves
+
+	if peaceful_reset and not saved_view.is_empty():
+		player_pos = saved_view.point
+		_stream_at_player(true)
+		_player_angle = saved_view.facing
+		_lower_angle = saved_view.facing
+		_cam_angle = saved_view.yaw
+		_cam_zoom = saved_view.zoom
+		_zoom_goal = saved_view.zoom
+		_hour = saved_view.hour
+		_clock_paused = saved_view.paused
+		_speed_mode = saved_view.speed
+		_gust = saved_view.wind
+		_blur_enabled = saved_view.blur
+		model_index = saved_view.outfit
+		var location: Dictionary = saved_view.get("visitor", {})
+		if not location.is_empty():
+			var block := world.chunks.apartment_at(player_pos)
+			if block != null and block.building_id == location.building:
+				apt = block
+				crowd._apt = apt
+				player_pos = apt.restore_visitor(player_pos, location, _renderer.layer_spacing)
+		saved_view.clear()
+
+	crowd.populate_initial(player_pos, peaceful_reset or world.authored)
+	crowd.set_npc_manager(npc_manager)
+	npc_manager.clear()
+	if not world.authored:
+		npc_manager.spawn(LittleGirlNpc.new())
+		npc_manager.spawn(MerchantNpc.new())
+		npc_manager.spawn(MerchantNpc.make_seller())
+		npc_manager.spawn(MerchantNpc.make_order_vendor("order_supply", Vector2(-28, -10), 1))
+		npc_manager.spawn(MerchantNpc.make_order_vendor("order_repair", Vector2(14, 4), 3))
+	else:
+		hand.survivors(self)
+	peaceful_reset = false
+
+	_cam_pos = player_pos + Vector2.UP.rotated(_cam_angle) * _current_actor_z()
+	_camera.position = _cam_pos
+	_camera.zoom = Vector2.ONE * _cam_zoom
+	_camera.rotation = _cam_angle
+	_update_lighting()
+
+
+func _setup_original_ground() -> void:
 	_ground.texture = preload("res://scripts/city_surface.gd").main_texture()
 	_ground.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_ground.material = _ground_mat
@@ -261,141 +417,17 @@ func _ready() -> void:
 		drive.z_index = _shop_floor.z_index
 		add_child(drive)
 
-	_renderer.z_index = 0
-	add_child(_renderer)
 
-	_light_layer.z_index = 20
-	add_child(_light_layer)
+func _stream_at_player(force:=false) -> void:
+	if hand != null:
+		hand.tick(self,player_pos,force)
+	else:
+		city_stream.tick(self,player_pos,force)
 
-	_camera.ignore_rotation = false
-	add_child(_camera)
-	_camera.make_current()
 
-	add_child(combat)
-	combat.setup(world, crowd, _renderer)
-	add_child(_field_audio)
-	add_child(_world_music)
-	combat.gold_dropped.connect(_collect_ground_gold)
-
-	var post_layer := CanvasLayer.new()
-	post_layer.layer = 1
-	add_child(post_layer)
-	_tilt_mat.shader = SHADER_TILT
-	var tilt_rect := ColorRect.new()
-	tilt_rect.material = _tilt_mat
-	tilt_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tilt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	post_layer.add_child(tilt_rect)
-
-	_aim_mask_mat.shader = SHADER_AIM_MASK
-	var aim_rect := ColorRect.new()
-	aim_rect.material = _aim_mask_mat
-	aim_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	aim_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	post_layer.add_child(aim_rect)
-
-	_rain_mat.shader = SHADER_RAIN_SCREEN
-	_rain_overlay = ColorRect.new()
-	_rain_overlay.material = _rain_mat
-	_rain_overlay.visible = false
-	_rain_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_rain_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	post_layer.add_child(_rain_overlay)
-	var sr := WorldData.SHOP_INTERIOR_RECT
-	_ground_mat.set_shader_parameter("u_shop_rect", Vector4(sr.position.x, sr.position.y, sr.size.x, sr.size.y))
-
-	add_child(hud)
-	hud.backpack.cassette_deck.attach_badge(hud)
-	combat.enemy_defeated.connect(hud.backpack.cassette_deck.score.on_defeat)
-	hud.backpack.turntable_deck.attach_badge(hud)
-	_build_debug_time_ui()
-	hud.action_key_pressed.connect(_trigger_key)
-	hud.backpack_toggled.connect(_toggle_backpack)
-	hud.backpack.closed.connect(func(): hud.blueprint_build.close_ui(); hud.lockpick_ui.close_ui(); if hud.merchant_trade.is_open: _on_merchant_trade_cancelled())
-	hud.backpack.try_drop_blueprint_cb = func(iid: String, sp: Vector2): return hud.blueprint_build.try_drop_from_backpack(iid, sp)
-	hud.backpack.try_drop_lockpick_cb = func(iid: String, sp: Vector2): return hud.lockpick_ui.try_insert_lockpick(iid, sp)
-	hud.merchant_trade.trade_confirmed.connect(_on_merchant_trade_confirmed)
-	hud.merchant_trade.trade_cancelled.connect(_on_merchant_trade_cancelled)
-	hud.merchant_trade.cancel_animation_finished.connect(_exit_merchant_trade)
-	hud.lockpick_ui.lock_click_sfx.connect(func(c: float): combat.play_sfx(SFX_LOCK_CLICK, lerpf(-9.0, -2.5, c), 0.10))
-	hud.lockpick_ui.door_unlocked.connect(_on_lockpick_door_unlocked)
-	hud.lockpick_ui.lockpick_returned.connect(func(): hud.backpack.add_pouch_item("lockpick", "开锁器", ItemCatalog.world_tex("lockpick"), ItemCatalog.world_slices("lockpick")))
-	hud.lockpick_ui.closed.connect(func(): if hud.backpack.is_open: hud.backpack.close_bag())
-	hud.water_tank.bottle_fill_completed.connect(_on_water_tank_fill_bottle)
-	hud.water_tank.direct_drink_requested.connect(_on_water_tank_direct_drink)
-	hud.water_tank.sponge_replace_requested.connect(_on_water_tank_replace_sponge)
-	hud.blueprint_build.build_click_sfx.connect(_on_blueprint_build_sfx)
-	hud.blueprint_build.build_completed.connect(_on_blueprint_build_completed)
-	hud.manual_paper.page_flipped.connect(func(is_cover: bool): combat.play_sfx(SFX_PAPER, -4.5 if is_cover else -7.5, 0.14))
-	# Survival Pocket Notebook is docked permanently at the TOP of the Tab wheel.
-	# Starter pack for immediate testing: 1 Water (right-click Drink) + 1 Authentic & 1 Counterfeit Feitian Moutai (Red collectible, right-click Inspect!)
-	hud.backpack.add_pouch_item("water", "矿泉水", WorldData.TEX_BOTTLE, 5, Vector2(-52.0, 12.0))
-	hud.backpack.add_pouch_item("moutai", "飞天陈酿", WorldData.TEX_MOUTAI, 5, Vector2(6.0, -14.0), {"is_fake": false})
-	hud.backpack.add_pouch_item("moutai", "飞天陈酿", WorldData.TEX_MOUTAI, 5, Vector2(54.0, 22.0), {"is_fake": true})
-	hud.backpack.add_pouch_item("lockpick", "开锁器", ItemCatalog.world_tex("lockpick"), ItemCatalog.world_slices("lockpick"), Vector2(-18.0, 32.0))
-	hud.backpack.add_pouch_item("fire_axe", "消防斧", ItemCatalog.world_tex("fire_axe"), ItemCatalog.world_slices("fire_axe"), Vector2(22.0, -32.0))
-	hud.backpack.item_inspect_requested.connect(_on_item_inspect_requested)
-	hud.hotbar.backpack_clicked.connect(_toggle_backpack)
-	hud.hotbar.item_landed.connect(_on_hotbar_item_landed)
-	hud.backpack.item_used.connect(_on_backpack_item_used)
-	hud.backpack.item_dropped_to_world.connect(_on_backpack_item_dropped)
-	hud.backpack.box_tapped.connect(func(opened: bool): combat.play_sfx(SFX_BOX, -2.5 if opened else -6.5, 0.12))
-	hud.backpack.container_item_taken.connect(_on_container_item_taken)
-	hud.backpack.container_item_stored.connect(_on_container_item_stored)
-	hud.backpack.container_zone_revealed.connect(func(): combat.play_sfx(SFX_PAPER, -3.5, 0.10))
-	hud.backpack.collectible_revealed.connect(_on_collectible_revealed)
-	hud.backpack.try_load_revolver_cb = _try_manual_load_revolver
-	hud.backpack.try_load_battery_cb = _try_load_battery_into_flashlight
-	hud.quick_wheel.action_triggered.connect(_on_quick_wheel_action)
-	hud.radio_menu.action_selected.connect(_on_radio_menu_action)
-
-	for i in 56:
-		_leaves.append({
-			"pos": Vector2(randf_range(-420, 420), randf_range(-420, 420)),
-			"z": randf_range(6.0, 36.0),
-			"phase": randf_range(0.0, TAU),
-			"col": Color(0.56, 0.42, 0.22, 0.85) if (i % 2 == 0) else Color(0.44, 0.34, 0.18, 0.85),
-		})
-	_renderer.leaves = _leaves
-
-	if peaceful_reset and not saved_view.is_empty():
-		player_pos = saved_view.point
-		city_stream.tick(self,player_pos,true)
-		_player_angle = saved_view.facing
-		_lower_angle = saved_view.facing
-		_cam_angle = saved_view.yaw
-		_cam_zoom = saved_view.zoom
-		_zoom_goal = saved_view.zoom
-		_hour = saved_view.hour
-		_clock_paused = saved_view.paused
-		_speed_mode = saved_view.speed
-		_gust = saved_view.wind
-		_blur_enabled = saved_view.blur
-		model_index = saved_view.outfit
-		var location: Dictionary = saved_view.get("visitor", {})
-		if not location.is_empty():
-			var block := world.chunks.apartment_at(player_pos)
-			if block != null and block.building_id == location.building:
-				apt = block
-				crowd._apt = apt
-				player_pos = apt.restore_visitor(player_pos, location, _renderer.layer_spacing)
-		saved_view.clear()
-
-	crowd.populate_initial(player_pos, peaceful_reset)
-	crowd.set_npc_manager(npc_manager)
-	npc_manager.clear()
-	npc_manager.spawn(LittleGirlNpc.new())
-	npc_manager.spawn(MerchantNpc.new())
-	npc_manager.spawn(MerchantNpc.make_seller())
-	npc_manager.spawn(MerchantNpc.make_order_vendor("order_supply", Vector2(-28, -10), 1))
-	npc_manager.spawn(MerchantNpc.make_order_vendor("order_repair", Vector2(14, 4), 3))
-	peaceful_reset = false
-
-	_cam_pos = player_pos + Vector2.UP.rotated(_cam_angle) * _current_actor_z()
-	_camera.position = _cam_pos
-	_camera.zoom = Vector2.ONE * _cam_zoom
-	_camera.rotation = _cam_angle
-	_update_lighting()
+func _exit_tree() -> void:
+	if hand != null:
+		hand.save(self)
 
 
 # Four strips outside the playable sprite. Geometry is recorded once.
@@ -435,6 +467,7 @@ func _trigger_key(code: int) -> void:
 
 
 func _advance_clock(hours: float) -> void:
+	if hand != null: hand.climate.advance(hours)
 	_hour = fposmod(_hour + hours, 24.0)
 	_update_lighting()
 
@@ -608,6 +641,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_backpack()
 			KEY_F3:
 				hud.toggle_perf()
+			KEY_F4:
+				if hand != null:
+					hand.climate.toggle_clean()
+			KEY_F7:
+				if hand != null:
+					hand.climate.set_weather(self,"clear" if hand.climate.snow_target>0. else "snow")
 			KEY_F6:
 				_rain_active = not _rain_active
 				_rain_timer = 75.0 if _rain_active else 60.0
@@ -1022,7 +1061,7 @@ func _flashlight_active() -> bool:
 func _has_line_of_sight(from_pos: Vector2, to_pos: Vector2, ignore_door: bool = false) -> bool:
 	if world.chunks.blocks_sight(from_pos, to_pos):
 		return false
-	if not ignore_door and not world.barber.door_open and WorldChunkManager._segment_hits_rect(from_pos, to_pos, BarberShop.DOOR_RECT):
+	if not world.authored and not ignore_door and not world.barber.door_open and WorldChunkManager._segment_hits_rect(from_pos, to_pos, BarberShop.DOOR_RECT):
 		return false
 	var segment := Rect2(from_pos,to_pos-from_pos).abs()
 	for sh in world.enterable_shops:
@@ -1034,7 +1073,7 @@ func _has_line_of_sight(from_pos: Vector2, to_pos: Vector2, ignore_door: bool = 
 					return false
 		if not ignore_door and not sh.door_open and WorldChunkManager._segment_hits_rect(from_pos, to_pos, sh.door_rect):
 			return false
-	if not ignore_door and not world.door_open and not world.door_broken:
+	if not world.authored and not ignore_door and not world.door_open and not world.door_broken:
 		var door_rect := Rect2(WorldData.DOOR_POS - Vector2(10.0, 3.0), Vector2(20.0, 6.0))
 		if WorldChunkManager._segment_hits_rect(from_pos, to_pos, door_rect):
 			return false
@@ -1574,7 +1613,8 @@ func _process(delta: float) -> void:
 	_tick_ui_input(delta)
 	var world_dt := _simulation_delta(delta)
 	if world_dt > 0.0:
-		city_stream.tick(self,player_pos)
+		_stream_at_player()
+		if hand != null: hand.autosave(self,world_dt)
 		_simulate(world_dt, delta)
 	_world_music.update_score(delta, hud.backpack.cassette_deck, hud.backpack.turntable_deck, world_dt <= 0.0)
 	_field_audio.update_mix(delta, _night_mix, _rain_intensity, _shelter, world_dt <= 0.0, combat)
@@ -1650,8 +1690,8 @@ func _under_roof() -> bool:
 	for sh in world.enterable_shops:
 		if not (sh.mixed and apt.in_building) and sh.contains_point(player_pos):
 			return true
-	return (rv.is_point_inside(player_pos) or WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)
-		or BarberShop.INTERIOR.has_point(player_pos) or (apt.is_player_inside() and not apt.on_roof))
+	return (rv.is_point_inside(player_pos) or (not world.authored and (WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)
+		or BarberShop.INTERIOR.has_point(player_pos))) or (apt.is_player_inside() and not apt.on_roof))
 
 
 func _simulate(world_dt: float, delta: float) -> void:
@@ -1678,6 +1718,7 @@ func _simulate(world_dt: float, delta: float) -> void:
 	if not _clock_paused:
 		# Daytime (06:00..18:00) = 12 real minutes (12h / 720s); Nighttime (18:00..06:00) = 5 real minutes (12h / 300s)!
 		var hour_rate := (12.0 / 720.0) if (_hour >= 6.0 and _hour < 18.0) else (12.0 / 300.0)
+		if hand != null: hand.climate.advance(world_dt * hour_rate * _time_speed_mul)
 		_hour = fposmod(_hour + world_dt * hour_rate * _time_speed_mul, 24.0)
 	if _dbg_time_label != null:
 		var hh := int(floor(_hour)) % 24
@@ -1705,7 +1746,7 @@ func _simulate(world_dt: float, delta: float) -> void:
 	rv.tick_visuals(delta, player_pos)
 	_update_apartment(world_dt)
 	_rain_timer -= world_dt
-	if _rain_timer <= 0.0:
+	if _rain_timer <= 0.0 and (hand == null or hand.climate.snow_target <= .0):
 		_rain_active = not _rain_active
 		_rain_timer = randf_range(38.0, 68.0) if _rain_active else randf_range(55.0, 95.0)
 	var prior_rain := _rain_intensity
@@ -1742,7 +1783,7 @@ func _simulate(world_dt: float, delta: float) -> void:
 		while _rain_splash_acc >= 1.0:
 			_rain_splash_acc -= 1.0
 			var sp_pos := _camera.position + Vector2(randf_range(-190.0, 190.0), randf_range(-125.0, 125.0))
-			if not WorldData.SHOP_INTERIOR_RECT.has_point(sp_pos) and not BarberShop.INTERIOR.has_point(sp_pos):
+			if world.authored or (not WorldData.SHOP_INTERIOR_RECT.has_point(sp_pos) and not BarberShop.INTERIOR.has_point(sp_pos)):
 				var on_rv := rv.is_point_inside(sp_pos)
 				var splash_z := 24.0 if on_rv else 0.5
 				var sc_col := Color(0.76, 0.88, 0.98, 0.72).lerp(Color(0.58, 0.76, 0.96, 0.65), _night_mix)
@@ -1752,6 +1793,7 @@ func _simulate(world_dt: float, delta: float) -> void:
 					"z": splash_z, "vz": randf_range(12.0, 22.0), "size": randf_range(1.2, 2.0),
 					"col": sc_col, "life": randf_range(0.14, 0.24), "max_life": 0.24,
 				})
+	if hand != null: hand.frame(self,world_dt)
 	_ground_mat.set_shader_parameter("u_rain_intensity", _rain_intensity)
 	_ground_mat.set_shader_parameter("u_wetness", _rain_wetness)
 	# Fully dry frames are transparent in rain_screen.gdshader.
@@ -1987,10 +2029,10 @@ func _tick_player(delta: float) -> void:
 	_wear_bag_squash = _wear_bag_squash.lerp(Vector2.ONE, minf(1.0, delta * 12.0))
 	_player_lean = _player_lean.lerp(Vector2.ZERO, minf(1.0, delta * 11.0))
 	_door_angle = WorldData.step_shop_door(_door_angle, world.door_open, delta)
-	world.barber.tick(delta, player_pos)
+	if not world.authored: world.barber.tick(delta, player_pos)
 	for sh in world.enterable_shops:
 		sh.tick(delta, Vector2.INF if sh.mixed and apt.in_building else player_pos)
-	var inside_shop := WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)
+	var inside_shop := not world.authored and WorldData.SHOP_INTERIOR_RECT.has_point(player_pos)
 	if not world.court.is_empty():
 		_guard_roof_t = WorldData.step_shop_roof(_guard_roof_t,world.court.interior.grow(3).has_point(player_pos),delta)
 	_shop_roof_t = WorldData.step_shop_roof(_shop_roof_t, inside_shop, delta)
@@ -2773,7 +2815,7 @@ func _find_hover_candidate(mouse_world: Vector2) -> void:
 						return
 
 	var barber := world.barber
-	if _mouse_in_stack(mouse_world, barber.door_leaf_center(), barber.door_angle, BarberShop.DOOR, BarberShop.DOOR_SLICES) and _has_line_of_sight(player_pos, BarberShop.DOOR_CENTER, true):
+	if not world.authored and _mouse_in_stack(mouse_world, barber.door_leaf_center(), barber.door_angle, BarberShop.DOOR, BarberShop.DOOR_SLICES) and _has_line_of_sight(player_pos, BarberShop.DOOR_CENTER, true):
 		_hovered_interact = {
 			"kind": "barber_door", "name": "门", "action": "关闭" if barber.door_open else "打开",
 			"in_range": player_pos.distance_to(BarberShop.DOOR_CENTER) <= 26.0,
@@ -2793,7 +2835,7 @@ func _find_hover_candidate(mouse_world: Vector2) -> void:
 
 	# 3. Convenience Store Glass Door (exact stacked silhouette hit test!)
 	var door_tex: Texture2D = WorldData.TEX_DOOR_BROKEN if world.door_broken else WorldData.TEX_DOOR
-	if _mouse_in_stack(mouse_world, WorldData.DOOR_POS, _door_angle, door_tex, 26, Vector2.ONE, 1.0, 0.0, 2.5) and _has_line_of_sight(player_pos, WorldData.DOOR_POS, true):
+	if not world.authored and _mouse_in_stack(mouse_world, WorldData.DOOR_POS, _door_angle, door_tex, 26, Vector2.ONE, 1.0, 0.0, 2.5) and _has_line_of_sight(player_pos, WorldData.DOOR_POS, true):
 		_hovered_interact = {
 			"kind": "door", "name": "门",
 			"action": "关闭" if world.door_open else "打开",
@@ -2982,7 +3024,7 @@ func _tick_camera(delta: float) -> void:
 	var eye := Vector3(player_pos.x, player_pos.y, _current_actor_z())
 	var half_view := get_viewport_rect().size * (.5 / _cam_zoom)
 	var bounds := _camera.position.abs() + up_dir.orthogonal().abs() * half_view.x + up_dir.abs() * half_view.y
-	var extent := _ground.texture.get_size() * .5
+	var extent := Vector2.INF if world.authored else _ground.texture.get_size() * .5
 	_edge.visible = bounds.x >= extent.x - 1.0 or bounds.y >= extent.y - 1.0
 	if _edge.visible:
 		_edge_mat.set_shader_parameter("down", -up_dir)
@@ -3219,7 +3261,7 @@ func _render_frame() -> void:
 	else:
 		# Shared district occupancy with a native-resolution facade and switchable doorway.
 		var active_occ: Texture2D = BarberShop.OCC_OPEN if world.barber.door_open else BarberShop.OCC_CLOSED
-		var best_shop_d := player_pos.distance_squared_to(BarberShop.CENTER)
+		var best_shop_d := INF if world.authored else player_pos.distance_squared_to(BarberShop.CENTER)
 		var local_shop: EnterableShop
 		for sh in world.enterable_shops:
 			var sd := player_pos.distance_squared_to(sh.center)
@@ -3236,7 +3278,7 @@ func _render_frame() -> void:
 		_renderer.occ_ax = Vector2.RIGHT
 		_renderer.occ_ay = Vector2.DOWN
 		_renderer.occ_size = local_shop.size if local_shop else Vector2(960.0, 960.0)
-		_renderer.occ_params = Vector4(0.0, 32.0 * _renderer.layer_spacing, 3.2, 1.0)
+		_renderer.occ_params = Vector4(0.0, 32.0 * _renderer.layer_spacing, 3.2, 0.0 if world.authored and local_shop==null else 1.0)
 
 	# Priority 0: Car-Headlight-Style Soft Tactical Flashlight (natural warm beam + casts real dynamic shadows on illuminated targets!)
 	if _flashlight_active():
@@ -3303,18 +3345,19 @@ func _render_frame() -> void:
 				"z": bulb_z if world.lamp_heads.has(lp) else 22.0, "radius": 52.0, "rot": 0.0, "scale": Vector2.ONE,
 				"color": Color(1.0, 0.68, 0.28, 0.20 * lamp_gain),
 			})
-		# Convenience store: warm ivory-amber ceiling light vs icy cyan beverage cooler LED (warm/cool contrast!)
-		var shop_glow := maxf(0.45, _night_mix) * smoothstep(0.005, 0.17, _night_mix)
-		shader_lights.append({
-			"pos": Vector2(114, -134), "z": 26.0, "radius": 96.0,
-			"color": Color(1.38, 1.06, 0.68) * shop_glow,
-			"cone_cos": -1.0, "dir": Vector2.RIGHT,
-		})
-		shader_lights.append({
-			"pos": Vector2(148, -148), "z": 18.0, "radius": 88.0,
-			"color": Color(0.44, 1.06, 1.42) * shop_glow,
-			"cone_cos": -1.0, "dir": Vector2.RIGHT,
-		})
+		if not world.authored:
+			# Convenience store: warm ivory-amber ceiling light vs icy cyan beverage cooler LED (warm/cool contrast!)
+			var shop_glow := maxf(0.45, _night_mix) * smoothstep(0.005, 0.17, _night_mix)
+			shader_lights.append({
+				"pos": Vector2(114, -134), "z": 26.0, "radius": 96.0,
+				"color": Color(1.38, 1.06, 0.68) * shop_glow,
+				"cone_cos": -1.0, "dir": Vector2.RIGHT,
+			})
+			shader_lights.append({
+				"pos": Vector2(148, -148), "z": 18.0, "radius": 88.0,
+				"color": Color(0.44, 1.06, 1.42) * shop_glow,
+				"cone_cos": -1.0, "dir": Vector2.RIGHT,
+			})
 		# Car headlights (directional spotlight cones!)
 		for car in crowd.cars:
 			var nose: float = float(VehicleVisuals.MODELS[int(car.model)].length) * 0.5
@@ -3349,6 +3392,7 @@ func _render_frame() -> void:
 		})
 
 	_renderer.reserve_climb = crowd.climb_reserve_time>0.0
+	if hand != null: hand.lights(self,_draw_items,shader_lights,_light_items)
 	_renderer.items = _draw_items
 	_renderer.dark_zombies = dark_z_list
 	if _night_mix>.005:

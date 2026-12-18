@@ -91,7 +91,9 @@ func bind(world: WorldData, spacing: float) -> void:
 		if obstacle.has("view_height"):
 			_buildings.append(obstacle)
 	for item in world.static_props:
-		if item.has("frontage"):
+		if item.has("field_stock"):
+			surface[item.tex] = STOCK
+		elif item.has("frontage"):
 			surface[item.tex] = TILE if item.frontage=="roof" else FACADE
 		elif item.has("anchor") and world.lamp_heads.has(item.anchor):
 			_props.append(Vector4(item.anchor.x,item.anchor.y,world.lamp_heads[item.anchor].z * spacing,2.5))
@@ -104,7 +106,7 @@ func bind(world: WorldData, spacing: float) -> void:
 				surface[tex] = WALL
 	for shop in world.enterable_shops:
 		surface[shop.shell_tex] = FACADE if shop.trade >= 0 else WALL
-		surface[shop.roof_tex] = WALL
+		surface[shop.roof_tex] = TILE if world.authored else WALL
 		surface[shop.door_tex] = WALL
 
 

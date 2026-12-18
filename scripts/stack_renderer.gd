@@ -115,10 +115,11 @@ var _wire_node := Node2D.new()
 var _wire_mat := ShaderMaterial.new()
 var _wire_angle := INF
 var _wire_count := -1
+var hand_surface := false
 
 
 func _ready() -> void:
-	_stack_mat.shader = SHADER_STACK
+	_stack_mat.shader = preload("res://shaders/hand_stack.gdshader") if hand_surface else SHADER_STACK
 	material = _stack_mat
 	_sun_mat.shader = SHADER_SHADOW
 	_local_shadow_mat.shader = SHADER_SHADOW

@@ -170,14 +170,16 @@ static func _solid(pos: Vector2, half: Vector2, title: String, hp: float) -> Dic
 func _container(key: String, uid: int, config: Dictionary) -> Dictionary:
 	var spec: Array = P.CONTAINERS[key]
 	var rect := _world_rect(units[uid].is_east, units[uid].layout.furniture[key])
-	var rng := WorldChunkStore.make_rng(int(config.seed) ^ key.hash())
+	var rng := WorldChunkStore.make_rng(int(config.seed) ^ key.hash()) if not config.has("supply") else null
 	var fridge := key == "fridge"
 	var c := SearchableContainer.create_instance("%s_%d_%s" % [building_id, uid, key],
 		"rv_fridge" if fridge else "rv_cabinet", rect.get_center(), rect.size * .5, PROXIES[key], PROXIES[key],
-		WorldData.TEX_UI_RV_FRIDGE_HD if fridge else WorldData.TEX_UI_RV_CABINET_HD, rng)
+		WorldData.TEX_UI_RV_FRIDGE_HD if fridge else WorldData.TEX_UI_RV_CABINET_HD, rng,
+		config.supply.get(key,[]) if config.has("supply") else null)
 	c.merge({"unit_id": uid, "floor": uid / 100, "room": spec[0], "short_name": spec[1],
 		"name": "%d室 · %s" % [uid, spec[1]], "hover_tex": PROXIES[key], "hover_slices": spec[3], "world_slices": spec[3]}, true)
 	c.angle = P.Layout.Fit.sprite_turn(key, config.layout.turns[key], units[uid].is_east) * PI * .5
+	if config.has("supply"): return c
 	var resident: Dictionary = P.RESIDENTS[config.family]
 	var pool: Array
 	match key:
@@ -209,16 +211,29 @@ func _dress_windows(plan:Dictionary, config:Dictionary, uid:int, east:bool) -> v
 	var wing:Dictionary = wings[2 if east else 1]
 	var styles := ["lane","red","blue","terrace"]
 	var variants:Array = P.Catalog.Finishes.FINISHES[styles[wing.profile]]
-	var finish:Array = variants[plan.seed % variants.size()]
+	var finish:Array = variants[int(plan.get("seed",0)) % variants.size()]
 	var attachments := []
 	for win:Rect2i in config.layout.windows:
 		if win.size.x < 17 or win.end.y != wing.frame.end.y:
 			continue
-		var key := WorldChunkStore.hash_int(config.seed ^ win.position.x)
+		var key := WorldChunkStore.hash_int(config.seed ^ win.position.x) if config.has("seed") else 0
 		var on_loggia:bool = wing.balcony.encloses(win)
 		var name := "cooler"
 		var lift := 0
-		if on_loggia:
+		if config.has("sills"):
+			var list:Array = config.sills
+			if list.is_empty(): continue
+			if on_loggia:
+				if "ivy" not in list or win.size.x < 31: continue
+				name = "ivy"
+				lift = 9
+			else:
+				name = list[0]
+				if name=="ivy" or name=="": continue
+				if name.begins_with("porch"):
+					if win.size.x<21: continue
+					lift=6
+		elif on_loggia:
 			if key%4 != 0 or win.size.x < 31: continue
 			name = "ivy"
 			lift = 9
@@ -641,7 +656,7 @@ func _append_structure(draw_items: Array[Dictionary], layer_spacing: float,
 			_part(draw_items,facade_textures[side],32,4,unit.row,frame.get_center()-origin,z,alpha)
 			if _sill_details.has(uid) and (not in_building or f != current_floor):
 				for detail in _sill_details[uid]:
-					var fitting:Dictionary = P.Catalog.Finishes.FITTINGS[detail.part]
+					var fitting:Dictionary = detail if detail.has("tex") else P.Catalog.Finishes.FITTINGS[detail.part]
 					_part(draw_items,fitting.tex,int(fitting.size.z),1,0,detail.offset,z+detail.z*step,alpha)
 			if in_building and not on_roof and f == current_floor:
 				_interior(draw_items,unit,z,step,alpha)

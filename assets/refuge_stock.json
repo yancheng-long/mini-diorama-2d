@@ -1,0 +1,729 @@
+{
+ "pup_tent": {
+  "name": "帆布行军帐",
+  "group": "街具",
+  "role": "camp",
+  "mount": "ground",
+  "size": [
+   55,
+   43,
+   28
+  ],
+  "body": [
+   47,
+   36
+  ],
+  "parts": [
+   [
+    "pup_tent.png",
+    28,
+    0,
+    0,
+    0
+   ]
+  ],
+  "material": "织物",
+  "tags": "露营 帐篷 住处 应急"
+ },
+ "flysheet": {
+  "name": "折叠防雨棚",
+  "group": "街具",
+  "role": "camp",
+  "mount": "ground",
+  "size": [
+   56,
+   35,
+   35
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "flysheet.png",
+    35,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "棚布 营地 摆摊",
+  "material": "织物",
+  "cover": [
+   56,
+   35
+  ],
+  "feet": [
+   [
+    -24.5,
+    -14,
+    3,
+    3
+   ],
+   [
+    -24.5,
+    14,
+    3,
+    3
+   ],
+   [
+    24.5,
+    -14,
+    3,
+    3
+   ],
+   [
+    24.5,
+    14,
+    3,
+    3
+   ]
+  ]
+ },
+ "waystation": {
+  "name": "手漆补给牌",
+  "group": "街具",
+  "role": "camp",
+  "mount": "ground",
+  "size": [
+   46,
+   13,
+   33
+  ],
+  "body": [
+   42,
+   4
+  ],
+  "parts": [
+   [
+    "waystation.png",
+    33,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "据点 指路牌 医疗 营地",
+  "material": "木作"
+ },
+ "qinghe": {
+  "name": "青禾里木匾",
+  "group": "街具",
+  "role": "sign",
+  "mount": "ground",
+  "size": [
+   39,
+   6,
+   18
+  ],
+  "body": [
+   38,
+   4
+  ],
+  "parts": [
+   [
+    "qinghe.png",
+    18,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "小区 门牌",
+  "material": "木作"
+ },
+ "plate1": {
+  "name": "1 号楼牌",
+  "group": "街具",
+  "role": "sign",
+  "mount": "wall",
+  "size": [
+   12,
+   3,
+   14
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "plate1.png",
+    14,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "小区 单元 数字 门牌"
+ },
+ "plate2": {
+  "name": "2 号楼牌",
+  "group": "街具",
+  "role": "sign",
+  "mount": "wall",
+  "size": [
+   12,
+   3,
+   14
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "plate2.png",
+    14,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "小区 单元 数字 门牌"
+ },
+ "plate3": {
+  "name": "3 号楼牌",
+  "group": "街具",
+  "role": "sign",
+  "mount": "wall",
+  "size": [
+   12,
+   3,
+   14
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "plate3.png",
+    14,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "小区 单元 数字 门牌"
+ },
+ "case": {
+  "name": "野外急救箱",
+  "group": "街具",
+  "role": "camp",
+  "mount": "ground",
+  "size": [
+   18,
+   12,
+   12
+  ],
+  "body": [
+   18,
+   12
+  ],
+  "parts": [
+   [
+    "case.png",
+    12,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "补给 救援 药品 搜索"
+ },
+ "crate": {
+  "name": "捆扎木箱",
+  "group": "街具",
+  "role": "camp",
+  "mount": "ground",
+  "size": [
+   23,
+   17,
+   15
+  ],
+  "body": [
+   22,
+   16
+  ],
+  "parts": [
+   [
+    "crate.png",
+    15,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "木箱 仓库 运输 物资",
+  "material": "木作"
+ },
+ "stove": {
+  "name": "铁桶火炉",
+  "group": "街具",
+  "role": "camp",
+  "mount": "ground",
+  "size": [
+   13,
+   13,
+   16
+  ],
+  "body": [
+   12,
+   12
+  ],
+  "parts": [
+   [
+    "stove.png",
+    16,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "取暖 火堆 火盆 营火"
+ },
+ "cistern": {
+  "name": "雨水桶",
+  "group": "街具",
+  "role": "camp",
+  "mount": "ground",
+  "size": [
+   13,
+   13,
+   16
+  ],
+  "body": [
+   12,
+   12
+  ],
+  "parts": [
+   [
+    "cistern.png",
+    16,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "水 储水"
+ },
+ "bags": {
+  "name": "堆叠沙包",
+  "group": "街具",
+  "role": "camp",
+  "mount": "ground",
+  "size": [
+   36,
+   10,
+   13
+  ],
+  "body": [
+   34,
+   9
+  ],
+  "parts": [
+   [
+    "bags.png",
+    13,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "防御 路障 沙袋",
+  "material": "织物"
+ },
+ "power": {
+  "name": "便携发电机",
+  "group": "街具",
+  "role": "camp",
+  "mount": "ground",
+  "size": [
+   22,
+   14,
+   19
+  ],
+  "body": [
+   21,
+   13
+  ],
+  "parts": [
+   [
+    "power.png",
+    19,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "电力 维修 机械 应急"
+ },
+ "festoon": {
+  "name": "暖光灯串",
+  "group": "街具",
+  "role": "camp",
+  "mount": "ground",
+  "size": [
+   70,
+   8,
+   35
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "festoon.png",
+    35,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "夜间 灯光 营地 电线"
+ },
+ "linen": {
+  "name": "晾衣绳",
+  "group": "街具",
+  "role": "home",
+  "mount": "ground",
+  "size": [
+   61,
+   10,
+   27
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "linen.png",
+    27,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "生活 住宅 小区 晾晒",
+  "material": "织物"
+ },
+ "meadow0": {
+  "name": "野燕麦",
+  "group": "绿植",
+  "role": "plant",
+  "mount": "ground",
+  "size": [
+   31,
+   17,
+   12
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "meadow0.png",
+    12,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "杂草 荒草 斑驳 郊野 荒地 废弃小区",
+  "material": "叶片",
+  "sway": 0.31
+ },
+ "meadow1": {
+  "name": "白花地被",
+  "group": "绿植",
+  "role": "plant",
+  "mount": "ground",
+  "size": [
+   19,
+   14,
+   10
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "meadow1.png",
+    10,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "杂草 荒草 斑驳 郊野 荒地 废弃小区",
+  "material": "叶片",
+  "sway": 0.31
+ },
+ "meadow2": {
+  "name": "枯芒草",
+  "group": "绿植",
+  "role": "plant",
+  "mount": "ground",
+  "size": [
+   27,
+   19,
+   15
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "meadow2.png",
+    15,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "杂草 荒草 斑驳 郊野 荒地 废弃小区",
+  "material": "叶片",
+  "sway": 0.31
+ },
+ "meadow3": {
+  "name": "沿阶草",
+  "group": "绿植",
+  "role": "plant",
+  "mount": "ground",
+  "size": [
+   22,
+   12,
+   8
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "meadow3.png",
+    8,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "杂草 荒草 斑驳 郊野 荒地 废弃小区",
+  "material": "叶片",
+  "sway": 0.31
+ },
+ "litter": {
+  "name": "散落梧桐叶",
+  "group": "绿植",
+  "role": "plant",
+  "mount": "ground",
+  "size": [
+   35,
+   17,
+   2
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "litter.png",
+    2,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "落叶 枯叶 路边 地面",
+  "material": "叶片"
+ },
+ "boards": {
+  "name": "交叉封窗板",
+  "group": "建筑",
+  "role": "shell",
+  "mount": "wall",
+  "size": [
+   28,
+   3,
+   17
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "boards.png",
+    17,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "封板 封窗 防护 废弃小区",
+  "material": "木作"
+ },
+ "cascade": {
+  "name": "垂挂地锦",
+  "group": "绿植",
+  "role": "plant",
+  "mount": "wall",
+  "size": [
+   43,
+   7,
+   48
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "cascade.png",
+    48,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "爬藤 墙角 废弃小区",
+  "material": "叶片"
+ },
+ "partition": {
+  "name": "砖墙断面",
+  "group": "街具",
+  "role": "guard",
+  "mount": "ground",
+  "size": [
+   43,
+   9,
+   24
+  ],
+  "body": [
+   43,
+   8
+  ],
+  "parts": [
+   [
+    "partition.png",
+    24,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "小区 围墙 缺口",
+  "material": "砖石"
+ },
+ "rubble": {
+  "name": "散砖碎石",
+  "group": "街具",
+  "role": "works",
+  "mount": "ground",
+  "size": [
+   29,
+   15,
+   7
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "rubble.png",
+    7,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "小区 墙脚 残砖 道路废墟",
+  "material": "砖石"
+ },
+ "swing": {
+  "name": "双人秋千",
+  "group": "街具",
+  "role": "play",
+  "mount": "ground",
+  "size": [
+   53,
+   27,
+   35
+  ],
+  "body": [
+   49,
+   18
+  ],
+  "parts": [
+   [
+    "swing.png",
+    35,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "儿童 游乐场 小区 娱乐"
+ },
+ "slide": {
+  "name": "铁皮滑梯",
+  "group": "街具",
+  "role": "play",
+  "mount": "ground",
+  "size": [
+   54,
+   17,
+   33
+  ],
+  "body": [
+   48,
+   13
+  ],
+  "parts": [
+   [
+    "slide.png",
+    33,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "小区 儿童 游乐场 娱乐"
+ },
+ "fire": {
+  "name": "炉火",
+  "group": "街具",
+  "role": "camp",
+  "mount": "fixture",
+  "size": [
+   11,
+   11,
+   12
+  ],
+  "body": [
+   0,
+   0
+  ],
+  "parts": [
+   [
+    "fire.png",
+    12,
+    0,
+    0,
+    0
+   ]
+  ],
+  "tags": "取暖 营地 火焰",
+  "rows": 8,
+  "fps": 10
+ }
+}

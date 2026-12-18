@@ -1,0 +1,5902 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/hand/floor_book.gd" id="1_lajqq"]
+
+[resource]
+script = ExtResource("1_lajqq")
+plans = {
+"court": {
+"bounds": Rect2(-142, -66, 288, 138),
+"center": Vector2(0, 0),
+"core": 1,
+"court": false,
+"entry": Vector2(-9, 58),
+"facade": 1,
+"floors": 7,
+&"footprint": Rect2i(-146, -70, 292, 152),
+"garden": false,
+"homes": {
+101: {
+"bay": 1,
+"family": 3,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [84, 85, 83, 82, 80, 79, 81, 89, 87, 88, 86],
+"doors": {
+"bath": Rect2i(6, 29, 14, 3),
+"kitchen": Rect2i(55, 29, 14, 3),
+"master_bed": Rect2i(40, 81, 14, 3),
+"second_bed": Rect2i(82, 81, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(75, 6, 24, 26)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(28, 105, 28, 22),
+"books": Rect2i(59, 115, 6, 20),
+"cabinet": Rect2i(80, 6, 15, 7),
+"cot": Rect2i(60, 84, 15, 27),
+"counter": Rect2i(51, 6, 18, 8),
+"desk": Rect2i(78, 126, 18, 9),
+"fridge": Rect2i(38, 6, 11, 12),
+"media": Rect2i(22, 74, 17, 7),
+"nightstand": Rect2i(49, 128, 7, 7),
+"plant": Rect2i(-12, 61, 7, 8),
+"sofa": Rect2i(22, 32, 26, 12),
+"stool": Rect2i(83, 120, 8, 6),
+"tea": Rect2i(26, 50, 14, 9),
+"vanity": Rect2i(7, 6, 13, 8),
+"wardrobe": Rect2i(4, 106, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(25, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(35, 6, 3, 26), Rect2i(72, 6, 3, 26), Rect2i(56, 81, 3, 54), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 15, 3), Rect2i(38, 29, 17, 3), Rect2i(69, 29, 3, 3), Rect2i(4, 81, 36, 3), Rect2i(54, 81, 2, 3), Rect2i(59, 81, 23, 3), Rect2i(96, 81, 3, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 31, 23),
+"kitchen": Rect2i(38, 6, 34, 23),
+&"living": Rect2i(4, 32, 95, 49),
+"master_bed": Rect2i(4, 84, 52, 51),
+"second_bed": Rect2i(59, 84, 40, 51)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(20, 38, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(66, 56),
+"turns": {
+"bed": 1,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 3,
+"nightstand": 1,
+"plant": 0,
+"sofa": 3,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 3,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(35, 6, 3, 26), Rect2i(72, 6, 3, 26), Rect2i(56, 81, 3, 54), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 15, 3), Rect2i(38, 29, 17, 3), Rect2i(69, 29, 3, 3), Rect2i(4, 81, 36, 3), Rect2i(54, 81, 2, 3), Rect2i(59, 81, 23, 3), Rect2i(96, 81, 3, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(66, 56)
+},
+102: {
+"bay": 0,
+"family": 3,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [81, 79, 80],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(42, 29, 14, 3),
+"master_bed": Rect2i(43, 78, 14, 3),
+"second_bed": Rect2i(84, 78, 14, 3)
+},
+"entry": 45,
+"extensions": {
+&"foyer": Rect2i(80, 6, 23, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 92, 28, 22),
+"cabinet": Rect2i(84, 6, 15, 7),
+"cot": Rect2i(65, 81, 15, 27),
+"counter": Rect2i(38, 6, 18, 8),
+"desk": Rect2i(85, 110, 18, 9),
+"fridge": Rect2i(65, 6, 11, 12),
+"media": Rect2i(22, 32, 17, 7),
+"nightstand": Rect2i(4, 84, 7, 7),
+"plant": Rect2i(-11, 38, 7, 8),
+"sofa": Rect2i(15, 66, 26, 12),
+"stool": Rect2i(90, 104, 8, 6),
+"tea": Rect2i(22, 51, 14, 9),
+"vanity": Rect2i(6, 6, 13, 8),
+"wardrobe": Rect2i(51, 94, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(24, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(35, 6, 3, 26), Rect2i(77, 6, 3, 26), Rect2i(60, 78, 3, 41), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 14, 3), Rect2i(38, 29, 4, 3), Rect2i(56, 29, 21, 3), Rect2i(4, 78, 39, 3), Rect2i(57, 78, 3, 3), Rect2i(63, 78, 21, 3), Rect2i(98, 78, 5, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 31, 23),
+"kitchen": Rect2i(38, 6, 39, 23),
+&"living": Rect2i(4, 32, 99, 46),
+"master_bed": Rect2i(4, 81, 56, 38),
+"second_bed": Rect2i(63, 81, 40, 38)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(13, 48, 30, 22)
+},
+"stack": 36,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(66, 55),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(35, 6, 3, 26), Rect2i(77, 6, 3, 26), Rect2i(60, 78, 3, 41), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 14, 3), Rect2i(38, 29, 4, 3), Rect2i(56, 29, 21, 3), Rect2i(4, 78, 39, 3), Rect2i(57, 78, 3, 3), Rect2i(63, 78, 21, 3), Rect2i(98, 78, 5, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(19, 119, 21, 3), Rect2i(77, 119, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 1,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 1,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(66, 55)
+},
+201: {
+"bay": 1,
+"family": 4,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [84, 85, 83, 82, 80, 79, 81, 89, 87, 88, 86],
+"doors": {
+"bath": Rect2i(7, 30, 14, 3),
+"kitchen": Rect2i(55, 30, 14, 3),
+"master_bed": Rect2i(39, 82, 14, 3),
+"second_bed": Rect2i(79, 82, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(76, 6, 23, 27)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(4, 109, 28, 22),
+"books": Rect2i(60, 115, 6, 20),
+"cabinet": Rect2i(84, 6, 15, 7),
+"cot": Rect2i(60, 85, 15, 27),
+"counter": Rect2i(51, 6, 18, 8),
+"desk": Rect2i(79, 126, 18, 9),
+"fridge": Rect2i(38, 6, 11, 12),
+"media": Rect2i(22, 33, 17, 7),
+"nightstand": Rect2i(4, 101, 7, 7),
+"plant": Rect2i(-8, 61, 7, 8),
+"sofa": Rect2i(11, 70, 26, 12),
+"stool": Rect2i(85, 120, 8, 6),
+"tea": Rect2i(20, 55, 14, 9),
+"vanity": Rect2i(5, 6, 13, 8),
+"wardrobe": Rect2i(48, 100, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(24, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(35, 6, 3, 27), Rect2i(73, 6, 3, 27), Rect2i(57, 82, 3, 53), Rect2i(4, 30, 3, 3), Rect2i(21, 30, 14, 3), Rect2i(38, 30, 17, 3), Rect2i(69, 30, 4, 3), Rect2i(4, 82, 35, 3), Rect2i(53, 82, 4, 3), Rect2i(60, 82, 19, 3), Rect2i(93, 82, 6, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 31, 24),
+"kitchen": Rect2i(38, 6, 35, 24),
+&"living": Rect2i(4, 33, 95, 49),
+"master_bed": Rect2i(4, 85, 53, 50),
+"second_bed": Rect2i(60, 85, 39, 50)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(9, 52, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(67, 55),
+"turns": {
+"bed": 3,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(35, 6, 3, 27), Rect2i(73, 6, 3, 27), Rect2i(57, 82, 3, 53), Rect2i(4, 30, 3, 3), Rect2i(21, 30, 14, 3), Rect2i(38, 30, 17, 3), Rect2i(69, 30, 4, 3), Rect2i(4, 82, 35, 3), Rect2i(53, 82, 4, 3), Rect2i(60, 82, 19, 3), Rect2i(93, 82, 6, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 1,
+"rug": false,
+"state": 2,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(67, 55)
+},
+202: {
+"bay": 0,
+"family": 0,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [81, 79, 80],
+"doors": {
+"bath": Rect2i(6, 29, 14, 3),
+"kitchen": Rect2i(44, 29, 14, 3),
+"master_bed": Rect2i(42, 76, 14, 3),
+"second_bed": Rect2i(83, 76, 14, 3)
+},
+"entry": 45,
+"extensions": {
+&"foyer": Rect2i(79, 6, 24, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 95, 28, 22),
+"cabinet": Rect2i(81, 6, 15, 7),
+"cot": Rect2i(62, 79, 15, 27),
+"counter": Rect2i(45, 6, 18, 8),
+"desk": Rect2i(80, 110, 18, 9),
+"fridge": Rect2i(64, 6, 11, 12),
+"media": Rect2i(21, 32, 17, 7),
+"nightstand": Rect2i(4, 87, 7, 7),
+"plant": Rect2i(-11, 38, 7, 8),
+"sofa": Rect2i(14, 64, 26, 12),
+"stool": Rect2i(86, 104, 8, 6),
+"tea": Rect2i(21, 50, 14, 9),
+"vanity": Rect2i(5, 6, 13, 8),
+"wardrobe": Rect2i(50, 94, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(25, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(36, 6, 3, 26), Rect2i(76, 6, 3, 26), Rect2i(59, 76, 3, 43), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 16, 3), Rect2i(39, 29, 5, 3), Rect2i(58, 29, 18, 3), Rect2i(4, 76, 38, 3), Rect2i(56, 76, 3, 3), Rect2i(62, 76, 21, 3), Rect2i(97, 76, 6, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 32, 23),
+"kitchen": Rect2i(39, 6, 37, 23),
+&"living": Rect2i(4, 32, 99, 44),
+"master_bed": Rect2i(4, 79, 55, 40),
+"second_bed": Rect2i(62, 79, 41, 40)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(12, 47, 30, 22)
+},
+"stack": 36,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(69, 53),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(36, 6, 3, 26), Rect2i(76, 6, 3, 26), Rect2i(59, 76, 3, 43), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 16, 3), Rect2i(39, 29, 5, 3), Rect2i(58, 29, 18, 3), Rect2i(4, 76, 38, 3), Rect2i(56, 76, 3, 3), Rect2i(62, 76, 21, 3), Rect2i(97, 76, 6, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(19, 119, 21, 3), Rect2i(77, 119, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 1,
+"story": {
+"floor": 0,
+"rug": true,
+"state": 0,
+"trim": 2
+},
+"style": 1,
+"table": Vector2(69, 53)
+},
+301: {
+"bay": 1,
+"family": 2,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [84, 85, 83, 82, 80, 79, 81, 89, 87, 88, 86],
+"doors": {
+"bath": Rect2i(6, 29, 14, 3),
+"kitchen": Rect2i(54, 29, 14, 3),
+"master_bed": Rect2i(39, 80, 14, 3),
+"second_bed": Rect2i(81, 80, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(75, 6, 24, 26)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(4, 99, 28, 22),
+"books": Rect2i(60, 115, 6, 20),
+"cabinet": Rect2i(80, 6, 15, 7),
+"cot": Rect2i(61, 83, 15, 27),
+"counter": Rect2i(51, 6, 18, 8),
+"desk": Rect2i(80, 126, 18, 9),
+"fridge": Rect2i(39, 6, 11, 12),
+"media": Rect2i(21, 73, 17, 7),
+"nightstand": Rect2i(4, 91, 7, 7),
+"plant": Rect2i(-9, 61, 7, 8),
+"sofa": Rect2i(23, 32, 26, 12),
+"stool": Rect2i(84, 120, 8, 6),
+"tea": Rect2i(27, 50, 14, 9),
+"vanity": Rect2i(8, 6, 13, 8),
+"wardrobe": Rect2i(48, 107, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(26, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(35, 6, 3, 26), Rect2i(72, 6, 3, 26), Rect2i(57, 80, 3, 55), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 15, 3), Rect2i(38, 29, 16, 3), Rect2i(68, 29, 4, 3), Rect2i(4, 80, 35, 3), Rect2i(53, 80, 4, 3), Rect2i(60, 80, 21, 3), Rect2i(95, 80, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 31, 23),
+"kitchen": Rect2i(38, 6, 34, 23),
+&"living": Rect2i(4, 32, 95, 48),
+"master_bed": Rect2i(4, 83, 53, 52),
+"second_bed": Rect2i(60, 83, 39, 52)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(21, 38, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(63, 56),
+"turns": {
+"bed": 3,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 3,
+"nightstand": 3,
+"plant": 0,
+"sofa": 3,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(35, 6, 3, 26), Rect2i(72, 6, 3, 26), Rect2i(57, 80, 3, 55), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 15, 3), Rect2i(38, 29, 16, 3), Rect2i(68, 29, 4, 3), Rect2i(4, 80, 35, 3), Rect2i(53, 80, 4, 3), Rect2i(60, 80, 21, 3), Rect2i(95, 80, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 0,
+"rug": false,
+"state": 2,
+"trim": 1
+},
+"style": 2,
+"table": Vector2(63, 56)
+},
+302: {
+"bay": 0,
+"family": 1,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [81, 79, 80],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(44, 29, 14, 3),
+"master_bed": Rect2i(43, 77, 14, 3),
+"second_bed": Rect2i(85, 77, 14, 3)
+},
+"entry": 45,
+"extensions": {
+&"foyer": Rect2i(81, 6, 22, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 95, 28, 22),
+"cabinet": Rect2i(86, 6, 15, 7),
+"cot": Rect2i(63, 80, 15, 27),
+"counter": Rect2i(45, 6, 18, 8),
+"desk": Rect2i(79, 110, 18, 9),
+"fridge": Rect2i(66, 6, 11, 12),
+"media": Rect2i(22, 32, 17, 7),
+"nightstand": Rect2i(4, 87, 7, 7),
+"plant": Rect2i(-9, 38, 7, 8),
+"sofa": Rect2i(12, 65, 26, 12),
+"stool": Rect2i(85, 104, 8, 6),
+"tea": Rect2i(20, 51, 14, 9),
+"vanity": Rect2i(6, 6, 13, 8),
+"wardrobe": Rect2i(50, 94, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(29, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(37, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(59, 77, 3, 42), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 16, 3), Rect2i(40, 29, 4, 3), Rect2i(58, 29, 20, 3), Rect2i(4, 77, 39, 3), Rect2i(57, 77, 2, 3), Rect2i(62, 77, 23, 3), Rect2i(99, 77, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 33, 23),
+"kitchen": Rect2i(40, 6, 38, 23),
+&"living": Rect2i(4, 32, 99, 45),
+"master_bed": Rect2i(4, 80, 55, 39),
+"second_bed": Rect2i(62, 80, 41, 39)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(10, 48, 30, 22)
+},
+"stack": 36,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(64, 55),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(37, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(59, 77, 3, 42), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 16, 3), Rect2i(40, 29, 4, 3), Rect2i(58, 29, 20, 3), Rect2i(4, 77, 39, 3), Rect2i(57, 77, 2, 3), Rect2i(62, 77, 23, 3), Rect2i(99, 77, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(19, 119, 21, 3), Rect2i(77, 119, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 1,
+"story": {
+"floor": 2,
+"rug": true,
+"state": 1,
+"trim": 2
+},
+"style": 2,
+"table": Vector2(64, 55)
+},
+401: {
+"bay": 1,
+"family": 0,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [84, 85, 83, 82, 80, 79, 81, 89, 87, 88, 86],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(53, 29, 14, 3),
+"master_bed": Rect2i(39, 79, 14, 3),
+"second_bed": Rect2i(82, 79, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(75, 6, 24, 26)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(4, 95, 28, 22),
+"books": Rect2i(59, 115, 6, 20),
+"cabinet": Rect2i(82, 6, 15, 7),
+"cot": Rect2i(61, 82, 15, 27),
+"counter": Rect2i(52, 6, 18, 8),
+"desk": Rect2i(81, 126, 18, 9),
+"fridge": Rect2i(40, 6, 11, 12),
+"media": Rect2i(21, 72, 17, 7),
+"nightstand": Rect2i(4, 87, 7, 7),
+"plant": Rect2i(-12, 61, 7, 8),
+"sofa": Rect2i(23, 32, 26, 12),
+"stool": Rect2i(87, 120, 8, 6),
+"tea": Rect2i(27, 50, 14, 9),
+"vanity": Rect2i(6, 6, 13, 8),
+"wardrobe": Rect2i(47, 102, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(27, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(35, 6, 3, 26), Rect2i(72, 6, 3, 26), Rect2i(56, 79, 3, 56), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 14, 3), Rect2i(38, 29, 15, 3), Rect2i(67, 29, 5, 3), Rect2i(4, 79, 35, 3), Rect2i(53, 79, 3, 3), Rect2i(59, 79, 23, 3), Rect2i(96, 79, 3, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 31, 23),
+"kitchen": Rect2i(38, 6, 34, 23),
+&"living": Rect2i(4, 32, 95, 47),
+"master_bed": Rect2i(4, 82, 52, 53),
+"second_bed": Rect2i(59, 82, 40, 53)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(21, 38, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(64, 53),
+"turns": {
+"bed": 3,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 3,
+"nightstand": 3,
+"plant": 0,
+"sofa": 3,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(35, 6, 3, 26), Rect2i(72, 6, 3, 26), Rect2i(56, 79, 3, 56), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 14, 3), Rect2i(38, 29, 15, 3), Rect2i(67, 29, 5, 3), Rect2i(4, 79, 35, 3), Rect2i(53, 79, 3, 3), Rect2i(59, 79, 23, 3), Rect2i(96, 79, 3, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 0,
+"rug": true,
+"state": 1,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(64, 53)
+},
+402: {
+"bay": 0,
+"family": 5,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [81, 79, 80],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(43, 29, 14, 3),
+"master_bed": Rect2i(39, 78, 14, 3),
+"second_bed": Rect2i(84, 78, 14, 3)
+},
+"entry": 45,
+"extensions": {
+&"foyer": Rect2i(81, 6, 22, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 91, 28, 22),
+"cabinet": Rect2i(85, 6, 15, 7),
+"cot": Rect2i(61, 81, 15, 27),
+"counter": Rect2i(45, 6, 18, 8),
+"desk": Rect2i(79, 110, 18, 9),
+"fridge": Rect2i(67, 6, 11, 12),
+"media": Rect2i(22, 32, 17, 7),
+"nightstand": Rect2i(4, 83, 7, 7),
+"plant": Rect2i(-12, 38, 7, 8),
+"sofa": Rect2i(11, 66, 26, 12),
+"stool": Rect2i(85, 104, 8, 6),
+"tea": Rect2i(20, 52, 14, 9),
+"vanity": Rect2i(6, 6, 13, 8),
+"wardrobe": Rect2i(47, 94, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(28, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(36, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(56, 78, 3, 41), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 15, 3), Rect2i(39, 29, 4, 3), Rect2i(57, 29, 21, 3), Rect2i(4, 78, 35, 3), Rect2i(53, 78, 3, 3), Rect2i(59, 78, 25, 3), Rect2i(98, 78, 5, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 32, 23),
+"kitchen": Rect2i(39, 6, 39, 23),
+&"living": Rect2i(4, 32, 99, 46),
+"master_bed": Rect2i(4, 81, 52, 38),
+"second_bed": Rect2i(59, 81, 44, 38)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(9, 49, 30, 22)
+},
+"stack": 36,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(68, 55),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(36, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(56, 78, 3, 41), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 15, 3), Rect2i(39, 29, 4, 3), Rect2i(57, 29, 21, 3), Rect2i(4, 78, 35, 3), Rect2i(53, 78, 3, 3), Rect2i(59, 78, 25, 3), Rect2i(98, 78, 5, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(19, 119, 21, 3), Rect2i(77, 119, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 1,
+"story": {
+"floor": 2,
+"rug": false,
+"state": 1,
+"trim": 2
+},
+"style": 0,
+"table": Vector2(68, 55)
+},
+501: {
+"bay": 1,
+"family": 5,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [84, 85, 83, 82, 80, 79, 81, 89, 87, 88, 86],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(55, 29, 14, 3),
+"master_bed": Rect2i(40, 77, 14, 3),
+"second_bed": Rect2i(79, 77, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(77, 6, 22, 26)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(4, 106, 28, 22),
+"books": Rect2i(59, 115, 6, 20),
+"cabinet": Rect2i(80, 6, 15, 7),
+"cot": Rect2i(59, 80, 15, 27),
+"counter": Rect2i(52, 6, 18, 8),
+"desk": Rect2i(79, 126, 18, 9),
+"fridge": Rect2i(37, 6, 11, 12),
+"media": Rect2i(22, 70, 17, 7),
+"nightstand": Rect2i(4, 98, 7, 7),
+"plant": Rect2i(-8, 61, 7, 8),
+"sofa": Rect2i(23, 32, 26, 12),
+"stool": Rect2i(83, 120, 8, 6),
+"tea": Rect2i(27, 50, 14, 9),
+"vanity": Rect2i(5, 6, 13, 8),
+"wardrobe": Rect2i(47, 103, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(25, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 26), Rect2i(74, 6, 3, 26), Rect2i(56, 77, 3, 58), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 18, 3), Rect2i(69, 29, 5, 3), Rect2i(4, 77, 36, 3), Rect2i(54, 77, 2, 3), Rect2i(59, 77, 20, 3), Rect2i(93, 77, 6, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 23),
+"kitchen": Rect2i(37, 6, 37, 23),
+&"living": Rect2i(4, 32, 95, 45),
+"master_bed": Rect2i(4, 80, 52, 55),
+"second_bed": Rect2i(59, 80, 40, 55)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(21, 38, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(63, 54),
+"turns": {
+"bed": 3,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 3,
+"nightstand": 3,
+"plant": 0,
+"sofa": 3,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 26), Rect2i(74, 6, 3, 26), Rect2i(56, 77, 3, 58), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 18, 3), Rect2i(69, 29, 5, 3), Rect2i(4, 77, 36, 3), Rect2i(54, 77, 2, 3), Rect2i(59, 77, 20, 3), Rect2i(93, 77, 6, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 2,
+"rug": false,
+"state": 2,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(63, 54)
+},
+502: {
+"bay": 0,
+"family": 4,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [81, 79, 80],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(42, 29, 14, 3),
+"master_bed": Rect2i(40, 76, 14, 3),
+"second_bed": Rect2i(85, 76, 14, 3)
+},
+"entry": 45,
+"extensions": {
+&"foyer": Rect2i(81, 6, 22, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 91, 28, 22),
+"cabinet": Rect2i(83, 6, 15, 7),
+"cot": Rect2i(63, 79, 15, 27),
+"counter": Rect2i(39, 6, 18, 8),
+"desk": Rect2i(78, 110, 18, 9),
+"fridge": Rect2i(67, 6, 11, 12),
+"media": Rect2i(22, 32, 17, 7),
+"nightstand": Rect2i(4, 83, 7, 7),
+"plant": Rect2i(-10, 38, 7, 8),
+"sofa": Rect2i(12, 64, 26, 12),
+"stool": Rect2i(84, 104, 8, 6),
+"tea": Rect2i(20, 50, 14, 9),
+"vanity": Rect2i(5, 6, 13, 8),
+"wardrobe": Rect2i(49, 93, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(27, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(35, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(58, 76, 3, 43), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 14, 3), Rect2i(38, 29, 4, 3), Rect2i(56, 29, 22, 3), Rect2i(4, 76, 36, 3), Rect2i(54, 76, 4, 3), Rect2i(61, 76, 24, 3), Rect2i(99, 76, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 31, 23),
+"kitchen": Rect2i(38, 6, 40, 23),
+&"living": Rect2i(4, 32, 99, 44),
+"master_bed": Rect2i(4, 79, 54, 40),
+"second_bed": Rect2i(61, 79, 42, 40)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(10, 47, 30, 22)
+},
+"stack": 36,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(65, 54),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(35, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(58, 76, 3, 43), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 14, 3), Rect2i(38, 29, 4, 3), Rect2i(56, 29, 22, 3), Rect2i(4, 76, 36, 3), Rect2i(54, 76, 4, 3), Rect2i(61, 76, 24, 3), Rect2i(99, 76, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(19, 119, 21, 3), Rect2i(77, 119, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 1,
+"story": {
+"floor": 2,
+"rug": true,
+"state": 1,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(65, 54)
+},
+601: {
+"bay": 1,
+"family": 1,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [84, 85, 83, 82, 80, 79, 81, 89, 87, 88, 86],
+"doors": {
+"bath": Rect2i(6, 29, 14, 3),
+"kitchen": Rect2i(55, 29, 14, 3),
+"master_bed": Rect2i(39, 76, 14, 3),
+"second_bed": Rect2i(81, 76, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(76, 6, 23, 26)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(28, 101, 28, 22),
+"books": Rect2i(59, 115, 6, 20),
+"cabinet": Rect2i(80, 6, 15, 7),
+"cot": Rect2i(59, 79, 15, 27),
+"counter": Rect2i(55, 6, 18, 8),
+"desk": Rect2i(75, 126, 18, 9),
+"fridge": Rect2i(39, 6, 11, 12),
+"media": Rect2i(21, 32, 17, 7),
+"nightstand": Rect2i(49, 124, 7, 7),
+"plant": Rect2i(-8, 61, 7, 8),
+"sofa": Rect2i(11, 64, 26, 12),
+"stool": Rect2i(81, 120, 8, 6),
+"tea": Rect2i(19, 49, 14, 9),
+"vanity": Rect2i(7, 6, 13, 8),
+"wardrobe": Rect2i(4, 106, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(23, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 26), Rect2i(73, 6, 3, 26), Rect2i(56, 76, 3, 59), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 14, 3), Rect2i(37, 29, 18, 3), Rect2i(69, 29, 4, 3), Rect2i(4, 76, 35, 3), Rect2i(53, 76, 3, 3), Rect2i(59, 76, 22, 3), Rect2i(95, 76, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 23),
+"kitchen": Rect2i(37, 6, 36, 23),
+&"living": Rect2i(4, 32, 95, 44),
+"master_bed": Rect2i(4, 79, 52, 56),
+"second_bed": Rect2i(59, 79, 40, 56)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(9, 46, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(66, 52),
+"turns": {
+"bed": 1,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 1,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 3,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 26), Rect2i(73, 6, 3, 26), Rect2i(56, 76, 3, 59), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 14, 3), Rect2i(37, 29, 18, 3), Rect2i(69, 29, 4, 3), Rect2i(4, 76, 35, 3), Rect2i(53, 76, 3, 3), Rect2i(59, 76, 22, 3), Rect2i(95, 76, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 2,
+"table": Vector2(66, 52)
+},
+602: {
+"bay": 0,
+"family": 2,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [81, 79, 80],
+"doors": {
+"bath": Rect2i(6, 29, 14, 3),
+"kitchen": Rect2i(43, 29, 14, 3),
+"master_bed": Rect2i(42, 77, 14, 3),
+"second_bed": Rect2i(85, 77, 14, 3)
+},
+"entry": 45,
+"extensions": {
+&"foyer": Rect2i(81, 6, 22, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 92, 28, 22),
+"cabinet": Rect2i(81, 6, 15, 7),
+"cot": Rect2i(65, 80, 15, 27),
+"counter": Rect2i(44, 6, 18, 8),
+"desk": Rect2i(80, 110, 18, 9),
+"fridge": Rect2i(65, 6, 11, 12),
+"media": Rect2i(21, 32, 17, 7),
+"nightstand": Rect2i(4, 84, 7, 7),
+"plant": Rect2i(-8, 38, 7, 8),
+"sofa": Rect2i(11, 65, 26, 12),
+"stool": Rect2i(86, 104, 8, 6),
+"tea": Rect2i(19, 51, 14, 9),
+"vanity": Rect2i(4, 6, 13, 8),
+"wardrobe": Rect2i(51, 94, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(24, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(35, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(60, 77, 3, 42), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 15, 3), Rect2i(38, 29, 5, 3), Rect2i(57, 29, 21, 3), Rect2i(4, 77, 38, 3), Rect2i(56, 77, 4, 3), Rect2i(63, 77, 22, 3), Rect2i(99, 77, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 31, 23),
+"kitchen": Rect2i(38, 6, 40, 23),
+&"living": Rect2i(4, 32, 99, 45),
+"master_bed": Rect2i(4, 80, 56, 39),
+"second_bed": Rect2i(63, 80, 40, 39)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(9, 48, 30, 22)
+},
+"stack": 36,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(65, 57),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(35, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(60, 77, 3, 42), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 15, 3), Rect2i(38, 29, 5, 3), Rect2i(57, 29, 21, 3), Rect2i(4, 77, 38, 3), Rect2i(56, 77, 4, 3), Rect2i(63, 77, 22, 3), Rect2i(99, 77, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(19, 119, 21, 3), Rect2i(77, 119, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 1,
+"story": {
+"floor": 2,
+"rug": true,
+"state": 0,
+"trim": 1
+},
+"style": 2,
+"table": Vector2(65, 57)
+},
+701: {
+"bay": 1,
+"family": 3,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [84, 85, 83, 82, 80, 79, 81, 89, 87, 88, 86],
+"doors": {
+"bath": Rect2i(6, 30, 14, 3),
+"kitchen": Rect2i(54, 30, 14, 3),
+"master_bed": Rect2i(40, 78, 14, 3),
+"second_bed": Rect2i(81, 78, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(75, 6, 24, 27)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(28, 98, 28, 22),
+"books": Rect2i(59, 115, 6, 20),
+"cabinet": Rect2i(82, 6, 15, 7),
+"cot": Rect2i(61, 81, 15, 27),
+"counter": Rect2i(53, 6, 18, 8),
+"desk": Rect2i(79, 126, 18, 9),
+"fridge": Rect2i(39, 6, 11, 12),
+"media": Rect2i(22, 71, 17, 7),
+"nightstand": Rect2i(49, 121, 7, 7),
+"plant": Rect2i(-10, 61, 7, 8),
+"sofa": Rect2i(21, 33, 26, 12),
+"stool": Rect2i(83, 120, 8, 6),
+"tea": Rect2i(25, 51, 14, 9),
+"vanity": Rect2i(7, 6, 13, 8),
+"wardrobe": Rect2i(4, 106, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(27, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(35, 6, 3, 27), Rect2i(72, 6, 3, 27), Rect2i(56, 78, 3, 57), Rect2i(4, 30, 2, 3), Rect2i(20, 30, 15, 3), Rect2i(38, 30, 16, 3), Rect2i(68, 30, 4, 3), Rect2i(4, 78, 36, 3), Rect2i(54, 78, 2, 3), Rect2i(59, 78, 22, 3), Rect2i(95, 78, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 31, 24),
+"kitchen": Rect2i(38, 6, 34, 24),
+&"living": Rect2i(4, 33, 95, 45),
+"master_bed": Rect2i(4, 81, 52, 54),
+"second_bed": Rect2i(59, 81, 40, 54)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(19, 39, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(65, 57),
+"turns": {
+"bed": 1,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 3,
+"nightstand": 1,
+"plant": 0,
+"sofa": 3,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 3,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(35, 6, 3, 27), Rect2i(72, 6, 3, 27), Rect2i(56, 78, 3, 57), Rect2i(4, 30, 2, 3), Rect2i(20, 30, 15, 3), Rect2i(38, 30, 16, 3), Rect2i(68, 30, 4, 3), Rect2i(4, 78, 36, 3), Rect2i(54, 78, 2, 3), Rect2i(59, 78, 22, 3), Rect2i(95, 78, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(65, 57)
+},
+702: {
+"bay": 0,
+"family": 4,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [81, 79, 80],
+"doors": {
+"bath": Rect2i(6, 29, 14, 3),
+"kitchen": Rect2i(44, 29, 14, 3),
+"master_bed": Rect2i(38, 78, 14, 3),
+"second_bed": Rect2i(83, 78, 14, 3)
+},
+"entry": 45,
+"extensions": {
+&"foyer": Rect2i(80, 6, 23, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 95, 28, 22),
+"cabinet": Rect2i(87, 6, 15, 7),
+"cot": Rect2i(61, 81, 15, 27),
+"counter": Rect2i(44, 6, 18, 8),
+"desk": Rect2i(82, 110, 18, 9),
+"fridge": Rect2i(66, 6, 11, 12),
+"media": Rect2i(21, 32, 17, 7),
+"nightstand": Rect2i(4, 87, 7, 7),
+"plant": Rect2i(-12, 38, 7, 8),
+"sofa": Rect2i(11, 66, 26, 12),
+"stool": Rect2i(88, 104, 8, 6),
+"tea": Rect2i(19, 51, 14, 9),
+"vanity": Rect2i(6, 6, 13, 8),
+"wardrobe": Rect2i(47, 94, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(26, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(36, 6, 3, 26), Rect2i(77, 6, 3, 26), Rect2i(56, 78, 3, 41), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 16, 3), Rect2i(39, 29, 5, 3), Rect2i(58, 29, 19, 3), Rect2i(4, 78, 34, 3), Rect2i(52, 78, 4, 3), Rect2i(59, 78, 24, 3), Rect2i(97, 78, 6, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 32, 23),
+"kitchen": Rect2i(39, 6, 38, 23),
+&"living": Rect2i(4, 32, 99, 46),
+"master_bed": Rect2i(4, 81, 52, 38),
+"second_bed": Rect2i(59, 81, 44, 38)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(9, 48, 30, 22)
+},
+"stack": 36,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(68, 52),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(36, 6, 3, 26), Rect2i(77, 6, 3, 26), Rect2i(56, 78, 3, 41), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 16, 3), Rect2i(39, 29, 5, 3), Rect2i(58, 29, 19, 3), Rect2i(4, 78, 34, 3), Rect2i(52, 78, 4, 3), Rect2i(59, 78, 24, 3), Rect2i(97, 78, 6, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(19, 119, 21, 3), Rect2i(77, 119, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 1,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(68, 52)
+}
+},
+"id": "court",
+"modular": true,
+"name": "court",
+"terrace": {
+"aperture": Rect2(20, -31, 6, 16),
+"approach": Rect2(11, -31, 26, 16),
+"areas": [Rect2(28, -58, 96, 109)],
+"fixtures": [Rect2(28, -58, 31, 24), Rect2(114, -4, 15, 24), Rect2(94, 38, 27, 12)]
+},
+"wings": {
+1: {
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [84, 85, 83, 82, 80, 79, 81, 89, 87, 88, 86],
+"entry": 46,
+"frame": Rect2i(-16, 0, 118, 138),
+"gap": Rect2i(1, 45, 3, 19),
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"stack": 35,
+&"variant": 2,
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+2: {
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [81, 79, 80],
+"entry": 45,
+"frame": Rect2i(-16, 0, 122, 122),
+"gap": Rect2i(1, 45, 3, 19),
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 31), Rect2i(103, 53, 3, 69), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"stack": 36,
+&"variant": 2,
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(19, 119, 21, 3), Rect2i(77, 119, 18, 3), Rect2i(-16, 39, 3, 29)]
+}
+}
+},
+"gallery": {
+"bounds": Rect2(-24, -66, 248, 132),
+"center": Vector2(0, 0),
+"core": 2,
+"court": false,
+"entry": Vector2(-9, 58),
+"facade": 0,
+"floors": 7,
+&"footprint": Rect2i(-28, -70, 256, 152),
+"garden": false,
+"homes": {
+102: {
+"bay": 1,
+"family": 3,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(2, 114, 196, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 199, 111),
+"depths": [65, 64, 62, 63],
+"doors": {
+"bath": Rect2i(62, 30, 14, 3),
+"kitchen": Rect2i(150, 42, 14, 3),
+"master_bed": Rect2i(56, 36, 3, 14),
+"second_bed": Rect2i(89, 47, 3, 14)
+},
+"entry": 46,
+"extensions": {
+&"dining": Rect2i(135, 45, 62, 23),
+&"foyer": Rect2i(172, 6, 25, 39),
+&"private_hall": Rect2i(59, 33, 30, 35)
+},
+"frame": Rect2i(0, 0, 200, 131),
+"furniture": {
+"bed": Rect2i(4, 22, 28, 22),
+"bench": Rect2i(147, 101, 26, 10),
+"books": Rect2i(92, 15, 6, 20),
+"cabinet": Rect2i(175, 6, 15, 7),
+"chair": Rect2i(48, 83, 9, 10),
+"cot": Rect2i(117, 38, 15, 27),
+"counter": Rect2i(151, 6, 18, 8),
+"desk": Rect2i(105, 6, 18, 9),
+"fridge": Rect2i(137, 6, 11, 12),
+"media": Rect2i(22, 68, 17, 7),
+"nightstand": Rect2i(4, 14, 7, 7),
+"plant": Rect2i(187, 119, 7, 8),
+"prep": Rect2i(162, 14, 7, 14),
+"sideboard": Rect2i(103, 68, 26, 7),
+"sofa": Rect2i(17, 99, 26, 12),
+"stool": Rect2i(111, 15, 8, 6),
+"tea": Rect2i(23, 84, 14, 9),
+"vanity": Rect2i(63, 6, 13, 8),
+"wardrobe": Rect2i(12, 56, 25, 9),
+"washer": Rect2i(5, 114, 11, 11),
+"wc": Rect2i(78, 6, 7, 10)
+},
+"gap": Rect2i(94, 111, 22, 3),
+"inner": [Rect2i(132, 6, 3, 59), Rect2i(169, 6, 3, 39), Rect2i(4, 65, 55, 3), Rect2i(89, 65, 46, 3), Rect2i(56, 6, 3, 30), Rect2i(56, 50, 3, 15), Rect2i(89, 6, 3, 41), Rect2i(89, 61, 3, 4), Rect2i(59, 30, 3, 3), Rect2i(76, 30, 13, 3), Rect2i(135, 42, 15, 3), Rect2i(164, 42, 5, 3)],
+"interiors": {
+"bath": Rect2i(59, 6, 30, 24),
+"kitchen": Rect2i(135, 6, 34, 36),
+&"living": Rect2i(4, 68, 193, 43),
+"master_bed": Rect2i(4, 6, 52, 59),
+"second_bed": Rect2i(92, 6, 40, 59)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3)],
+"profile": 3,
+"rugs": {
+&"lounge": Rect2i(13, 79, 34, 24)
+},
+"stack": 89,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": 1.53,
+"second_bed": 1.53
+},
+&"table": Vector2(161, 75),
+"turns": {
+"bed": 3,
+"bench": 2,
+"books": 3,
+"cabinet": 0,
+"chair": 0,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"prep": 1,
+"sideboard": 0,
+"sofa": 1,
+"stool": 2,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 2,
+"washer": 3,
+"wc": 0
+},
+&"variant": 1,
+"walls": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3), Rect2i(132, 6, 3, 59), Rect2i(169, 6, 3, 39), Rect2i(4, 65, 55, 3), Rect2i(89, 65, 46, 3), Rect2i(56, 6, 3, 30), Rect2i(56, 50, 3, 15), Rect2i(89, 6, 3, 41), Rect2i(89, 61, 3, 4), Rect2i(59, 30, 3, 3), Rect2i(76, 30, 13, 3), Rect2i(135, 42, 15, 3), Rect2i(164, 42, 5, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(5, 128, 190, 3), Rect2i(66, 3, 12, 3), Rect2i(109, 3, 20, 3), Rect2i(154, 3, 13, 3), Rect2i(1, 75, 3, 20), Rect2i(16, 111, 54, 3), Rect2i(129, 111, 49, 3)]
+},
+"row": 3,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 1,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(161, 75)
+},
+202: {
+"bay": 1,
+"family": 1,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(0, -1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(2, 114, 196, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 199, 111),
+"depths": [65, 64, 62, 63],
+"doors": {
+"bath": Rect2i(64, 29, 14, 3),
+"kitchen": Rect2i(146, 43, 14, 3),
+"master_bed": Rect2i(58, 35, 3, 14),
+"second_bed": Rect2i(88, 48, 3, 14)
+},
+"entry": 46,
+"extensions": {
+&"dining": Rect2i(135, 46, 62, 21),
+&"foyer": Rect2i(173, 6, 24, 40),
+&"private_hall": Rect2i(61, 32, 27, 35)
+},
+"frame": Rect2i(0, 0, 200, 131),
+"furniture": {
+"bed": Rect2i(8, 36, 22, 28),
+"bench": Rect2i(143, 101, 26, 10),
+"books": Rect2i(91, 12, 6, 20),
+"cabinet": Rect2i(180, 6, 15, 7),
+"chair": Rect2i(48, 82, 9, 10),
+"cot": Rect2i(117, 37, 15, 27),
+"counter": Rect2i(152, 6, 18, 8),
+"desk": Rect2i(102, 6, 18, 9),
+"fridge": Rect2i(136, 6, 11, 12),
+"media": Rect2i(22, 67, 17, 7),
+"nightstand": Rect2i(31, 57, 7, 7),
+"plant": Rect2i(184, 119, 7, 8),
+"prep": Rect2i(163, 14, 7, 14),
+"sideboard": Rect2i(97, 67, 26, 7),
+"sofa": Rect2i(17, 99, 26, 12),
+"stool": Rect2i(107, 15, 8, 6),
+"tea": Rect2i(23, 83, 14, 9),
+"vanity": Rect2i(63, 6, 13, 8),
+"wardrobe": Rect2i(49, 7, 9, 25),
+"washer": Rect2i(5, 115, 11, 11),
+"wc": Rect2i(80, 6, 7, 10)
+},
+"gap": Rect2i(94, 111, 22, 3),
+"inner": [Rect2i(132, 6, 3, 58), Rect2i(170, 6, 3, 40), Rect2i(4, 64, 57, 3), Rect2i(88, 64, 47, 3), Rect2i(58, 6, 3, 29), Rect2i(58, 49, 3, 15), Rect2i(88, 6, 3, 42), Rect2i(88, 62, 3, 2), Rect2i(61, 29, 3, 3), Rect2i(78, 29, 10, 3), Rect2i(135, 43, 11, 3), Rect2i(160, 43, 10, 3)],
+"interiors": {
+"bath": Rect2i(61, 6, 27, 23),
+"kitchen": Rect2i(135, 6, 35, 37),
+&"living": Rect2i(4, 67, 193, 44),
+"master_bed": Rect2i(4, 6, 54, 58),
+"second_bed": Rect2i(91, 6, 41, 58)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3)],
+"profile": 3,
+"rugs": {
+&"lounge": Rect2i(13, 78, 34, 24)
+},
+"stack": 89,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": 1.53
+},
+&"table": Vector2(153, 74),
+"turns": {
+"bed": 2,
+"bench": 2,
+"books": 3,
+"cabinet": 0,
+"chair": 0,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 1,
+"nightstand": 2,
+"plant": 0,
+"prep": 1,
+"sideboard": 0,
+"sofa": 1,
+"stool": 2,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 3,
+"wc": 0
+},
+&"variant": 1,
+"walls": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3), Rect2i(132, 6, 3, 58), Rect2i(170, 6, 3, 40), Rect2i(4, 64, 57, 3), Rect2i(88, 64, 47, 3), Rect2i(58, 6, 3, 29), Rect2i(58, 49, 3, 15), Rect2i(88, 6, 3, 42), Rect2i(88, 62, 3, 2), Rect2i(61, 29, 3, 3), Rect2i(78, 29, 10, 3), Rect2i(135, 43, 11, 3), Rect2i(160, 43, 10, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(5, 128, 190, 3), Rect2i(66, 3, 12, 3), Rect2i(109, 3, 20, 3), Rect2i(154, 3, 13, 3), Rect2i(1, 75, 3, 20), Rect2i(16, 111, 54, 3), Rect2i(129, 111, 49, 3)]
+},
+"row": 3,
+"story": {
+"floor": 2,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 2,
+"table": Vector2(153, 74)
+},
+302: {
+"bay": 1,
+"family": 4,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(0, -1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(2, 114, 196, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 199, 111),
+"depths": [65, 64, 62, 63],
+"doors": {
+"bath": Rect2i(61, 30, 14, 3),
+"kitchen": Rect2i(149, 46, 14, 3),
+"master_bed": Rect2i(56, 36, 3, 14),
+"second_bed": Rect2i(89, 46, 3, 14)
+},
+"entry": 46,
+"extensions": {
+&"dining": Rect2i(137, 49, 60, 16),
+&"foyer": Rect2i(174, 6, 23, 43),
+&"private_hall": Rect2i(59, 33, 30, 32)
+},
+"frame": Rect2i(0, 0, 200, 131),
+"furniture": {
+"bed": Rect2i(7, 34, 22, 28),
+"bench": Rect2i(148, 101, 26, 10),
+"books": Rect2i(92, 13, 6, 20),
+"cabinet": Rect2i(174, 6, 15, 7),
+"chair": Rect2i(119, 97, 10, 9),
+"cot": Rect2i(119, 35, 15, 27),
+"counter": Rect2i(153, 6, 18, 8),
+"desk": Rect2i(106, 6, 18, 9),
+"fridge": Rect2i(139, 6, 11, 12),
+"media": Rect2i(19, 65, 17, 7),
+"nightstand": Rect2i(30, 55, 7, 7),
+"plant": Rect2i(184, 115, 7, 8),
+"prep": Rect2i(164, 14, 7, 14),
+"sideboard": Rect2i(103, 65, 26, 7),
+"sofa": Rect2i(14, 99, 26, 12),
+"stool": Rect2i(110, 15, 8, 6),
+"tea": Rect2i(20, 83, 14, 9),
+"vanity": Rect2i(60, 6, 13, 8),
+"wardrobe": Rect2i(47, 7, 9, 25),
+"washer": Rect2i(5, 116, 11, 11),
+"wc": Rect2i(80, 6, 7, 10)
+},
+"gap": Rect2i(94, 111, 22, 3),
+"inner": [Rect2i(134, 6, 3, 56), Rect2i(171, 6, 3, 43), Rect2i(4, 62, 55, 3), Rect2i(89, 62, 48, 3), Rect2i(56, 6, 3, 30), Rect2i(56, 50, 3, 12), Rect2i(89, 6, 3, 40), Rect2i(89, 60, 3, 2), Rect2i(59, 30, 2, 3), Rect2i(75, 30, 14, 3), Rect2i(137, 46, 12, 3), Rect2i(163, 46, 8, 3)],
+"interiors": {
+"bath": Rect2i(59, 6, 30, 24),
+"kitchen": Rect2i(137, 6, 34, 40),
+&"living": Rect2i(4, 65, 193, 46),
+"master_bed": Rect2i(4, 6, 52, 56),
+"second_bed": Rect2i(92, 6, 42, 56)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3)],
+"profile": 3,
+"rugs": {
+&"lounge": Rect2i(10, 78, 34, 24)
+},
+"stack": 89,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": 1.53
+},
+&"table": Vector2(161, 73),
+"turns": {
+"bed": 2,
+"bench": 2,
+"books": 3,
+"cabinet": 0,
+"chair": 1,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 1,
+"nightstand": 2,
+"plant": 0,
+"prep": 1,
+"sideboard": 0,
+"sofa": 1,
+"stool": 2,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 3,
+"wc": 0
+},
+&"variant": 1,
+"walls": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3), Rect2i(134, 6, 3, 56), Rect2i(171, 6, 3, 43), Rect2i(4, 62, 55, 3), Rect2i(89, 62, 48, 3), Rect2i(56, 6, 3, 30), Rect2i(56, 50, 3, 12), Rect2i(89, 6, 3, 40), Rect2i(89, 60, 3, 2), Rect2i(59, 30, 2, 3), Rect2i(75, 30, 14, 3), Rect2i(137, 46, 12, 3), Rect2i(163, 46, 8, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(5, 128, 190, 3), Rect2i(66, 3, 12, 3), Rect2i(109, 3, 20, 3), Rect2i(154, 3, 13, 3), Rect2i(1, 75, 3, 20), Rect2i(16, 111, 54, 3), Rect2i(129, 111, 49, 3)]
+},
+"row": 3,
+"story": {
+"floor": 2,
+"rug": false,
+"state": 2,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(161, 73)
+},
+402: {
+"bay": 1,
+"family": 2,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(2, 114, 196, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 199, 111),
+"depths": [65, 64, 62, 63],
+"doors": {
+"bath": Rect2i(59, 30, 14, 3),
+"kitchen": Rect2i(146, 46, 14, 3),
+"master_bed": Rect2i(54, 37, 3, 14),
+"second_bed": Rect2i(89, 47, 3, 14)
+},
+"entry": 46,
+"extensions": {
+&"dining": Rect2i(135, 49, 62, 17),
+&"foyer": Rect2i(174, 6, 23, 43),
+&"private_hall": Rect2i(57, 33, 32, 33)
+},
+"frame": Rect2i(0, 0, 200, 131),
+"furniture": {
+"bed": Rect2i(4, 22, 28, 22),
+"bench": Rect2i(141, 101, 26, 10),
+"books": Rect2i(92, 8, 6, 20),
+"cabinet": Rect2i(182, 6, 15, 7),
+"chair": Rect2i(52, 82, 9, 10),
+"cot": Rect2i(117, 36, 15, 27),
+"counter": Rect2i(153, 6, 18, 8),
+"desk": Rect2i(104, 6, 18, 9),
+"fridge": Rect2i(137, 6, 11, 12),
+"media": Rect2i(26, 66, 17, 7),
+"nightstand": Rect2i(4, 14, 7, 7),
+"plant": Rect2i(186, 117, 7, 8),
+"prep": Rect2i(164, 14, 7, 14),
+"sideboard": Rect2i(103, 66, 26, 7),
+"sofa": Rect2i(21, 99, 26, 12),
+"stool": Rect2i(108, 15, 8, 6),
+"tea": Rect2i(27, 83, 14, 9),
+"vanity": Rect2i(61, 6, 13, 8),
+"wardrobe": Rect2i(14, 54, 25, 9),
+"washer": Rect2i(5, 116, 11, 11),
+"wc": Rect2i(78, 6, 7, 10)
+},
+"gap": Rect2i(94, 111, 22, 3),
+"inner": [Rect2i(132, 6, 3, 57), Rect2i(171, 6, 3, 43), Rect2i(4, 63, 53, 3), Rect2i(89, 63, 46, 3), Rect2i(54, 6, 3, 31), Rect2i(54, 51, 3, 12), Rect2i(89, 6, 3, 41), Rect2i(89, 61, 3, 2), Rect2i(57, 30, 2, 3), Rect2i(73, 30, 16, 3), Rect2i(135, 46, 11, 3), Rect2i(160, 46, 11, 3)],
+"interiors": {
+"bath": Rect2i(57, 6, 32, 24),
+"kitchen": Rect2i(135, 6, 36, 40),
+&"living": Rect2i(4, 66, 193, 45),
+"master_bed": Rect2i(4, 6, 50, 57),
+"second_bed": Rect2i(92, 6, 40, 57)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3)],
+"profile": 3,
+"rugs": {
+&"lounge": Rect2i(17, 78, 34, 24)
+},
+"stack": 89,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": 1.53,
+"second_bed": 1.53
+},
+&"table": Vector2(159, 76),
+"turns": {
+"bed": 3,
+"bench": 2,
+"books": 3,
+"cabinet": 0,
+"chair": 0,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"prep": 1,
+"sideboard": 0,
+"sofa": 1,
+"stool": 2,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 2,
+"washer": 3,
+"wc": 0
+},
+&"variant": 1,
+"walls": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3), Rect2i(132, 6, 3, 57), Rect2i(171, 6, 3, 43), Rect2i(4, 63, 53, 3), Rect2i(89, 63, 46, 3), Rect2i(54, 6, 3, 31), Rect2i(54, 51, 3, 12), Rect2i(89, 6, 3, 41), Rect2i(89, 61, 3, 2), Rect2i(57, 30, 2, 3), Rect2i(73, 30, 16, 3), Rect2i(135, 46, 11, 3), Rect2i(160, 46, 11, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(5, 128, 190, 3), Rect2i(66, 3, 12, 3), Rect2i(109, 3, 20, 3), Rect2i(154, 3, 13, 3), Rect2i(1, 75, 3, 20), Rect2i(16, 111, 54, 3), Rect2i(129, 111, 49, 3)]
+},
+"row": 3,
+"story": {
+"floor": 0,
+"rug": true,
+"state": 0,
+"trim": 2
+},
+"style": 2,
+"table": Vector2(159, 76)
+},
+502: {
+"bay": 1,
+"family": 5,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(0, -1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(2, 114, 196, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 199, 111),
+"depths": [65, 64, 62, 63],
+"doors": {
+"bath": Rect2i(62, 31, 14, 3),
+"kitchen": Rect2i(148, 44, 14, 3),
+"master_bed": Rect2i(57, 36, 3, 14),
+"second_bed": Rect2i(89, 47, 3, 14)
+},
+"entry": 46,
+"extensions": {
+&"dining": Rect2i(135, 47, 62, 21),
+&"foyer": Rect2i(175, 6, 22, 41),
+&"private_hall": Rect2i(60, 34, 29, 34)
+},
+"frame": Rect2i(0, 0, 200, 131),
+"furniture": {
+"bed": Rect2i(13, 37, 22, 28),
+"bench": Rect2i(149, 101, 26, 10),
+"books": Rect2i(92, 9, 6, 20),
+"cabinet": Rect2i(180, 6, 15, 7),
+"chair": Rect2i(48, 84, 9, 10),
+"cot": Rect2i(117, 38, 15, 27),
+"counter": Rect2i(154, 6, 18, 8),
+"desk": Rect2i(100, 6, 18, 9),
+"fridge": Rect2i(137, 6, 11, 12),
+"media": Rect2i(22, 68, 17, 7),
+"nightstand": Rect2i(36, 58, 7, 7),
+"plant": Rect2i(183, 116, 7, 8),
+"prep": Rect2i(165, 14, 7, 14),
+"sideboard": Rect2i(104, 68, 26, 7),
+"sofa": Rect2i(17, 99, 26, 12),
+"stool": Rect2i(106, 15, 8, 6),
+"tea": Rect2i(23, 85, 14, 9),
+"vanity": Rect2i(61, 6, 13, 8),
+"wardrobe": Rect2i(48, 8, 9, 25),
+"washer": Rect2i(5, 116, 11, 11),
+"wc": Rect2i(80, 6, 7, 10)
+},
+"gap": Rect2i(94, 111, 22, 3),
+"inner": [Rect2i(132, 6, 3, 59), Rect2i(172, 6, 3, 41), Rect2i(4, 65, 56, 3), Rect2i(89, 65, 46, 3), Rect2i(57, 6, 3, 30), Rect2i(57, 50, 3, 15), Rect2i(89, 6, 3, 41), Rect2i(89, 61, 3, 4), Rect2i(60, 31, 2, 3), Rect2i(76, 31, 13, 3), Rect2i(135, 44, 13, 3), Rect2i(162, 44, 10, 3)],
+"interiors": {
+"bath": Rect2i(60, 6, 29, 25),
+"kitchen": Rect2i(135, 6, 37, 38),
+&"living": Rect2i(4, 68, 193, 43),
+"master_bed": Rect2i(4, 6, 53, 59),
+"second_bed": Rect2i(92, 6, 40, 59)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3)],
+"profile": 3,
+"rugs": {
+&"lounge": Rect2i(13, 80, 34, 24)
+},
+"stack": 89,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": 1.53
+},
+&"table": Vector2(161, 75),
+"turns": {
+"bed": 2,
+"bench": 2,
+"books": 3,
+"cabinet": 0,
+"chair": 0,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 1,
+"nightstand": 2,
+"plant": 0,
+"prep": 1,
+"sideboard": 0,
+"sofa": 1,
+"stool": 2,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 3,
+"wc": 0
+},
+&"variant": 1,
+"walls": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3), Rect2i(132, 6, 3, 59), Rect2i(172, 6, 3, 41), Rect2i(4, 65, 56, 3), Rect2i(89, 65, 46, 3), Rect2i(57, 6, 3, 30), Rect2i(57, 50, 3, 15), Rect2i(89, 6, 3, 41), Rect2i(89, 61, 3, 4), Rect2i(60, 31, 2, 3), Rect2i(76, 31, 13, 3), Rect2i(135, 44, 13, 3), Rect2i(162, 44, 10, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(5, 128, 190, 3), Rect2i(66, 3, 12, 3), Rect2i(109, 3, 20, 3), Rect2i(154, 3, 13, 3), Rect2i(1, 75, 3, 20), Rect2i(16, 111, 54, 3), Rect2i(129, 111, 49, 3)]
+},
+"row": 3,
+"story": {
+"floor": 2,
+"rug": false,
+"state": 2,
+"trim": 2
+},
+"style": 0,
+"table": Vector2(161, 75)
+},
+602: {
+"bay": 1,
+"family": 0,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(0, -1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(2, 114, 196, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 199, 111),
+"depths": [65, 64, 62, 63],
+"doors": {
+"bath": Rect2i(61, 31, 14, 3),
+"kitchen": Rect2i(149, 43, 14, 3),
+"master_bed": Rect2i(56, 38, 3, 14),
+"second_bed": Rect2i(90, 48, 3, 14)
+},
+"entry": 46,
+"extensions": {
+&"dining": Rect2i(138, 46, 59, 21),
+&"foyer": Rect2i(174, 6, 23, 40),
+&"private_hall": Rect2i(59, 34, 31, 33)
+},
+"frame": Rect2i(0, 0, 200, 131),
+"furniture": {
+"bed": Rect2i(11, 36, 22, 28),
+"bench": Rect2i(139, 101, 26, 10),
+"books": Rect2i(93, 14, 6, 20),
+"cabinet": Rect2i(179, 6, 15, 7),
+"chair": Rect2i(119, 97, 10, 9),
+"cot": Rect2i(120, 37, 15, 27),
+"counter": Rect2i(153, 6, 18, 8),
+"desk": Rect2i(107, 6, 18, 9),
+"fridge": Rect2i(140, 6, 11, 12),
+"media": Rect2i(22, 67, 17, 7),
+"nightstand": Rect2i(34, 57, 7, 7),
+"plant": Rect2i(184, 115, 7, 8),
+"prep": Rect2i(164, 14, 7, 14),
+"sideboard": Rect2i(98, 67, 26, 7),
+"sofa": Rect2i(17, 99, 26, 12),
+"stool": Rect2i(112, 15, 8, 6),
+"tea": Rect2i(23, 83, 14, 9),
+"vanity": Rect2i(61, 6, 13, 8),
+"wardrobe": Rect2i(47, 6, 9, 25),
+"washer": Rect2i(5, 116, 11, 11),
+"wc": Rect2i(81, 6, 7, 10)
+},
+"gap": Rect2i(94, 111, 22, 3),
+"inner": [Rect2i(135, 6, 3, 58), Rect2i(171, 6, 3, 40), Rect2i(4, 64, 55, 3), Rect2i(90, 64, 48, 3), Rect2i(56, 6, 3, 32), Rect2i(56, 52, 3, 12), Rect2i(90, 6, 3, 42), Rect2i(90, 62, 3, 2), Rect2i(59, 31, 2, 3), Rect2i(75, 31, 15, 3), Rect2i(138, 43, 11, 3), Rect2i(163, 43, 8, 3)],
+"interiors": {
+"bath": Rect2i(59, 6, 31, 25),
+"kitchen": Rect2i(138, 6, 33, 37),
+&"living": Rect2i(4, 67, 193, 44),
+"master_bed": Rect2i(4, 6, 52, 58),
+"second_bed": Rect2i(93, 6, 42, 58)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3)],
+"profile": 3,
+"rugs": {
+&"lounge": Rect2i(13, 78, 34, 24)
+},
+"stack": 89,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": 1.53
+},
+&"table": Vector2(152, 72),
+"turns": {
+"bed": 2,
+"bench": 2,
+"books": 3,
+"cabinet": 0,
+"chair": 1,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 1,
+"nightstand": 2,
+"plant": 0,
+"prep": 1,
+"sideboard": 0,
+"sofa": 1,
+"stool": 2,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 3,
+"wc": 0
+},
+&"variant": 1,
+"walls": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3), Rect2i(135, 6, 3, 58), Rect2i(171, 6, 3, 40), Rect2i(4, 64, 55, 3), Rect2i(90, 64, 48, 3), Rect2i(56, 6, 3, 32), Rect2i(56, 52, 3, 12), Rect2i(90, 6, 3, 42), Rect2i(90, 62, 3, 2), Rect2i(59, 31, 2, 3), Rect2i(75, 31, 15, 3), Rect2i(138, 43, 11, 3), Rect2i(163, 43, 8, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(5, 128, 190, 3), Rect2i(66, 3, 12, 3), Rect2i(109, 3, 20, 3), Rect2i(154, 3, 13, 3), Rect2i(1, 75, 3, 20), Rect2i(16, 111, 54, 3), Rect2i(129, 111, 49, 3)]
+},
+"row": 3,
+"story": {
+"floor": 0,
+"rug": true,
+"state": 0,
+"trim": 2
+},
+"style": 1,
+"table": Vector2(152, 72)
+},
+702: {
+"bay": 1,
+"family": 2,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(2, 114, 196, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 199, 111),
+"depths": [65, 64, 62, 63],
+"doors": {
+"bath": Rect2i(59, 31, 14, 3),
+"kitchen": Rect2i(153, 43, 14, 3),
+"master_bed": Rect2i(54, 36, 3, 14),
+"second_bed": Rect2i(90, 46, 3, 14)
+},
+"entry": 46,
+"extensions": {
+&"dining": Rect2i(135, 46, 62, 19),
+&"foyer": Rect2i(175, 6, 22, 40),
+&"private_hall": Rect2i(57, 34, 33, 31)
+},
+"frame": Rect2i(0, 0, 200, 131),
+"furniture": {
+"bed": Rect2i(4, 20, 28, 22),
+"bench": Rect2i(148, 101, 26, 10),
+"books": Rect2i(93, 12, 6, 20),
+"cabinet": Rect2i(180, 6, 15, 7),
+"chair": Rect2i(49, 83, 9, 10),
+"cot": Rect2i(117, 35, 15, 27),
+"counter": Rect2i(154, 6, 18, 8),
+"desk": Rect2i(104, 6, 18, 9),
+"fridge": Rect2i(137, 6, 11, 12),
+"media": Rect2i(23, 65, 17, 7),
+"nightstand": Rect2i(4, 12, 7, 7),
+"plant": Rect2i(183, 119, 7, 8),
+"prep": Rect2i(165, 14, 7, 14),
+"sideboard": Rect2i(102, 65, 26, 7),
+"sofa": Rect2i(18, 99, 26, 12),
+"stool": Rect2i(109, 15, 8, 6),
+"tea": Rect2i(24, 84, 14, 9),
+"vanity": Rect2i(60, 6, 13, 8),
+"wardrobe": Rect2i(8, 53, 25, 9),
+"washer": Rect2i(5, 115, 11, 11),
+"wc": Rect2i(82, 6, 7, 10)
+},
+"gap": Rect2i(94, 111, 22, 3),
+"inner": [Rect2i(132, 6, 3, 56), Rect2i(172, 6, 3, 40), Rect2i(4, 62, 53, 3), Rect2i(90, 62, 45, 3), Rect2i(54, 6, 3, 30), Rect2i(54, 50, 3, 12), Rect2i(90, 6, 3, 40), Rect2i(90, 60, 3, 2), Rect2i(57, 31, 2, 3), Rect2i(73, 31, 17, 3), Rect2i(135, 43, 18, 3), Rect2i(167, 43, 5, 3)],
+"interiors": {
+"bath": Rect2i(57, 6, 33, 25),
+"kitchen": Rect2i(135, 6, 37, 37),
+&"living": Rect2i(4, 65, 193, 46),
+"master_bed": Rect2i(4, 6, 50, 56),
+"second_bed": Rect2i(93, 6, 39, 56)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3)],
+"profile": 3,
+"rugs": {
+&"lounge": Rect2i(14, 79, 34, 24)
+},
+"stack": 89,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": 1.53,
+"second_bed": 1.53
+},
+&"table": Vector2(162, 68),
+"turns": {
+"bed": 3,
+"bench": 2,
+"books": 3,
+"cabinet": 0,
+"chair": 0,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"prep": 1,
+"sideboard": 0,
+"sofa": 1,
+"stool": 2,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 2,
+"washer": 3,
+"wc": 0
+},
+&"variant": 1,
+"walls": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3), Rect2i(132, 6, 3, 56), Rect2i(172, 6, 3, 40), Rect2i(4, 62, 53, 3), Rect2i(90, 62, 45, 3), Rect2i(54, 6, 3, 30), Rect2i(54, 50, 3, 12), Rect2i(90, 6, 3, 40), Rect2i(90, 60, 3, 2), Rect2i(57, 31, 2, 3), Rect2i(73, 31, 17, 3), Rect2i(135, 43, 18, 3), Rect2i(167, 43, 5, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(5, 128, 190, 3), Rect2i(66, 3, 12, 3), Rect2i(109, 3, 20, 3), Rect2i(154, 3, 13, 3), Rect2i(1, 75, 3, 20), Rect2i(16, 111, 54, 3), Rect2i(129, 111, 49, 3)]
+},
+"row": 3,
+"story": {
+"floor": 0,
+"rug": true,
+"state": 0,
+"trim": 1
+},
+"style": 2,
+"table": Vector2(162, 68)
+}
+},
+"id": "gallery",
+"modular": true,
+"name": "gallery",
+"terrace": {
+"aperture": Rect2(20, -31, 6, 16),
+"approach": Rect2(11, -31, 26, 16),
+"areas": [Rect2(28, -58, 189, 100), Rect2(31, 39, 183, 20)],
+"fixtures": [Rect2(75, -52, 33, 33), Rect2(28, -58, 31, 24), Rect2(145, -56, 3, 3), Rect2(145, -17, 3, 3), Rect2(209, -56, 3, 3), Rect2(209, -17, 3, 3), Rect2(114, -4, 15, 24), Rect2(94, 38, 27, 12)]
+},
+"wings": {
+2: {
+"balcony": Rect2i(2, 114, 196, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 199, 111),
+"depths": [65, 64, 62, 63],
+"entry": 46,
+"frame": Rect2i(0, 0, 200, 131),
+"gap": Rect2i(94, 111, 22, 3),
+&"levels": 7,
+"outer": [Rect2i(1, 3, 199, 3), Rect2i(197, 6, 3, 32), Rect2i(197, 54, 3, 60), Rect2i(1, 6, 3, 108), Rect2i(4, 111, 90, 3), Rect2i(116, 111, 81, 3), Rect2i(2, 114, 3, 17), Rect2i(195, 114, 3, 17), Rect2i(5, 128, 190, 3)],
+"profile": 3,
+"stack": 89,
+&"variant": 1,
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(5, 128, 190, 3), Rect2i(66, 3, 12, 3), Rect2i(109, 3, 20, 3), Rect2i(154, 3, 13, 3), Rect2i(1, 75, 3, 20), Rect2i(16, 111, 54, 3), Rect2i(129, 111, 49, 3)]
+}
+}
+},
+"gate": {
+"bounds": Rect2(-24, -66, 170, 132),
+"center": Vector2(0, 0),
+"core": 0,
+"court": false,
+"entry": Vector2(-9, 58),
+"facade": 0,
+"floors": 7,
+&"footprint": Rect2i(-28, -70, 174, 152),
+"garden": false,
+"homes": {
+102: {
+"bay": 0,
+"family": 2,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [80, 79, 81],
+"doors": {
+"bath": Rect2i(6, 29, 14, 3),
+"kitchen": Rect2i(44, 29, 14, 3),
+"master_bed": Rect2i(40, 77, 14, 3),
+"second_bed": Rect2i(83, 77, 14, 3)
+},
+"entry": 42,
+"extensions": {
+&"foyer": Rect2i(81, 6, 22, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 92, 28, 22),
+"cabinet": Rect2i(82, 6, 15, 7),
+"cot": Rect2i(61, 80, 15, 27),
+"counter": Rect2i(45, 6, 18, 8),
+"desk": Rect2i(78, 110, 18, 9),
+"fridge": Rect2i(67, 6, 11, 12),
+"media": Rect2i(21, 32, 17, 7),
+"nightstand": Rect2i(4, 84, 7, 7),
+"plant": Rect2i(-12, 38, 7, 8),
+"sofa": Rect2i(12, 65, 26, 12),
+"stool": Rect2i(84, 104, 8, 6),
+"tea": Rect2i(20, 50, 14, 9),
+"vanity": Rect2i(5, 6, 13, 8),
+"wardrobe": Rect2i(47, 94, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(28, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(36, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(56, 77, 3, 42), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 16, 3), Rect2i(39, 29, 5, 3), Rect2i(58, 29, 20, 3), Rect2i(4, 77, 36, 3), Rect2i(54, 77, 2, 3), Rect2i(59, 77, 24, 3), Rect2i(97, 77, 6, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 32, 23),
+"kitchen": Rect2i(39, 6, 39, 23),
+&"living": Rect2i(4, 32, 99, 45),
+"master_bed": Rect2i(4, 80, 52, 39),
+"second_bed": Rect2i(59, 80, 44, 39)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(10, 47, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(66, 55),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(36, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(56, 77, 3, 42), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 16, 3), Rect2i(39, 29, 5, 3), Rect2i(58, 29, 20, 3), Rect2i(4, 77, 36, 3), Rect2i(54, 77, 2, 3), Rect2i(59, 77, 24, 3), Rect2i(97, 77, 6, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(17, 119, 25, 3), Rect2i(75, 119, 22, 3), Rect2i(-16, 37, 3, 33)]
+},
+"row": 1,
+"story": {
+"floor": 2,
+"rug": true,
+"state": 0,
+"trim": 2
+},
+"style": 2,
+"table": Vector2(66, 55)
+},
+202: {
+"bay": 0,
+"family": 4,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [80, 79, 81],
+"doors": {
+"bath": Rect2i(6, 29, 14, 3),
+"kitchen": Rect2i(43, 29, 14, 3),
+"master_bed": Rect2i(41, 76, 14, 3),
+"second_bed": Rect2i(85, 76, 14, 3)
+},
+"entry": 42,
+"extensions": {
+&"foyer": Rect2i(80, 6, 23, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 92, 28, 22),
+"cabinet": Rect2i(85, 6, 15, 7),
+"cot": Rect2i(62, 79, 15, 27),
+"counter": Rect2i(45, 6, 18, 8),
+"desk": Rect2i(82, 110, 18, 9),
+"fridge": Rect2i(64, 6, 11, 12),
+"media": Rect2i(21, 32, 17, 7),
+"nightstand": Rect2i(4, 84, 7, 7),
+"plant": Rect2i(-10, 38, 7, 8),
+"sofa": Rect2i(13, 64, 26, 12),
+"stool": Rect2i(87, 104, 8, 6),
+"tea": Rect2i(20, 49, 14, 9),
+"vanity": Rect2i(7, 6, 13, 8),
+"wardrobe": Rect2i(49, 93, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(25, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(36, 6, 3, 26), Rect2i(77, 6, 3, 26), Rect2i(58, 76, 3, 43), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 16, 3), Rect2i(39, 29, 4, 3), Rect2i(57, 29, 20, 3), Rect2i(4, 76, 37, 3), Rect2i(55, 76, 3, 3), Rect2i(61, 76, 24, 3), Rect2i(99, 76, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 32, 23),
+"kitchen": Rect2i(39, 6, 38, 23),
+&"living": Rect2i(4, 32, 99, 44),
+"master_bed": Rect2i(4, 79, 54, 40),
+"second_bed": Rect2i(61, 79, 42, 40)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(11, 46, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(67, 52),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(36, 6, 3, 26), Rect2i(77, 6, 3, 26), Rect2i(58, 76, 3, 43), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 16, 3), Rect2i(39, 29, 4, 3), Rect2i(57, 29, 20, 3), Rect2i(4, 76, 37, 3), Rect2i(55, 76, 3, 3), Rect2i(61, 76, 24, 3), Rect2i(99, 76, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(17, 119, 25, 3), Rect2i(75, 119, 22, 3), Rect2i(-16, 37, 3, 33)]
+},
+"row": 1,
+"story": {
+"floor": 2,
+"rug": true,
+"state": 1,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(67, 52)
+},
+302: {
+"bay": 0,
+"family": 5,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [80, 79, 81],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(41, 29, 14, 3),
+"master_bed": Rect2i(40, 78, 14, 3),
+"second_bed": Rect2i(85, 78, 14, 3)
+},
+"entry": 42,
+"extensions": {
+&"foyer": Rect2i(81, 6, 22, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 94, 28, 22),
+"cabinet": Rect2i(82, 6, 15, 7),
+"cot": Rect2i(61, 81, 15, 27),
+"counter": Rect2i(48, 6, 18, 8),
+"desk": Rect2i(79, 110, 18, 9),
+"fridge": Rect2i(66, 6, 11, 12),
+"media": Rect2i(22, 32, 17, 7),
+"nightstand": Rect2i(4, 86, 7, 7),
+"plant": Rect2i(-11, 38, 7, 8),
+"sofa": Rect2i(12, 66, 26, 12),
+"stool": Rect2i(83, 104, 8, 6),
+"tea": Rect2i(20, 52, 14, 9),
+"vanity": Rect2i(5, 6, 13, 8),
+"wardrobe": Rect2i(48, 94, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(25, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(57, 78, 3, 41), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 4, 3), Rect2i(55, 29, 23, 3), Rect2i(4, 78, 36, 3), Rect2i(54, 78, 3, 3), Rect2i(60, 78, 25, 3), Rect2i(99, 78, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 23),
+"kitchen": Rect2i(37, 6, 41, 23),
+&"living": Rect2i(4, 32, 99, 46),
+"master_bed": Rect2i(4, 81, 53, 38),
+"second_bed": Rect2i(60, 81, 43, 38)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(10, 49, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(69, 55),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(57, 78, 3, 41), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 4, 3), Rect2i(55, 29, 23, 3), Rect2i(4, 78, 36, 3), Rect2i(54, 78, 3, 3), Rect2i(60, 78, 25, 3), Rect2i(99, 78, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(17, 119, 25, 3), Rect2i(75, 119, 22, 3), Rect2i(-16, 37, 3, 33)]
+},
+"row": 1,
+"story": {
+"floor": 2,
+"rug": false,
+"state": 1,
+"trim": 2
+},
+"style": 0,
+"table": Vector2(69, 55)
+},
+402: {
+"bay": 0,
+"family": 1,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [80, 79, 81],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(42, 29, 14, 3),
+"master_bed": Rect2i(41, 77, 14, 3),
+"second_bed": Rect2i(83, 77, 14, 3)
+},
+"entry": 42,
+"extensions": {
+&"foyer": Rect2i(79, 6, 24, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 91, 28, 22),
+"cabinet": Rect2i(87, 6, 15, 7),
+"cot": Rect2i(64, 80, 15, 27),
+"counter": Rect2i(43, 6, 18, 8),
+"desk": Rect2i(83, 110, 18, 9),
+"fridge": Rect2i(65, 6, 11, 12),
+"media": Rect2i(22, 32, 17, 7),
+"nightstand": Rect2i(4, 83, 7, 7),
+"plant": Rect2i(-8, 38, 7, 8),
+"sofa": Rect2i(11, 65, 26, 12),
+"stool": Rect2i(87, 104, 8, 6),
+"tea": Rect2i(20, 51, 14, 9),
+"vanity": Rect2i(4, 6, 13, 8),
+"wardrobe": Rect2i(50, 93, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(24, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 26), Rect2i(76, 6, 3, 26), Rect2i(59, 77, 3, 42), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 5, 3), Rect2i(56, 29, 20, 3), Rect2i(4, 77, 37, 3), Rect2i(55, 77, 4, 3), Rect2i(62, 77, 21, 3), Rect2i(97, 77, 6, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 23),
+"kitchen": Rect2i(37, 6, 39, 23),
+&"living": Rect2i(4, 32, 99, 45),
+"master_bed": Rect2i(4, 80, 55, 39),
+"second_bed": Rect2i(62, 80, 41, 39)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(9, 48, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(68, 53),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 26), Rect2i(76, 6, 3, 26), Rect2i(59, 77, 3, 42), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 5, 3), Rect2i(56, 29, 20, 3), Rect2i(4, 77, 37, 3), Rect2i(55, 77, 4, 3), Rect2i(62, 77, 21, 3), Rect2i(97, 77, 6, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(17, 119, 25, 3), Rect2i(75, 119, 22, 3), Rect2i(-16, 37, 3, 33)]
+},
+"row": 1,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 2,
+"table": Vector2(68, 53)
+},
+502: {
+"bay": 0,
+"family": 0,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [80, 79, 81],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(41, 29, 14, 3),
+"master_bed": Rect2i(42, 76, 14, 3),
+"second_bed": Rect2i(86, 76, 14, 3)
+},
+"entry": 42,
+"extensions": {
+&"foyer": Rect2i(81, 6, 22, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 94, 28, 22),
+"cabinet": Rect2i(88, 6, 15, 7),
+"cot": Rect2i(65, 79, 15, 27),
+"counter": Rect2i(49, 6, 18, 8),
+"desk": Rect2i(84, 110, 18, 9),
+"fridge": Rect2i(67, 6, 11, 12),
+"media": Rect2i(22, 32, 17, 7),
+"nightstand": Rect2i(4, 86, 7, 7),
+"plant": Rect2i(-11, 38, 7, 8),
+"sofa": Rect2i(12, 64, 26, 12),
+"stool": Rect2i(89, 104, 8, 6),
+"tea": Rect2i(20, 49, 14, 9),
+"vanity": Rect2i(8, 6, 13, 8),
+"wardrobe": Rect2i(51, 94, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(24, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(60, 76, 3, 43), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 4, 3), Rect2i(55, 29, 23, 3), Rect2i(4, 76, 38, 3), Rect2i(56, 76, 4, 3), Rect2i(63, 76, 23, 3), Rect2i(100, 76, 3, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 23),
+"kitchen": Rect2i(37, 6, 41, 23),
+&"living": Rect2i(4, 32, 99, 44),
+"master_bed": Rect2i(4, 79, 56, 40),
+"second_bed": Rect2i(63, 79, 40, 40)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(10, 46, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(68, 54),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(60, 76, 3, 43), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 4, 3), Rect2i(55, 29, 23, 3), Rect2i(4, 76, 38, 3), Rect2i(56, 76, 4, 3), Rect2i(63, 76, 23, 3), Rect2i(100, 76, 3, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(17, 119, 25, 3), Rect2i(75, 119, 22, 3), Rect2i(-16, 37, 3, 33)]
+},
+"row": 1,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 2
+},
+"style": 1,
+"table": Vector2(68, 54)
+},
+602: {
+"bay": 0,
+"family": 3,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [80, 79, 81],
+"doors": {
+"bath": Rect2i(6, 29, 14, 3),
+"kitchen": Rect2i(42, 29, 14, 3),
+"master_bed": Rect2i(42, 78, 14, 3),
+"second_bed": Rect2i(85, 78, 14, 3)
+},
+"entry": 42,
+"extensions": {
+&"foyer": Rect2i(81, 6, 22, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 92, 28, 22),
+"cabinet": Rect2i(88, 6, 15, 7),
+"cot": Rect2i(63, 81, 15, 27),
+"counter": Rect2i(46, 6, 18, 8),
+"desk": Rect2i(83, 110, 18, 9),
+"fridge": Rect2i(65, 6, 11, 12),
+"media": Rect2i(21, 32, 17, 7),
+"nightstand": Rect2i(4, 84, 7, 7),
+"plant": Rect2i(-8, 38, 7, 8),
+"sofa": Rect2i(11, 66, 26, 12),
+"stool": Rect2i(88, 104, 8, 6),
+"tea": Rect2i(19, 51, 14, 9),
+"vanity": Rect2i(7, 6, 13, 8),
+"wardrobe": Rect2i(50, 94, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(26, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(59, 78, 3, 41), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 14, 3), Rect2i(37, 29, 5, 3), Rect2i(56, 29, 22, 3), Rect2i(4, 78, 38, 3), Rect2i(56, 78, 3, 3), Rect2i(62, 78, 23, 3), Rect2i(99, 78, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 23),
+"kitchen": Rect2i(37, 6, 41, 23),
+&"living": Rect2i(4, 32, 99, 46),
+"master_bed": Rect2i(4, 81, 55, 38),
+"second_bed": Rect2i(62, 81, 41, 38)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(9, 48, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(65, 58),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(59, 78, 3, 41), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 14, 3), Rect2i(37, 29, 5, 3), Rect2i(56, 29, 22, 3), Rect2i(4, 78, 38, 3), Rect2i(56, 78, 3, 3), Rect2i(62, 78, 23, 3), Rect2i(99, 78, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(17, 119, 25, 3), Rect2i(75, 119, 22, 3), Rect2i(-16, 37, 3, 33)]
+},
+"row": 1,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 1,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(65, 58)
+},
+702: {
+"bay": 0,
+"family": 4,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [80, 79, 81],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(42, 29, 14, 3),
+"master_bed": Rect2i(41, 77, 14, 3),
+"second_bed": Rect2i(83, 77, 14, 3)
+},
+"entry": 42,
+"extensions": {
+&"foyer": Rect2i(81, 6, 22, 26)
+},
+"frame": Rect2i(-16, 0, 122, 122),
+"furniture": {
+"bed": Rect2i(4, 90, 28, 22),
+"cabinet": Rect2i(82, 6, 15, 7),
+"cot": Rect2i(62, 80, 15, 27),
+"counter": Rect2i(39, 6, 18, 8),
+"desk": Rect2i(79, 110, 18, 9),
+"fridge": Rect2i(67, 6, 11, 12),
+"media": Rect2i(22, 32, 17, 7),
+"nightstand": Rect2i(4, 82, 7, 7),
+"plant": Rect2i(-8, 38, 7, 8),
+"sofa": Rect2i(13, 65, 26, 12),
+"stool": Rect2i(83, 104, 8, 6),
+"tea": Rect2i(21, 50, 14, 9),
+"vanity": Rect2i(7, 6, 13, 8),
+"wardrobe": Rect2i(48, 93, 9, 25),
+"washer": Rect2i(-13, 59, 11, 11),
+"wc": Rect2i(26, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(57, 77, 3, 42), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 5, 3), Rect2i(56, 29, 22, 3), Rect2i(4, 77, 37, 3), Rect2i(55, 77, 2, 3), Rect2i(60, 77, 23, 3), Rect2i(97, 77, 6, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 23),
+"kitchen": Rect2i(37, 6, 41, 23),
+&"living": Rect2i(4, 32, 99, 45),
+"master_bed": Rect2i(4, 80, 53, 39),
+"second_bed": Rect2i(60, 80, 43, 39)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"rugs": {
+&"lounge": Rect2i(11, 47, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(67, 52),
+"turns": {
+"bed": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 2,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 26), Rect2i(78, 6, 3, 26), Rect2i(57, 77, 3, 42), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 5, 3), Rect2i(56, 29, 22, 3), Rect2i(4, 77, 37, 3), Rect2i(55, 77, 2, 3), Rect2i(60, 77, 23, 3), Rect2i(97, 77, 6, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(17, 119, 25, 3), Rect2i(75, 119, 22, 3), Rect2i(-16, 37, 3, 33)]
+},
+"row": 1,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(67, 52)
+}
+},
+"id": "gate",
+"modular": true,
+"name": "gate",
+"terrace": {
+"aperture": Rect2(20, -31, 6, 16),
+"approach": Rect2(11, -31, 26, 16),
+"areas": [Rect2(28, -58, 96, 109)],
+"fixtures": [Rect2(28, -58, 31, 24), Rect2(114, -4, 15, 24), Rect2(94, 38, 27, 12)]
+},
+"wings": {
+2: {
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 0,
+"body": Rect2i(1, 3, 105, 119),
+"depths": [80, 79, 81],
+"entry": 42,
+"frame": Rect2i(-16, 0, 122, 122),
+"gap": Rect2i(1, 45, 3, 19),
+&"levels": 7,
+"outer": [Rect2i(1, 3, 105, 3), Rect2i(103, 6, 3, 28), Rect2i(103, 50, 3, 72), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 58), Rect2i(4, 119, 99, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 2,
+"stack": 35,
+&"variant": 0,
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(42, 3, 13, 3), Rect2i(17, 119, 25, 3), Rect2i(75, 119, 22, 3), Rect2i(-16, 37, 3, 33)]
+}
+}
+},
+"step": {
+"bounds": Rect2(-142, -66, 278, 138),
+"center": Vector2(0, 0),
+"core": 2,
+"court": false,
+"entry": Vector2(-9, 58),
+"facade": 1,
+"floors": 7,
+&"footprint": Rect2i(-146, -70, 286, 152),
+"garden": false,
+"homes": {
+101: {
+"bay": 1,
+"family": 1,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [88, 82, 83, 85, 87, 86, 79, 89, 80, 81, 84],
+"doors": {
+"bath": Rect2i(7, 30, 14, 3),
+"kitchen": Rect2i(57, 30, 14, 3),
+"master_bed": Rect2i(41, 85, 14, 3),
+"second_bed": Rect2i(79, 85, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(77, 6, 22, 27)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(30, 105, 28, 22),
+"cabinet": Rect2i(84, 6, 15, 7),
+"cot": Rect2i(63, 88, 15, 27),
+"counter": Rect2i(55, 6, 18, 8),
+"desk": Rect2i(80, 126, 18, 9),
+"fridge": Rect2i(38, 6, 11, 12),
+"media": Rect2i(22, 33, 17, 7),
+"nightstand": Rect2i(51, 128, 7, 7),
+"plant": Rect2i(-11, 61, 7, 8),
+"sofa": Rect2i(11, 73, 26, 12),
+"stool": Rect2i(85, 120, 8, 6),
+"tea": Rect2i(20, 58, 14, 9),
+"vanity": Rect2i(7, 6, 13, 8),
+"wardrobe": Rect2i(4, 92, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(25, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(35, 6, 3, 27), Rect2i(74, 6, 3, 27), Rect2i(58, 85, 3, 50), Rect2i(4, 30, 3, 3), Rect2i(21, 30, 14, 3), Rect2i(38, 30, 19, 3), Rect2i(71, 30, 3, 3), Rect2i(4, 85, 37, 3), Rect2i(55, 85, 3, 3), Rect2i(61, 85, 18, 3), Rect2i(93, 85, 6, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 31, 24),
+"kitchen": Rect2i(38, 6, 36, 24),
+&"living": Rect2i(4, 33, 95, 52),
+"master_bed": Rect2i(4, 88, 54, 47),
+"second_bed": Rect2i(61, 88, 38, 47)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(9, 55, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(68, 65),
+"turns": {
+"bed": 1,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 1,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 3,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(35, 6, 3, 27), Rect2i(74, 6, 3, 27), Rect2i(58, 85, 3, 50), Rect2i(4, 30, 3, 3), Rect2i(21, 30, 14, 3), Rect2i(38, 30, 19, 3), Rect2i(71, 30, 3, 3), Rect2i(4, 85, 37, 3), Rect2i(55, 85, 3, 3), Rect2i(61, 85, 18, 3), Rect2i(93, 85, 6, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 1,
+"trim": 0
+},
+"style": 2,
+"table": Vector2(68, 65)
+},
+102: {
+"bay": 0,
+"family": 1,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 0,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [57, 55, 52, 56, 54, 53],
+"doors": {
+"bath": Rect2i(53, 29, 14, 3),
+"kitchen": Rect2i(83, 29, 14, 3),
+"master_bed": Rect2i(48, 64, 3, 14),
+"second_bed": Rect2i(48, 39, 3, 14)
+},
+"entry": 45,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 80, 28, 22),
+"books": Rect2i(42, 6, 6, 20),
+"cabinet": Rect2i(102, 56, 7, 15),
+"cot": Rect2i(4, 42, 27, 15),
+"counter": Rect2i(80, 6, 18, 8),
+"desk": Rect2i(16, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(102, 86, 7, 17),
+"nightstand": Rect2i(4, 72, 7, 7),
+"plant": Rect2i(53, 112, 7, 8),
+"sofa": Rect2i(51, 81, 12, 26),
+"stool": Rect2i(20, 15, 8, 6),
+"tea": Rect2i(70, 87, 9, 14),
+"vanity": Rect2i(51, 6, 13, 8),
+"wardrobe": Rect2i(7, 60, 25, 9),
+"washer": Rect2i(96, 111, 11, 11),
+"wc": Rect2i(65, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 57, 47, 3), Rect2i(76, 6, 3, 26), Rect2i(48, 6, 3, 33), Rect2i(48, 53, 3, 4), Rect2i(48, 60, 3, 4), Rect2i(48, 78, 3, 29), Rect2i(51, 29, 2, 3), Rect2i(67, 29, 9, 3), Rect2i(79, 29, 4, 3), Rect2i(97, 29, 12, 3)],
+"interiors": {
+"bath": Rect2i(51, 6, 25, 23),
+"kitchen": Rect2i(79, 6, 30, 23),
+&"living": Rect2i(51, 32, 58, 75),
+"master_bed": Rect2i(4, 60, 44, 47),
+"second_bed": Rect2i(4, 6, 44, 51)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(59, 81, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(81, 54),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 2,
+"nightstand": 3,
+"plant": 0,
+"sofa": 2,
+"stool": 2,
+"tea": 3,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 1,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 57, 47, 3), Rect2i(76, 6, 3, 26), Rect2i(48, 6, 3, 33), Rect2i(48, 53, 3, 4), Rect2i(48, 60, 3, 4), Rect2i(48, 78, 3, 29), Rect2i(51, 29, 2, 3), Rect2i(67, 29, 9, 3), Rect2i(79, 29, 4, 3), Rect2i(97, 29, 12, 3)],
+"windows": [Rect2i(14, 3, 18, 3), Rect2i(54, 124, 51, 3), Rect2i(55, 3, 12, 3), Rect2i(81, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(13, 107, 20, 3)]
+},
+"row": 1,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 1,
+"trim": 0
+},
+"style": 2,
+"table": Vector2(81, 54)
+},
+201: {
+"bay": 1,
+"family": 0,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [88, 82, 83, 85, 87, 86, 79, 89, 80, 81, 84],
+"doors": {
+"bath": Rect2i(6, 30, 14, 3),
+"kitchen": Rect2i(56, 30, 14, 3),
+"master_bed": Rect2i(38, 79, 14, 3),
+"second_bed": Rect2i(82, 79, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(76, 6, 23, 27)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(4, 106, 28, 22),
+"books": Rect2i(59, 115, 6, 20),
+"cabinet": Rect2i(80, 6, 15, 7),
+"cot": Rect2i(60, 82, 15, 27),
+"counter": Rect2i(54, 6, 18, 8),
+"desk": Rect2i(81, 126, 18, 9),
+"fridge": Rect2i(38, 6, 11, 12),
+"media": Rect2i(20, 72, 17, 7),
+"nightstand": Rect2i(4, 98, 7, 7),
+"plant": Rect2i(-10, 61, 7, 8),
+"sofa": Rect2i(21, 33, 26, 12),
+"stool": Rect2i(86, 120, 8, 6),
+"tea": Rect2i(25, 51, 14, 9),
+"vanity": Rect2i(8, 6, 13, 8),
+"wardrobe": Rect2i(47, 103, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(23, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 27), Rect2i(73, 6, 3, 27), Rect2i(56, 79, 3, 56), Rect2i(4, 30, 2, 3), Rect2i(20, 30, 14, 3), Rect2i(37, 30, 19, 3), Rect2i(70, 30, 3, 3), Rect2i(4, 79, 34, 3), Rect2i(52, 79, 4, 3), Rect2i(59, 79, 23, 3), Rect2i(96, 79, 3, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 24),
+"kitchen": Rect2i(37, 6, 36, 24),
+&"living": Rect2i(4, 33, 95, 46),
+"master_bed": Rect2i(4, 82, 52, 53),
+"second_bed": Rect2i(59, 82, 40, 53)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(19, 39, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(66, 53),
+"turns": {
+"bed": 3,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 3,
+"nightstand": 3,
+"plant": 0,
+"sofa": 3,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 27), Rect2i(73, 6, 3, 27), Rect2i(56, 79, 3, 56), Rect2i(4, 30, 2, 3), Rect2i(20, 30, 14, 3), Rect2i(37, 30, 19, 3), Rect2i(70, 30, 3, 3), Rect2i(4, 79, 34, 3), Rect2i(52, 79, 4, 3), Rect2i(59, 79, 23, 3), Rect2i(96, 79, 3, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 0,
+"rug": true,
+"state": 1,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(66, 53)
+},
+202: {
+"bay": 0,
+"family": 3,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 0,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [57, 55, 52, 56, 54, 53],
+"doors": {
+"bath": Rect2i(52, 29, 14, 3),
+"kitchen": Rect2i(82, 29, 14, 3),
+"master_bed": Rect2i(47, 63, 3, 14),
+"second_bed": Rect2i(47, 37, 3, 14)
+},
+"entry": 45,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 77, 28, 22),
+"books": Rect2i(41, 6, 6, 20),
+"cabinet": Rect2i(102, 58, 7, 15),
+"cot": Rect2i(4, 40, 27, 15),
+"counter": Rect2i(78, 6, 18, 8),
+"desk": Rect2i(20, 6, 18, 9),
+"fridge": Rect2i(97, 6, 11, 12),
+"media": Rect2i(102, 86, 7, 17),
+"nightstand": Rect2i(4, 69, 7, 7),
+"plant": Rect2i(56, 113, 7, 8),
+"sofa": Rect2i(50, 81, 12, 26),
+"stool": Rect2i(26, 15, 8, 6),
+"tea": Rect2i(67, 87, 9, 14),
+"vanity": Rect2i(53, 6, 13, 8),
+"wardrobe": Rect2i(6, 58, 25, 9),
+"washer": Rect2i(96, 111, 11, 11),
+"wc": Rect2i(67, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 55, 46, 3), Rect2i(75, 6, 3, 26), Rect2i(47, 6, 3, 31), Rect2i(47, 51, 3, 4), Rect2i(47, 58, 3, 5), Rect2i(47, 77, 3, 30), Rect2i(50, 29, 2, 3), Rect2i(66, 29, 9, 3), Rect2i(78, 29, 4, 3), Rect2i(96, 29, 13, 3)],
+"interiors": {
+"bath": Rect2i(50, 6, 25, 23),
+"kitchen": Rect2i(78, 6, 31, 23),
+&"living": Rect2i(50, 32, 59, 75),
+"master_bed": Rect2i(4, 58, 43, 49),
+"second_bed": Rect2i(4, 6, 43, 49)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(58, 81, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(80, 56),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 2,
+"nightstand": 3,
+"plant": 0,
+"sofa": 2,
+"stool": 2,
+"tea": 3,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 1,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 55, 46, 3), Rect2i(75, 6, 3, 26), Rect2i(47, 6, 3, 31), Rect2i(47, 51, 3, 4), Rect2i(47, 58, 3, 5), Rect2i(47, 77, 3, 30), Rect2i(50, 29, 2, 3), Rect2i(66, 29, 9, 3), Rect2i(78, 29, 4, 3), Rect2i(96, 29, 13, 3)],
+"windows": [Rect2i(14, 3, 18, 3), Rect2i(54, 124, 51, 3), Rect2i(55, 3, 12, 3), Rect2i(81, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(13, 107, 20, 3)]
+},
+"row": 1,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 1,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(80, 56)
+},
+301: {
+"bay": 1,
+"family": 3,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [88, 82, 83, 85, 87, 86, 79, 89, 80, 81, 84],
+"doors": {
+"bath": Rect2i(6, 30, 14, 3),
+"kitchen": Rect2i(55, 30, 14, 3),
+"master_bed": Rect2i(38, 80, 14, 3),
+"second_bed": Rect2i(79, 80, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(75, 6, 24, 27)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(28, 102, 28, 22),
+"books": Rect2i(59, 115, 6, 20),
+"cabinet": Rect2i(81, 6, 15, 7),
+"cot": Rect2i(59, 83, 15, 27),
+"counter": Rect2i(53, 6, 18, 8),
+"desk": Rect2i(78, 126, 18, 9),
+"fridge": Rect2i(39, 6, 11, 12),
+"media": Rect2i(20, 73, 17, 7),
+"nightstand": Rect2i(49, 125, 7, 7),
+"plant": Rect2i(-8, 61, 7, 8),
+"sofa": Rect2i(21, 33, 26, 12),
+"stool": Rect2i(84, 120, 8, 6),
+"tea": Rect2i(25, 51, 14, 9),
+"vanity": Rect2i(7, 6, 13, 8),
+"wardrobe": Rect2i(4, 90, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(24, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(35, 6, 3, 27), Rect2i(72, 6, 3, 27), Rect2i(56, 80, 3, 55), Rect2i(4, 30, 2, 3), Rect2i(20, 30, 15, 3), Rect2i(38, 30, 17, 3), Rect2i(69, 30, 3, 3), Rect2i(4, 80, 34, 3), Rect2i(52, 80, 4, 3), Rect2i(59, 80, 20, 3), Rect2i(93, 80, 6, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 31, 24),
+"kitchen": Rect2i(38, 6, 34, 24),
+&"living": Rect2i(4, 33, 95, 47),
+"master_bed": Rect2i(4, 83, 52, 52),
+"second_bed": Rect2i(59, 83, 40, 52)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(19, 39, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(62, 56),
+"turns": {
+"bed": 1,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 3,
+"nightstand": 1,
+"plant": 0,
+"sofa": 3,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 3,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(35, 6, 3, 27), Rect2i(72, 6, 3, 27), Rect2i(56, 80, 3, 55), Rect2i(4, 30, 2, 3), Rect2i(20, 30, 15, 3), Rect2i(38, 30, 17, 3), Rect2i(69, 30, 3, 3), Rect2i(4, 80, 34, 3), Rect2i(52, 80, 4, 3), Rect2i(59, 80, 20, 3), Rect2i(93, 80, 6, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(62, 56)
+},
+302: {
+"bay": 0,
+"family": 4,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 0,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [57, 55, 52, 56, 54, 53],
+"doors": {
+"bath": Rect2i(51, 29, 14, 3),
+"kitchen": Rect2i(82, 29, 14, 3),
+"master_bed": Rect2i(46, 59, 3, 14),
+"second_bed": Rect2i(46, 35, 3, 14)
+},
+"entry": 45,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 80, 28, 22),
+"books": Rect2i(40, 7, 6, 20),
+"cabinet": Rect2i(102, 57, 7, 15),
+"cot": Rect2i(4, 37, 27, 15),
+"counter": Rect2i(78, 6, 18, 8),
+"desk": Rect2i(14, 6, 18, 9),
+"fridge": Rect2i(97, 6, 11, 12),
+"media": Rect2i(49, 83, 7, 17),
+"nightstand": Rect2i(4, 72, 7, 7),
+"plant": Rect2i(56, 113, 7, 8),
+"sofa": Rect2i(97, 78, 12, 26),
+"stool": Rect2i(19, 15, 8, 6),
+"tea": Rect2i(80, 84, 9, 14),
+"vanity": Rect2i(51, 6, 13, 8),
+"wardrobe": Rect2i(7, 55, 25, 9),
+"washer": Rect2i(96, 110, 11, 11),
+"wc": Rect2i(65, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 52, 45, 3), Rect2i(74, 6, 3, 26), Rect2i(46, 6, 3, 29), Rect2i(46, 49, 3, 3), Rect2i(46, 55, 3, 4), Rect2i(46, 73, 3, 34), Rect2i(49, 29, 2, 3), Rect2i(65, 29, 9, 3), Rect2i(77, 29, 5, 3), Rect2i(96, 29, 13, 3)],
+"interiors": {
+"bath": Rect2i(49, 6, 25, 23),
+"kitchen": Rect2i(77, 6, 32, 23),
+&"living": Rect2i(49, 32, 60, 75),
+"master_bed": Rect2i(4, 55, 42, 52),
+"second_bed": Rect2i(4, 6, 42, 46)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(76, 78, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(81, 55),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 3,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 1,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 52, 45, 3), Rect2i(74, 6, 3, 26), Rect2i(46, 6, 3, 29), Rect2i(46, 49, 3, 3), Rect2i(46, 55, 3, 4), Rect2i(46, 73, 3, 34), Rect2i(49, 29, 2, 3), Rect2i(65, 29, 9, 3), Rect2i(77, 29, 5, 3), Rect2i(96, 29, 13, 3)],
+"windows": [Rect2i(14, 3, 18, 3), Rect2i(54, 124, 51, 3), Rect2i(55, 3, 12, 3), Rect2i(81, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(13, 107, 20, 3)]
+},
+"row": 1,
+"story": {
+"floor": 2,
+"rug": true,
+"state": 0,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(81, 55)
+},
+401: {
+"bay": 1,
+"family": 4,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [88, 82, 83, 85, 87, 86, 79, 89, 80, 81, 84],
+"doors": {
+"bath": Rect2i(6, 30, 14, 3),
+"kitchen": Rect2i(55, 30, 14, 3),
+"master_bed": Rect2i(40, 82, 14, 3),
+"second_bed": Rect2i(82, 82, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(77, 6, 22, 27)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(4, 105, 28, 22),
+"books": Rect2i(59, 115, 6, 20),
+"cabinet": Rect2i(81, 6, 15, 7),
+"cot": Rect2i(60, 85, 15, 27),
+"counter": Rect2i(53, 6, 18, 8),
+"desk": Rect2i(75, 126, 18, 9),
+"fridge": Rect2i(38, 6, 11, 12),
+"media": Rect2i(22, 75, 17, 7),
+"nightstand": Rect2i(4, 97, 7, 7),
+"plant": Rect2i(-9, 61, 7, 8),
+"sofa": Rect2i(21, 33, 26, 12),
+"stool": Rect2i(79, 120, 8, 6),
+"tea": Rect2i(25, 51, 14, 9),
+"vanity": Rect2i(5, 6, 13, 8),
+"wardrobe": Rect2i(47, 102, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(26, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 27), Rect2i(74, 6, 3, 27), Rect2i(56, 82, 3, 53), Rect2i(4, 30, 2, 3), Rect2i(20, 30, 14, 3), Rect2i(37, 30, 18, 3), Rect2i(69, 30, 5, 3), Rect2i(4, 82, 36, 3), Rect2i(54, 82, 2, 3), Rect2i(59, 82, 23, 3), Rect2i(96, 82, 3, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 24),
+"kitchen": Rect2i(37, 6, 37, 24),
+&"living": Rect2i(4, 33, 95, 49),
+"master_bed": Rect2i(4, 85, 52, 50),
+"second_bed": Rect2i(59, 85, 40, 50)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(19, 39, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(64, 54),
+"turns": {
+"bed": 3,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 3,
+"nightstand": 3,
+"plant": 0,
+"sofa": 3,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 27), Rect2i(74, 6, 3, 27), Rect2i(56, 82, 3, 53), Rect2i(4, 30, 2, 3), Rect2i(20, 30, 14, 3), Rect2i(37, 30, 18, 3), Rect2i(69, 30, 5, 3), Rect2i(4, 82, 36, 3), Rect2i(54, 82, 2, 3), Rect2i(59, 82, 23, 3), Rect2i(96, 82, 3, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 1,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(64, 54)
+},
+402: {
+"bay": 0,
+"family": 2,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 0,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [57, 55, 52, 56, 54, 53],
+"doors": {
+"bath": Rect2i(54, 29, 14, 3),
+"kitchen": Rect2i(83, 29, 14, 3),
+"master_bed": Rect2i(48, 63, 3, 14),
+"second_bed": Rect2i(48, 39, 3, 14)
+},
+"entry": 45,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 79, 28, 22),
+"books": Rect2i(42, 7, 6, 20),
+"cabinet": Rect2i(102, 57, 7, 15),
+"cot": Rect2i(6, 29, 15, 27),
+"counter": Rect2i(79, 6, 18, 8),
+"desk": Rect2i(19, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(51, 82, 7, 17),
+"nightstand": Rect2i(4, 71, 7, 7),
+"plant": Rect2i(55, 113, 7, 8),
+"sofa": Rect2i(97, 77, 12, 26),
+"stool": Rect2i(24, 15, 8, 6),
+"tea": Rect2i(82, 83, 9, 14),
+"vanity": Rect2i(52, 6, 13, 8),
+"wardrobe": Rect2i(8, 59, 25, 9),
+"washer": Rect2i(96, 112, 11, 11),
+"wc": Rect2i(68, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 56, 47, 3), Rect2i(76, 6, 3, 26), Rect2i(48, 6, 3, 33), Rect2i(48, 53, 3, 3), Rect2i(48, 59, 3, 4), Rect2i(48, 77, 3, 30), Rect2i(51, 29, 3, 3), Rect2i(68, 29, 8, 3), Rect2i(79, 29, 4, 3), Rect2i(97, 29, 12, 3)],
+"interiors": {
+"bath": Rect2i(51, 6, 25, 23),
+"kitchen": Rect2i(79, 6, 30, 23),
+&"living": Rect2i(51, 32, 58, 75),
+"master_bed": Rect2i(4, 59, 44, 48),
+"second_bed": Rect2i(4, 6, 44, 50)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(78, 77, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(81, 56),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 3,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 1,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 56, 47, 3), Rect2i(76, 6, 3, 26), Rect2i(48, 6, 3, 33), Rect2i(48, 53, 3, 3), Rect2i(48, 59, 3, 4), Rect2i(48, 77, 3, 30), Rect2i(51, 29, 3, 3), Rect2i(68, 29, 8, 3), Rect2i(79, 29, 4, 3), Rect2i(97, 29, 12, 3)],
+"windows": [Rect2i(14, 3, 18, 3), Rect2i(54, 124, 51, 3), Rect2i(55, 3, 12, 3), Rect2i(81, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(13, 107, 20, 3)]
+},
+"row": 1,
+"story": {
+"floor": 0,
+"rug": true,
+"state": 0,
+"trim": 1
+},
+"style": 2,
+"table": Vector2(81, 56)
+},
+501: {
+"bay": 1,
+"family": 5,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [88, 82, 83, 85, 87, 86, 79, 89, 80, 81, 84],
+"doors": {
+"bath": Rect2i(7, 29, 14, 3),
+"kitchen": Rect2i(53, 29, 14, 3),
+"master_bed": Rect2i(42, 84, 14, 3),
+"second_bed": Rect2i(81, 84, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(75, 6, 24, 26)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(4, 98, 28, 22),
+"books": Rect2i(61, 115, 6, 20),
+"cabinet": Rect2i(76, 6, 15, 7),
+"cot": Rect2i(62, 87, 15, 27),
+"counter": Rect2i(54, 6, 18, 8),
+"desk": Rect2i(80, 126, 18, 9),
+"fridge": Rect2i(37, 6, 11, 12),
+"media": Rect2i(24, 77, 17, 7),
+"nightstand": Rect2i(4, 90, 7, 7),
+"plant": Rect2i(-9, 61, 7, 8),
+"sofa": Rect2i(24, 32, 26, 12),
+"stool": Rect2i(86, 120, 8, 6),
+"tea": Rect2i(28, 50, 14, 9),
+"vanity": Rect2i(7, 6, 13, 8),
+"wardrobe": Rect2i(49, 102, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(25, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 26), Rect2i(72, 6, 3, 26), Rect2i(58, 84, 3, 51), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 16, 3), Rect2i(67, 29, 5, 3), Rect2i(4, 84, 38, 3), Rect2i(56, 84, 2, 3), Rect2i(61, 84, 20, 3), Rect2i(95, 84, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 23),
+"kitchen": Rect2i(37, 6, 35, 23),
+&"living": Rect2i(4, 32, 95, 52),
+"master_bed": Rect2i(4, 87, 54, 48),
+"second_bed": Rect2i(61, 87, 38, 48)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(22, 38, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(62, 55),
+"turns": {
+"bed": 3,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 3,
+"nightstand": 3,
+"plant": 0,
+"sofa": 3,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 26), Rect2i(72, 6, 3, 26), Rect2i(58, 84, 3, 51), Rect2i(4, 29, 3, 3), Rect2i(21, 29, 13, 3), Rect2i(37, 29, 16, 3), Rect2i(67, 29, 5, 3), Rect2i(4, 84, 38, 3), Rect2i(56, 84, 2, 3), Rect2i(61, 84, 20, 3), Rect2i(95, 84, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 2,
+"rug": false,
+"state": 2,
+"trim": 2
+},
+"style": 0,
+"table": Vector2(62, 55)
+},
+502: {
+"bay": 0,
+"family": 5,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 0,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [57, 55, 52, 56, 54, 53],
+"doors": {
+"bath": Rect2i(51, 29, 14, 3),
+"kitchen": Rect2i(83, 29, 14, 3),
+"master_bed": Rect2i(45, 66, 3, 14),
+"second_bed": Rect2i(45, 36, 3, 14)
+},
+"entry": 45,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 57, 22, 28),
+"books": Rect2i(39, 6, 6, 20),
+"cabinet": Rect2i(102, 58, 7, 15),
+"cot": Rect2i(4, 39, 27, 15),
+"counter": Rect2i(80, 6, 18, 8),
+"desk": Rect2i(16, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(102, 86, 7, 17),
+"nightstand": Rect2i(27, 57, 7, 7),
+"plant": Rect2i(57, 112, 7, 8),
+"sofa": Rect2i(48, 81, 12, 26),
+"stool": Rect2i(20, 15, 8, 6),
+"tea": Rect2i(67, 87, 9, 14),
+"vanity": Rect2i(50, 6, 13, 8),
+"wardrobe": Rect2i(36, 81, 9, 25),
+"washer": Rect2i(96, 112, 11, 11),
+"wc": Rect2i(64, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 54, 44, 3), Rect2i(75, 6, 3, 26), Rect2i(45, 6, 3, 30), Rect2i(45, 50, 3, 4), Rect2i(45, 57, 3, 9), Rect2i(45, 80, 3, 27), Rect2i(48, 29, 3, 3), Rect2i(65, 29, 10, 3), Rect2i(78, 29, 5, 3), Rect2i(97, 29, 12, 3)],
+"interiors": {
+"bath": Rect2i(48, 6, 27, 23),
+"kitchen": Rect2i(78, 6, 31, 23),
+&"living": Rect2i(48, 32, 61, 75),
+"master_bed": Rect2i(4, 57, 41, 50),
+"second_bed": Rect2i(4, 6, 41, 48)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(56, 81, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(82, 55),
+"turns": {
+"bed": 0,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 2,
+"nightstand": 0,
+"plant": 0,
+"sofa": 2,
+"stool": 2,
+"tea": 3,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 1,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 54, 44, 3), Rect2i(75, 6, 3, 26), Rect2i(45, 6, 3, 30), Rect2i(45, 50, 3, 4), Rect2i(45, 57, 3, 9), Rect2i(45, 80, 3, 27), Rect2i(48, 29, 3, 3), Rect2i(65, 29, 10, 3), Rect2i(78, 29, 5, 3), Rect2i(97, 29, 12, 3)],
+"windows": [Rect2i(14, 3, 18, 3), Rect2i(54, 124, 51, 3), Rect2i(55, 3, 12, 3), Rect2i(81, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(13, 107, 20, 3)]
+},
+"row": 1,
+"story": {
+"floor": 0,
+"rug": false,
+"state": 2,
+"trim": 2
+},
+"style": 0,
+"table": Vector2(82, 55)
+},
+601: {
+"bay": 1,
+"family": 2,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [88, 82, 83, 85, 87, 86, 79, 89, 80, 81, 84],
+"doors": {
+"bath": Rect2i(6, 30, 14, 3),
+"kitchen": Rect2i(56, 30, 14, 3),
+"master_bed": Rect2i(38, 83, 14, 3),
+"second_bed": Rect2i(81, 83, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(77, 6, 22, 27)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(4, 104, 28, 22),
+"books": Rect2i(59, 115, 6, 20),
+"cabinet": Rect2i(81, 6, 15, 7),
+"cot": Rect2i(60, 86, 15, 27),
+"counter": Rect2i(55, 6, 18, 8),
+"desk": Rect2i(77, 126, 18, 9),
+"fridge": Rect2i(39, 6, 11, 12),
+"media": Rect2i(21, 33, 17, 7),
+"nightstand": Rect2i(4, 96, 7, 7),
+"plant": Rect2i(-11, 61, 7, 8),
+"sofa": Rect2i(11, 71, 26, 12),
+"stool": Rect2i(81, 120, 8, 6),
+"tea": Rect2i(19, 57, 14, 9),
+"vanity": Rect2i(7, 6, 13, 8),
+"wardrobe": Rect2i(47, 107, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(26, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 27), Rect2i(74, 6, 3, 27), Rect2i(56, 83, 3, 52), Rect2i(4, 30, 2, 3), Rect2i(20, 30, 14, 3), Rect2i(37, 30, 19, 3), Rect2i(70, 30, 4, 3), Rect2i(4, 83, 34, 3), Rect2i(52, 83, 4, 3), Rect2i(59, 83, 22, 3), Rect2i(95, 83, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 24),
+"kitchen": Rect2i(37, 6, 37, 24),
+&"living": Rect2i(4, 33, 95, 50),
+"master_bed": Rect2i(4, 86, 52, 49),
+"second_bed": Rect2i(59, 86, 40, 49)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(9, 54, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(65, 61),
+"turns": {
+"bed": 3,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 27), Rect2i(74, 6, 3, 27), Rect2i(56, 83, 3, 52), Rect2i(4, 30, 2, 3), Rect2i(20, 30, 14, 3), Rect2i(37, 30, 19, 3), Rect2i(70, 30, 4, 3), Rect2i(4, 83, 34, 3), Rect2i(52, 83, 4, 3), Rect2i(59, 83, 22, 3), Rect2i(95, 83, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 0,
+"rug": false,
+"state": 2,
+"trim": 2
+},
+"style": 2,
+"table": Vector2(65, 61)
+},
+602: {
+"bay": 0,
+"family": 0,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 0,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [57, 55, 52, 56, 54, 53],
+"doors": {
+"bath": Rect2i(52, 29, 14, 3),
+"kitchen": Rect2i(84, 29, 14, 3),
+"master_bed": Rect2i(46, 65, 3, 14),
+"second_bed": Rect2i(46, 35, 3, 14)
+},
+"entry": 45,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 56, 22, 28),
+"books": Rect2i(40, 7, 6, 20),
+"cabinet": Rect2i(102, 57, 7, 15),
+"cot": Rect2i(5, 26, 15, 27),
+"counter": Rect2i(79, 6, 18, 8),
+"desk": Rect2i(18, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(102, 86, 7, 17),
+"nightstand": Rect2i(27, 56, 7, 7),
+"plant": Rect2i(55, 114, 7, 8),
+"sofa": Rect2i(49, 81, 12, 26),
+"stool": Rect2i(22, 15, 8, 6),
+"tea": Rect2i(68, 87, 9, 14),
+"vanity": Rect2i(50, 6, 13, 8),
+"wardrobe": Rect2i(37, 81, 9, 25),
+"washer": Rect2i(96, 112, 11, 11),
+"wc": Rect2i(67, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 53, 45, 3), Rect2i(76, 6, 3, 26), Rect2i(46, 6, 3, 29), Rect2i(46, 49, 3, 4), Rect2i(46, 56, 3, 9), Rect2i(46, 79, 3, 28), Rect2i(49, 29, 3, 3), Rect2i(66, 29, 10, 3), Rect2i(79, 29, 5, 3), Rect2i(98, 29, 11, 3)],
+"interiors": {
+"bath": Rect2i(49, 6, 27, 23),
+"kitchen": Rect2i(79, 6, 30, 23),
+&"living": Rect2i(49, 32, 60, 75),
+"master_bed": Rect2i(4, 56, 42, 51),
+"second_bed": Rect2i(4, 6, 42, 47)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(57, 81, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(80, 54),
+"turns": {
+"bed": 0,
+"books": 1,
+"cabinet": 1,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 2,
+"nightstand": 0,
+"plant": 0,
+"sofa": 2,
+"stool": 2,
+"tea": 3,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 1,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 53, 45, 3), Rect2i(76, 6, 3, 26), Rect2i(46, 6, 3, 29), Rect2i(46, 49, 3, 4), Rect2i(46, 56, 3, 9), Rect2i(46, 79, 3, 28), Rect2i(49, 29, 3, 3), Rect2i(66, 29, 10, 3), Rect2i(79, 29, 5, 3), Rect2i(98, 29, 11, 3)],
+"windows": [Rect2i(14, 3, 18, 3), Rect2i(54, 124, 51, 3), Rect2i(55, 3, 12, 3), Rect2i(81, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(13, 107, 20, 3)]
+},
+"row": 1,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 1,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(80, 54)
+},
+701: {
+"bay": 1,
+"family": 5,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(-1, 0),
+"master_bed": Vector2i(-1, 0),
+"second_bed": Vector2i(-1, 0)
+},
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [88, 82, 83, 85, 87, 86, 79, 89, 80, 81, 84],
+"doors": {
+"bath": Rect2i(6, 29, 14, 3),
+"kitchen": Rect2i(54, 29, 14, 3),
+"master_bed": Rect2i(39, 76, 14, 3),
+"second_bed": Rect2i(81, 76, 14, 3)
+},
+"entry": 46,
+"extensions": {
+&"foyer": Rect2i(75, 6, 24, 26)
+},
+"frame": Rect2i(-16, 0, 118, 138),
+"furniture": {
+"bed": Rect2i(4, 108, 28, 22),
+"books": Rect2i(60, 115, 6, 20),
+"cabinet": Rect2i(78, 6, 15, 7),
+"cot": Rect2i(61, 79, 15, 27),
+"counter": Rect2i(51, 6, 18, 8),
+"desk": Rect2i(80, 126, 18, 9),
+"fridge": Rect2i(37, 6, 11, 12),
+"media": Rect2i(21, 32, 17, 7),
+"nightstand": Rect2i(4, 100, 7, 7),
+"plant": Rect2i(-10, 61, 7, 8),
+"sofa": Rect2i(12, 64, 26, 12),
+"stool": Rect2i(86, 120, 8, 6),
+"tea": Rect2i(20, 50, 14, 9),
+"vanity": Rect2i(8, 6, 13, 8),
+"wardrobe": Rect2i(48, 109, 9, 25),
+"washer": Rect2i(-13, 37, 11, 11),
+"wc": Rect2i(26, 6, 7, 10)
+},
+"gap": Rect2i(1, 45, 3, 19),
+"inner": [Rect2i(34, 6, 3, 26), Rect2i(72, 6, 3, 26), Rect2i(57, 76, 3, 59), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 14, 3), Rect2i(37, 29, 17, 3), Rect2i(68, 29, 4, 3), Rect2i(4, 76, 35, 3), Rect2i(53, 76, 4, 3), Rect2i(60, 76, 21, 3), Rect2i(95, 76, 4, 3)],
+"interiors": {
+"bath": Rect2i(4, 6, 30, 23),
+"kitchen": Rect2i(37, 6, 35, 23),
+&"living": Rect2i(4, 32, 95, 44),
+"master_bed": Rect2i(4, 79, 53, 56),
+"second_bed": Rect2i(60, 79, 39, 56)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"rugs": {
+&"lounge": Rect2i(10, 47, 30, 22)
+},
+"stack": 35,
+"swings": {
+"bath": -1.53,
+"kitchen": 1.53,
+"master_bed": -1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(61, 53),
+"turns": {
+"bed": 3,
+"books": 3,
+"cabinet": 0,
+"cot": 0,
+"counter": 0,
+"desk": 2,
+"fridge": 0,
+"media": 1,
+"nightstand": 3,
+"plant": 0,
+"sofa": 1,
+"stool": 0,
+"tea": 0,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 0,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33), Rect2i(34, 6, 3, 26), Rect2i(72, 6, 3, 26), Rect2i(57, 76, 3, 59), Rect2i(4, 29, 2, 3), Rect2i(20, 29, 14, 3), Rect2i(37, 29, 17, 3), Rect2i(68, 29, 4, 3), Rect2i(4, 76, 35, 3), Rect2i(53, 76, 4, 3), Rect2i(60, 76, 21, 3), Rect2i(95, 76, 4, 3)],
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+"row": 2,
+"story": {
+"floor": 0,
+"rug": false,
+"state": 1,
+"trim": 2
+},
+"style": 0,
+"table": Vector2(61, 53)
+},
+702: {
+"bay": 0,
+"family": 5,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 0,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [57, 55, 52, 56, 54, 53],
+"doors": {
+"bath": Rect2i(50, 29, 14, 3),
+"kitchen": Rect2i(83, 29, 14, 3),
+"master_bed": Rect2i(45, 63, 3, 14),
+"second_bed": Rect2i(45, 40, 3, 14)
+},
+"entry": 45,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 80, 28, 22),
+"books": Rect2i(39, 7, 6, 20),
+"cabinet": Rect2i(102, 55, 7, 15),
+"cot": Rect2i(4, 42, 27, 15),
+"counter": Rect2i(79, 6, 18, 8),
+"desk": Rect2i(19, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(102, 84, 7, 17),
+"nightstand": Rect2i(4, 72, 7, 7),
+"plant": Rect2i(55, 111, 7, 8),
+"sofa": Rect2i(48, 79, 12, 26),
+"stool": Rect2i(25, 15, 8, 6),
+"tea": Rect2i(67, 85, 9, 14),
+"vanity": Rect2i(52, 6, 13, 8),
+"wardrobe": Rect2i(6, 60, 25, 9),
+"washer": Rect2i(96, 112, 11, 11),
+"wc": Rect2i(67, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 57, 44, 3), Rect2i(75, 6, 3, 26), Rect2i(45, 6, 3, 34), Rect2i(45, 54, 3, 3), Rect2i(45, 60, 3, 3), Rect2i(45, 77, 3, 30), Rect2i(48, 29, 2, 3), Rect2i(64, 29, 11, 3), Rect2i(78, 29, 5, 3), Rect2i(97, 29, 12, 3)],
+"interiors": {
+"bath": Rect2i(48, 6, 27, 23),
+"kitchen": Rect2i(78, 6, 31, 23),
+&"living": Rect2i(48, 32, 61, 75),
+"master_bed": Rect2i(4, 60, 41, 47),
+"second_bed": Rect2i(4, 6, 41, 51)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(56, 79, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(79, 55),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 2,
+"nightstand": 3,
+"plant": 0,
+"sofa": 2,
+"stool": 2,
+"tea": 3,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 1,
+"wc": 0
+},
+&"variant": 2,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 57, 44, 3), Rect2i(75, 6, 3, 26), Rect2i(45, 6, 3, 34), Rect2i(45, 54, 3, 3), Rect2i(45, 60, 3, 3), Rect2i(45, 77, 3, 30), Rect2i(48, 29, 2, 3), Rect2i(64, 29, 11, 3), Rect2i(78, 29, 5, 3), Rect2i(97, 29, 12, 3)],
+"windows": [Rect2i(14, 3, 18, 3), Rect2i(54, 124, 51, 3), Rect2i(55, 3, 12, 3), Rect2i(81, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(13, 107, 20, 3)]
+},
+"row": 1,
+"story": {
+"floor": 2,
+"rug": false,
+"state": 2,
+"trim": 2
+},
+"style": 0,
+"table": Vector2(79, 55)
+}
+},
+"id": "step",
+"modular": true,
+"name": "step",
+"terrace": {
+"aperture": Rect2(20, -31, 6, 16),
+"approach": Rect2(11, -31, 26, 16),
+"areas": [Rect2(28, -58, 101, 100), Rect2(28, 39, 54, 15)],
+"fixtures": [Rect2(75, -52, 33, 33), Rect2(28, -58, 31, 24), Rect2(114, -4, 15, 24), Rect2(94, 38, 27, 12)]
+},
+"wings": {
+1: {
+"balcony": Rect2i(-16, 34, 17, 39),
+"bay": 1,
+"body": Rect2i(1, 3, 101, 135),
+"depths": [88, 82, 83, 85, 87, 86, 79, 89, 80, 81, 84],
+"entry": 46,
+"frame": Rect2i(-16, 0, 118, 138),
+"gap": Rect2i(1, 45, 3, 19),
+&"levels": 7,
+"outer": [Rect2i(1, 3, 101, 3), Rect2i(99, 6, 3, 32), Rect2i(99, 54, 3, 84), Rect2i(1, 6, 3, 39), Rect2i(1, 64, 3, 74), Rect2i(4, 135, 95, 3), Rect2i(-16, 34, 17, 3), Rect2i(-16, 70, 17, 3), Rect2i(-16, 37, 3, 33)],
+"profile": 1,
+"stack": 35,
+&"variant": 2,
+"windows": [Rect2i(12, 3, 12, 3), Rect2i(56, 3, 13, 3), Rect2i(21, 135, 21, 3), Rect2i(73, 135, 18, 3), Rect2i(-16, 39, 3, 29)]
+},
+2: {
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 0,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [57, 55, 52, 56, 54, 53],
+"entry": 45,
+"frame": Rect2i(0, 0, 112, 127),
+"gap": Rect2i(68, 107, 22, 3),
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 31), Rect2i(109, 53, 3, 57), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"stack": 75,
+&"variant": 2,
+"windows": [Rect2i(14, 3, 18, 3), Rect2i(54, 124, 51, 3), Rect2i(55, 3, 12, 3), Rect2i(81, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(13, 107, 20, 3)]
+}
+}
+},
+"walk": {
+"bounds": Rect2(-136, -66, 272, 132),
+"center": Vector2(0, 0),
+"core": 0,
+"court": false,
+"entry": Vector2(-9, 58),
+"facade": 0,
+"floors": 7,
+&"footprint": Rect2i(-140, -70, 280, 152),
+"garden": false,
+"homes": {
+101: {
+"bay": 1,
+"family": 1,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 54, 57, 53, 56, 55],
+"doors": {
+"bath": Rect2i(51, 30, 14, 3),
+"kitchen": Rect2i(84, 30, 14, 3),
+"master_bed": Rect2i(46, 64, 3, 14),
+"second_bed": Rect2i(46, 35, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(5, 55, 22, 28),
+"books": Rect2i(40, 6, 6, 20),
+"cabinet": Rect2i(102, 55, 7, 15),
+"cot": Rect2i(4, 37, 27, 15),
+"counter": Rect2i(79, 6, 18, 8),
+"desk": Rect2i(15, 6, 18, 9),
+"fridge": Rect2i(97, 6, 11, 12),
+"media": Rect2i(49, 83, 7, 17),
+"nightstand": Rect2i(28, 55, 7, 7),
+"plant": Rect2i(97, 114, 7, 8),
+"sofa": Rect2i(97, 78, 12, 26),
+"stool": Rect2i(21, 15, 8, 6),
+"tea": Rect2i(81, 84, 9, 14),
+"vanity": Rect2i(50, 6, 13, 8),
+"wardrobe": Rect2i(37, 82, 9, 25),
+"washer": Rect2i(52, 110, 11, 11),
+"wc": Rect2i(68, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 52, 45, 3), Rect2i(76, 6, 3, 27), Rect2i(46, 6, 3, 29), Rect2i(46, 49, 3, 3), Rect2i(46, 55, 3, 9), Rect2i(46, 78, 3, 29), Rect2i(49, 30, 2, 3), Rect2i(65, 30, 11, 3), Rect2i(79, 30, 5, 3), Rect2i(98, 30, 11, 3)],
+"interiors": {
+"bath": Rect2i(49, 6, 27, 24),
+"kitchen": Rect2i(79, 6, 30, 24),
+&"living": Rect2i(49, 33, 60, 74),
+"master_bed": Rect2i(4, 55, 42, 52),
+"second_bed": Rect2i(4, 6, 42, 46)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(77, 78, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(81, 55),
+"turns": {
+"bed": 0,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 0,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 52, 45, 3), Rect2i(76, 6, 3, 27), Rect2i(46, 6, 3, 29), Rect2i(46, 49, 3, 3), Rect2i(46, 55, 3, 9), Rect2i(46, 78, 3, 29), Rect2i(49, 30, 2, 3), Rect2i(65, 30, 11, 3), Rect2i(79, 30, 5, 3), Rect2i(98, 30, 11, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 2,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 2
+},
+"style": 2,
+"table": Vector2(81, 55)
+},
+102: {
+"bay": 1,
+"family": 0,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 56, 55, 57, 54, 53],
+"doors": {
+"bath": Rect2i(52, 29, 14, 3),
+"kitchen": Rect2i(80, 29, 14, 3),
+"master_bed": Rect2i(47, 64, 3, 14),
+"second_bed": Rect2i(47, 34, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(6, 55, 22, 28),
+"books": Rect2i(41, 7, 6, 20),
+"cabinet": Rect2i(102, 53, 7, 15),
+"cot": Rect2i(4, 37, 27, 15),
+"counter": Rect2i(77, 6, 18, 8),
+"desk": Rect2i(21, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(102, 84, 7, 17),
+"nightstand": Rect2i(29, 55, 7, 7),
+"plant": Rect2i(97, 113, 7, 8),
+"sofa": Rect2i(50, 79, 12, 26),
+"stool": Rect2i(26, 15, 8, 6),
+"tea": Rect2i(69, 85, 9, 14),
+"vanity": Rect2i(50, 6, 13, 8),
+"wardrobe": Rect2i(38, 81, 9, 25),
+"washer": Rect2i(52, 111, 11, 11),
+"wc": Rect2i(65, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 52, 46, 3), Rect2i(73, 6, 3, 26), Rect2i(47, 6, 3, 28), Rect2i(47, 48, 3, 4), Rect2i(47, 55, 3, 9), Rect2i(47, 78, 3, 29), Rect2i(50, 29, 2, 3), Rect2i(66, 29, 7, 3), Rect2i(76, 29, 4, 3), Rect2i(94, 29, 15, 3)],
+"interiors": {
+"bath": Rect2i(50, 6, 23, 23),
+"kitchen": Rect2i(76, 6, 33, 23),
+&"living": Rect2i(50, 32, 59, 75),
+"master_bed": Rect2i(4, 55, 43, 52),
+"second_bed": Rect2i(4, 6, 43, 46)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(58, 79, 24, 26)
+},
+"stack": 74,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(76, 56),
+"turns": {
+"bed": 0,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 2,
+"nightstand": 0,
+"plant": 0,
+"sofa": 2,
+"stool": 2,
+"tea": 3,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 52, 46, 3), Rect2i(73, 6, 3, 26), Rect2i(47, 6, 3, 28), Rect2i(47, 48, 3, 4), Rect2i(47, 55, 3, 9), Rect2i(47, 78, 3, 29), Rect2i(50, 29, 2, 3), Rect2i(66, 29, 7, 3), Rect2i(76, 29, 4, 3), Rect2i(94, 29, 15, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 3,
+"story": {
+"floor": 0,
+"rug": false,
+"state": 2,
+"trim": 2
+},
+"style": 1,
+"table": Vector2(76, 56)
+},
+201: {
+"bay": 1,
+"family": 5,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 54, 57, 53, 56, 55],
+"doors": {
+"bath": Rect2i(51, 30, 14, 3),
+"kitchen": Rect2i(81, 30, 14, 3),
+"master_bed": Rect2i(45, 66, 3, 14),
+"second_bed": Rect2i(45, 37, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 57, 22, 28),
+"books": Rect2i(39, 6, 6, 20),
+"cabinet": Rect2i(102, 54, 7, 15),
+"cot": Rect2i(4, 39, 27, 15),
+"counter": Rect2i(79, 6, 18, 8),
+"desk": Rect2i(15, 6, 18, 9),
+"fridge": Rect2i(97, 6, 11, 12),
+"media": Rect2i(48, 84, 7, 17),
+"nightstand": Rect2i(27, 57, 7, 7),
+"plant": Rect2i(96, 112, 7, 8),
+"sofa": Rect2i(97, 79, 12, 26),
+"stool": Rect2i(20, 15, 8, 6),
+"tea": Rect2i(80, 85, 9, 14),
+"vanity": Rect2i(48, 6, 13, 8),
+"wardrobe": Rect2i(36, 81, 9, 25),
+"washer": Rect2i(52, 111, 11, 11),
+"wc": Rect2i(65, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 54, 44, 3), Rect2i(75, 6, 3, 27), Rect2i(45, 6, 3, 31), Rect2i(45, 51, 3, 3), Rect2i(45, 57, 3, 9), Rect2i(45, 80, 3, 27), Rect2i(48, 30, 3, 3), Rect2i(65, 30, 10, 3), Rect2i(78, 30, 3, 3), Rect2i(95, 30, 14, 3)],
+"interiors": {
+"bath": Rect2i(48, 6, 27, 24),
+"kitchen": Rect2i(78, 6, 31, 24),
+&"living": Rect2i(48, 33, 61, 74),
+"master_bed": Rect2i(4, 57, 41, 50),
+"second_bed": Rect2i(4, 6, 41, 48)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(76, 79, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(80, 57),
+"turns": {
+"bed": 0,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 0,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 54, 44, 3), Rect2i(75, 6, 3, 27), Rect2i(45, 6, 3, 31), Rect2i(45, 51, 3, 3), Rect2i(45, 57, 3, 9), Rect2i(45, 80, 3, 27), Rect2i(48, 30, 3, 3), Rect2i(65, 30, 10, 3), Rect2i(78, 30, 3, 3), Rect2i(95, 30, 14, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 2,
+"story": {
+"floor": 0,
+"rug": false,
+"state": 1,
+"trim": 2
+},
+"style": 0,
+"table": Vector2(80, 57)
+},
+202: {
+"bay": 1,
+"family": 3,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 56, 55, 57, 54, 53],
+"doors": {
+"bath": Rect2i(50, 29, 14, 3),
+"kitchen": Rect2i(81, 29, 14, 3),
+"master_bed": Rect2i(45, 64, 3, 14),
+"second_bed": Rect2i(45, 38, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 78, 28, 22),
+"books": Rect2i(39, 6, 6, 20),
+"cabinet": Rect2i(102, 55, 7, 15),
+"cot": Rect2i(6, 29, 15, 27),
+"counter": Rect2i(78, 6, 18, 8),
+"desk": Rect2i(12, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(48, 83, 7, 17),
+"nightstand": Rect2i(4, 70, 7, 7),
+"plant": Rect2i(98, 113, 7, 8),
+"sofa": Rect2i(97, 78, 12, 26),
+"stool": Rect2i(17, 15, 8, 6),
+"tea": Rect2i(80, 84, 9, 14),
+"vanity": Rect2i(48, 6, 13, 8),
+"wardrobe": Rect2i(4, 59, 25, 9),
+"washer": Rect2i(52, 112, 11, 11),
+"wc": Rect2i(67, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 56, 44, 3), Rect2i(75, 6, 3, 26), Rect2i(45, 6, 3, 32), Rect2i(45, 52, 3, 4), Rect2i(45, 59, 3, 5), Rect2i(45, 78, 3, 29), Rect2i(48, 29, 2, 3), Rect2i(64, 29, 11, 3), Rect2i(78, 29, 3, 3), Rect2i(95, 29, 14, 3)],
+"interiors": {
+"bath": Rect2i(48, 6, 27, 23),
+"kitchen": Rect2i(78, 6, 31, 23),
+&"living": Rect2i(48, 32, 61, 75),
+"master_bed": Rect2i(4, 59, 41, 48),
+"second_bed": Rect2i(4, 6, 41, 50)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(76, 78, 24, 26)
+},
+"stack": 74,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(80, 55),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 3,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 56, 44, 3), Rect2i(75, 6, 3, 26), Rect2i(45, 6, 3, 32), Rect2i(45, 52, 3, 4), Rect2i(45, 59, 3, 5), Rect2i(45, 78, 3, 29), Rect2i(48, 29, 2, 3), Rect2i(64, 29, 11, 3), Rect2i(78, 29, 3, 3), Rect2i(95, 29, 14, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 3,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(80, 55)
+},
+301: {
+"bay": 1,
+"family": 4,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 54, 57, 53, 56, 55],
+"doors": {
+"bath": Rect2i(53, 30, 14, 3),
+"kitchen": Rect2i(83, 30, 14, 3),
+"master_bed": Rect2i(48, 64, 3, 14),
+"second_bed": Rect2i(48, 39, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 79, 28, 22),
+"books": Rect2i(42, 6, 6, 20),
+"cabinet": Rect2i(102, 55, 7, 15),
+"cot": Rect2i(4, 42, 27, 15),
+"counter": Rect2i(80, 6, 18, 8),
+"desk": Rect2i(19, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(51, 85, 7, 17),
+"nightstand": Rect2i(4, 71, 7, 7),
+"plant": Rect2i(98, 114, 7, 8),
+"sofa": Rect2i(97, 80, 12, 26),
+"stool": Rect2i(23, 15, 8, 6),
+"tea": Rect2i(80, 86, 9, 14),
+"vanity": Rect2i(51, 6, 13, 8),
+"wardrobe": Rect2i(7, 60, 25, 9),
+"washer": Rect2i(52, 110, 11, 11),
+"wc": Rect2i(66, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 57, 47, 3), Rect2i(76, 6, 3, 27), Rect2i(48, 6, 3, 33), Rect2i(48, 53, 3, 4), Rect2i(48, 60, 3, 4), Rect2i(48, 78, 3, 29), Rect2i(51, 30, 2, 3), Rect2i(67, 30, 9, 3), Rect2i(79, 30, 4, 3), Rect2i(97, 30, 12, 3)],
+"interiors": {
+"bath": Rect2i(51, 6, 25, 24),
+"kitchen": Rect2i(79, 6, 30, 24),
+&"living": Rect2i(51, 33, 58, 74),
+"master_bed": Rect2i(4, 60, 44, 47),
+"second_bed": Rect2i(4, 6, 44, 51)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(76, 80, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(81, 55),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 3,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 57, 47, 3), Rect2i(76, 6, 3, 27), Rect2i(48, 6, 3, 33), Rect2i(48, 53, 3, 4), Rect2i(48, 60, 3, 4), Rect2i(48, 78, 3, 29), Rect2i(51, 30, 2, 3), Rect2i(67, 30, 9, 3), Rect2i(79, 30, 4, 3), Rect2i(97, 30, 12, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 2,
+"story": {
+"floor": 2,
+"rug": true,
+"state": 1,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(81, 55)
+},
+302: {
+"bay": 1,
+"family": 1,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 56, 55, 57, 54, 53],
+"doors": {
+"bath": Rect2i(53, 29, 14, 3),
+"kitchen": Rect2i(82, 29, 14, 3),
+"master_bed": Rect2i(47, 62, 3, 14),
+"second_bed": Rect2i(47, 37, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 79, 28, 22),
+"books": Rect2i(41, 7, 6, 20),
+"cabinet": Rect2i(102, 56, 7, 15),
+"cot": Rect2i(6, 28, 15, 27),
+"counter": Rect2i(77, 6, 18, 8),
+"desk": Rect2i(12, 6, 18, 9),
+"fridge": Rect2i(97, 6, 11, 12),
+"media": Rect2i(102, 86, 7, 17),
+"nightstand": Rect2i(4, 71, 7, 7),
+"plant": Rect2i(99, 114, 7, 8),
+"sofa": Rect2i(50, 81, 12, 26),
+"stool": Rect2i(16, 15, 8, 6),
+"tea": Rect2i(68, 87, 9, 14),
+"vanity": Rect2i(50, 6, 13, 8),
+"wardrobe": Rect2i(4, 58, 25, 9),
+"washer": Rect2i(52, 112, 11, 11),
+"wc": Rect2i(64, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 55, 46, 3), Rect2i(74, 6, 3, 26), Rect2i(47, 6, 3, 31), Rect2i(47, 51, 3, 4), Rect2i(47, 58, 3, 4), Rect2i(47, 76, 3, 31), Rect2i(50, 29, 3, 3), Rect2i(67, 29, 7, 3), Rect2i(77, 29, 5, 3), Rect2i(96, 29, 13, 3)],
+"interiors": {
+"bath": Rect2i(50, 6, 24, 23),
+"kitchen": Rect2i(77, 6, 32, 23),
+&"living": Rect2i(50, 32, 59, 75),
+"master_bed": Rect2i(4, 58, 43, 49),
+"second_bed": Rect2i(4, 6, 43, 49)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(58, 81, 24, 26)
+},
+"stack": 74,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(78, 56),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 2,
+"nightstand": 3,
+"plant": 0,
+"sofa": 2,
+"stool": 2,
+"tea": 3,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 55, 46, 3), Rect2i(74, 6, 3, 26), Rect2i(47, 6, 3, 31), Rect2i(47, 51, 3, 4), Rect2i(47, 58, 3, 4), Rect2i(47, 76, 3, 31), Rect2i(50, 29, 3, 3), Rect2i(67, 29, 7, 3), Rect2i(77, 29, 5, 3), Rect2i(96, 29, 13, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 3,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 2,
+"table": Vector2(78, 56)
+},
+401: {
+"bay": 1,
+"family": 3,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 54, 57, 53, 56, 55],
+"doors": {
+"bath": Rect2i(50, 29, 14, 3),
+"kitchen": Rect2i(81, 29, 14, 3),
+"master_bed": Rect2i(45, 61, 3, 14),
+"second_bed": Rect2i(45, 36, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 78, 28, 22),
+"books": Rect2i(39, 6, 6, 20),
+"cabinet": Rect2i(102, 54, 7, 15),
+"cot": Rect2i(4, 38, 27, 15),
+"counter": Rect2i(78, 6, 18, 8),
+"desk": Rect2i(17, 6, 18, 9),
+"fridge": Rect2i(96, 6, 11, 12),
+"media": Rect2i(48, 85, 7, 17),
+"nightstand": Rect2i(4, 70, 7, 7),
+"plant": Rect2i(99, 113, 7, 8),
+"sofa": Rect2i(97, 80, 12, 26),
+"stool": Rect2i(23, 15, 8, 6),
+"tea": Rect2i(81, 86, 9, 14),
+"vanity": Rect2i(49, 6, 13, 8),
+"wardrobe": Rect2i(5, 56, 25, 9),
+"washer": Rect2i(52, 112, 11, 11),
+"wc": Rect2i(64, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 53, 44, 3), Rect2i(74, 6, 3, 26), Rect2i(45, 6, 3, 30), Rect2i(45, 50, 3, 3), Rect2i(45, 56, 3, 5), Rect2i(45, 75, 3, 32), Rect2i(48, 29, 2, 3), Rect2i(64, 29, 10, 3), Rect2i(77, 29, 4, 3), Rect2i(95, 29, 14, 3)],
+"interiors": {
+"bath": Rect2i(48, 6, 26, 23),
+"kitchen": Rect2i(77, 6, 32, 23),
+&"living": Rect2i(48, 32, 61, 75),
+"master_bed": Rect2i(4, 56, 41, 51),
+"second_bed": Rect2i(4, 6, 41, 47)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(77, 80, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(81, 55),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 3,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 53, 44, 3), Rect2i(74, 6, 3, 26), Rect2i(45, 6, 3, 30), Rect2i(45, 50, 3, 3), Rect2i(45, 56, 3, 5), Rect2i(45, 75, 3, 32), Rect2i(48, 29, 2, 3), Rect2i(64, 29, 10, 3), Rect2i(77, 29, 4, 3), Rect2i(95, 29, 14, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 2,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(81, 55)
+},
+402: {
+"bay": 1,
+"family": 5,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 56, 55, 57, 54, 53],
+"doors": {
+"bath": Rect2i(50, 30, 14, 3),
+"kitchen": Rect2i(80, 30, 14, 3),
+"master_bed": Rect2i(45, 65, 3, 14),
+"second_bed": Rect2i(45, 40, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 81, 28, 22),
+"books": Rect2i(39, 7, 6, 20),
+"cabinet": Rect2i(102, 53, 7, 15),
+"cot": Rect2i(5, 30, 15, 27),
+"counter": Rect2i(78, 6, 18, 8),
+"desk": Rect2i(18, 6, 18, 9),
+"fridge": Rect2i(96, 6, 11, 12),
+"media": Rect2i(48, 84, 7, 17),
+"nightstand": Rect2i(4, 73, 7, 7),
+"plant": Rect2i(96, 111, 7, 8),
+"sofa": Rect2i(97, 79, 12, 26),
+"stool": Rect2i(23, 15, 8, 6),
+"tea": Rect2i(82, 85, 9, 14),
+"vanity": Rect2i(48, 6, 13, 8),
+"wardrobe": Rect2i(5, 60, 25, 9),
+"washer": Rect2i(52, 112, 11, 11),
+"wc": Rect2i(63, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 57, 44, 3), Rect2i(73, 6, 3, 27), Rect2i(45, 6, 3, 34), Rect2i(45, 54, 3, 3), Rect2i(45, 60, 3, 5), Rect2i(45, 79, 3, 28), Rect2i(48, 30, 2, 3), Rect2i(64, 30, 9, 3), Rect2i(76, 30, 4, 3), Rect2i(94, 30, 15, 3)],
+"interiors": {
+"bath": Rect2i(48, 6, 25, 24),
+"kitchen": Rect2i(76, 6, 33, 24),
+&"living": Rect2i(48, 33, 61, 74),
+"master_bed": Rect2i(4, 60, 41, 47),
+"second_bed": Rect2i(4, 6, 41, 51)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(78, 79, 24, 26)
+},
+"stack": 74,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(78, 58),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 3,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 57, 44, 3), Rect2i(73, 6, 3, 27), Rect2i(45, 6, 3, 34), Rect2i(45, 54, 3, 3), Rect2i(45, 60, 3, 5), Rect2i(45, 79, 3, 28), Rect2i(48, 30, 2, 3), Rect2i(64, 30, 9, 3), Rect2i(76, 30, 4, 3), Rect2i(94, 30, 15, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 3,
+"story": {
+"floor": 0,
+"rug": false,
+"state": 1,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(78, 58)
+},
+501: {
+"bay": 1,
+"family": 2,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 54, 57, 53, 56, 55],
+"doors": {
+"bath": Rect2i(54, 30, 14, 3),
+"kitchen": Rect2i(84, 30, 14, 3),
+"master_bed": Rect2i(48, 62, 3, 14),
+"second_bed": Rect2i(48, 38, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 81, 28, 22),
+"books": Rect2i(42, 7, 6, 20),
+"cabinet": Rect2i(102, 54, 7, 15),
+"cot": Rect2i(4, 29, 15, 27),
+"counter": Rect2i(80, 6, 18, 8),
+"desk": Rect2i(12, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(51, 84, 7, 17),
+"nightstand": Rect2i(4, 73, 7, 7),
+"plant": Rect2i(95, 114, 7, 8),
+"sofa": Rect2i(97, 79, 12, 26),
+"stool": Rect2i(17, 15, 8, 6),
+"tea": Rect2i(80, 85, 9, 14),
+"vanity": Rect2i(53, 6, 13, 8),
+"wardrobe": Rect2i(8, 59, 25, 9),
+"washer": Rect2i(52, 111, 11, 11),
+"wc": Rect2i(67, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 56, 47, 3), Rect2i(76, 6, 3, 27), Rect2i(48, 6, 3, 32), Rect2i(48, 52, 3, 4), Rect2i(48, 59, 3, 3), Rect2i(48, 76, 3, 31), Rect2i(51, 30, 3, 3), Rect2i(68, 30, 8, 3), Rect2i(79, 30, 5, 3), Rect2i(98, 30, 11, 3)],
+"interiors": {
+"bath": Rect2i(51, 6, 25, 24),
+"kitchen": Rect2i(79, 6, 30, 24),
+&"living": Rect2i(51, 33, 58, 74),
+"master_bed": Rect2i(4, 59, 44, 48),
+"second_bed": Rect2i(4, 6, 44, 50)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(76, 79, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(81, 57),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 3,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 56, 47, 3), Rect2i(76, 6, 3, 27), Rect2i(48, 6, 3, 32), Rect2i(48, 52, 3, 4), Rect2i(48, 59, 3, 3), Rect2i(48, 76, 3, 31), Rect2i(51, 30, 3, 3), Rect2i(68, 30, 8, 3), Rect2i(79, 30, 5, 3), Rect2i(98, 30, 11, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 2,
+"story": {
+"floor": 2,
+"rug": true,
+"state": 1,
+"trim": 1
+},
+"style": 2,
+"table": Vector2(81, 57)
+},
+502: {
+"bay": 1,
+"family": 4,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 56, 55, 57, 54, 53],
+"doors": {
+"bath": Rect2i(52, 29, 14, 3),
+"kitchen": Rect2i(82, 29, 14, 3),
+"master_bed": Rect2i(47, 66, 3, 14),
+"second_bed": Rect2i(47, 36, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 57, 22, 28),
+"books": Rect2i(41, 6, 6, 20),
+"cabinet": Rect2i(102, 54, 7, 15),
+"cot": Rect2i(4, 39, 27, 15),
+"counter": Rect2i(80, 6, 18, 8),
+"desk": Rect2i(21, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(50, 82, 7, 17),
+"nightstand": Rect2i(27, 57, 7, 7),
+"plant": Rect2i(98, 111, 7, 8),
+"sofa": Rect2i(97, 77, 12, 26),
+"stool": Rect2i(27, 15, 8, 6),
+"tea": Rect2i(81, 83, 9, 14),
+"vanity": Rect2i(52, 6, 13, 8),
+"wardrobe": Rect2i(38, 81, 9, 25),
+"washer": Rect2i(52, 111, 11, 11),
+"wc": Rect2i(66, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 54, 46, 3), Rect2i(74, 6, 3, 26), Rect2i(47, 6, 3, 30), Rect2i(47, 50, 3, 4), Rect2i(47, 57, 3, 9), Rect2i(47, 80, 3, 27), Rect2i(50, 29, 2, 3), Rect2i(66, 29, 8, 3), Rect2i(77, 29, 5, 3), Rect2i(96, 29, 13, 3)],
+"interiors": {
+"bath": Rect2i(50, 6, 24, 23),
+"kitchen": Rect2i(77, 6, 32, 23),
+&"living": Rect2i(50, 32, 59, 75),
+"master_bed": Rect2i(4, 57, 43, 50),
+"second_bed": Rect2i(4, 6, 43, 48)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(77, 77, 24, 26)
+},
+"stack": 74,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(82, 57),
+"turns": {
+"bed": 0,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 0,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 54, 46, 3), Rect2i(74, 6, 3, 26), Rect2i(47, 6, 3, 30), Rect2i(47, 50, 3, 4), Rect2i(47, 57, 3, 9), Rect2i(47, 80, 3, 27), Rect2i(50, 29, 2, 3), Rect2i(66, 29, 8, 3), Rect2i(77, 29, 5, 3), Rect2i(96, 29, 13, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 3,
+"story": {
+"floor": 2,
+"rug": true,
+"state": 1,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(82, 57)
+},
+601: {
+"bay": 1,
+"family": 0,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 54, 57, 53, 56, 55],
+"doors": {
+"bath": Rect2i(53, 29, 14, 3),
+"kitchen": Rect2i(81, 29, 14, 3),
+"master_bed": Rect2i(47, 62, 3, 14),
+"second_bed": Rect2i(47, 38, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 78, 28, 22),
+"books": Rect2i(41, 7, 6, 20),
+"cabinet": Rect2i(102, 55, 7, 15),
+"cot": Rect2i(4, 40, 27, 15),
+"counter": Rect2i(78, 6, 18, 8),
+"desk": Rect2i(16, 6, 18, 9),
+"fridge": Rect2i(96, 6, 11, 12),
+"media": Rect2i(50, 85, 7, 17),
+"nightstand": Rect2i(4, 70, 7, 7),
+"plant": Rect2i(97, 115, 7, 8),
+"sofa": Rect2i(97, 80, 12, 26),
+"stool": Rect2i(20, 15, 8, 6),
+"tea": Rect2i(82, 86, 9, 14),
+"vanity": Rect2i(52, 6, 13, 8),
+"wardrobe": Rect2i(7, 58, 25, 9),
+"washer": Rect2i(52, 111, 11, 11),
+"wc": Rect2i(66, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 55, 46, 3), Rect2i(74, 6, 3, 26), Rect2i(47, 6, 3, 32), Rect2i(47, 52, 3, 3), Rect2i(47, 58, 3, 4), Rect2i(47, 76, 3, 31), Rect2i(50, 29, 3, 3), Rect2i(67, 29, 7, 3), Rect2i(77, 29, 4, 3), Rect2i(95, 29, 14, 3)],
+"interiors": {
+"bath": Rect2i(50, 6, 24, 23),
+"kitchen": Rect2i(77, 6, 32, 23),
+&"living": Rect2i(50, 32, 59, 75),
+"master_bed": Rect2i(4, 58, 43, 49),
+"second_bed": Rect2i(4, 6, 43, 49)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(78, 80, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(77, 57),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 3,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 55, 46, 3), Rect2i(74, 6, 3, 26), Rect2i(47, 6, 3, 32), Rect2i(47, 52, 3, 3), Rect2i(47, 58, 3, 4), Rect2i(47, 76, 3, 31), Rect2i(50, 29, 3, 3), Rect2i(67, 29, 7, 3), Rect2i(77, 29, 4, 3), Rect2i(95, 29, 14, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 2,
+"story": {
+"floor": 0,
+"rug": false,
+"state": 2,
+"trim": 1
+},
+"style": 1,
+"table": Vector2(77, 57)
+},
+602: {
+"bay": 1,
+"family": 2,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 56, 55, 57, 54, 53],
+"doors": {
+"bath": Rect2i(52, 30, 14, 3),
+"kitchen": Rect2i(82, 30, 14, 3),
+"master_bed": Rect2i(46, 61, 3, 14),
+"second_bed": Rect2i(46, 35, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 80, 28, 22),
+"books": Rect2i(40, 7, 6, 20),
+"cabinet": Rect2i(102, 54, 7, 15),
+"cot": Rect2i(4, 26, 15, 27),
+"counter": Rect2i(79, 6, 18, 8),
+"desk": Rect2i(13, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(49, 82, 7, 17),
+"nightstand": Rect2i(4, 72, 7, 7),
+"plant": Rect2i(95, 111, 7, 8),
+"sofa": Rect2i(97, 77, 12, 26),
+"stool": Rect2i(17, 15, 8, 6),
+"tea": Rect2i(81, 83, 9, 14),
+"vanity": Rect2i(51, 6, 13, 8),
+"wardrobe": Rect2i(4, 56, 25, 9),
+"washer": Rect2i(52, 110, 11, 11),
+"wc": Rect2i(65, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 53, 45, 3), Rect2i(74, 6, 3, 27), Rect2i(46, 6, 3, 29), Rect2i(46, 49, 3, 4), Rect2i(46, 56, 3, 5), Rect2i(46, 75, 3, 32), Rect2i(49, 30, 3, 3), Rect2i(66, 30, 8, 3), Rect2i(77, 30, 5, 3), Rect2i(96, 30, 13, 3)],
+"interiors": {
+"bath": Rect2i(49, 6, 25, 24),
+"kitchen": Rect2i(77, 6, 32, 24),
+&"living": Rect2i(49, 33, 60, 74),
+"master_bed": Rect2i(4, 56, 42, 51),
+"second_bed": Rect2i(4, 6, 42, 47)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(77, 77, 24, 26)
+},
+"stack": 74,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(79, 58),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 2,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 0,
+"nightstand": 3,
+"plant": 0,
+"sofa": 0,
+"stool": 2,
+"tea": 1,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 53, 45, 3), Rect2i(74, 6, 3, 27), Rect2i(46, 6, 3, 29), Rect2i(46, 49, 3, 4), Rect2i(46, 56, 3, 5), Rect2i(46, 75, 3, 32), Rect2i(49, 30, 3, 3), Rect2i(66, 30, 8, 3), Rect2i(77, 30, 5, 3), Rect2i(96, 30, 13, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 3,
+"story": {
+"floor": 0,
+"rug": true,
+"state": 0,
+"trim": 1
+},
+"style": 2,
+"table": Vector2(79, 58)
+},
+701: {
+"bay": 1,
+"family": 3,
+"layout": {
+"alt_bed": true,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 54, 57, 53, 56, 55],
+"doors": {
+"bath": Rect2i(52, 29, 14, 3),
+"kitchen": Rect2i(82, 29, 14, 3),
+"master_bed": Rect2i(47, 64, 3, 14),
+"second_bed": Rect2i(47, 34, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 55, 22, 28),
+"books": Rect2i(41, 7, 6, 20),
+"cabinet": Rect2i(102, 56, 7, 15),
+"cot": Rect2i(4, 37, 27, 15),
+"counter": Rect2i(80, 6, 18, 8),
+"desk": Rect2i(20, 6, 18, 9),
+"fridge": Rect2i(98, 6, 11, 12),
+"media": Rect2i(102, 86, 7, 17),
+"nightstand": Rect2i(27, 55, 7, 7),
+"plant": Rect2i(99, 114, 7, 8),
+"sofa": Rect2i(50, 81, 12, 26),
+"stool": Rect2i(26, 15, 8, 6),
+"tea": Rect2i(69, 87, 9, 14),
+"vanity": Rect2i(51, 6, 13, 8),
+"wardrobe": Rect2i(38, 81, 9, 25),
+"washer": Rect2i(52, 110, 11, 11),
+"wc": Rect2i(65, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 52, 46, 3), Rect2i(76, 6, 3, 26), Rect2i(47, 6, 3, 28), Rect2i(47, 48, 3, 4), Rect2i(47, 55, 3, 9), Rect2i(47, 78, 3, 29), Rect2i(50, 29, 2, 3), Rect2i(66, 29, 10, 3), Rect2i(79, 29, 3, 3), Rect2i(96, 29, 13, 3)],
+"interiors": {
+"bath": Rect2i(50, 6, 26, 23),
+"kitchen": Rect2i(79, 6, 30, 23),
+&"living": Rect2i(50, 32, 59, 75),
+"master_bed": Rect2i(4, 55, 43, 52),
+"second_bed": Rect2i(4, 6, 43, 46)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(58, 81, 24, 26)
+},
+"stack": 75,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(81, 54),
+"turns": {
+"bed": 0,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 2,
+"nightstand": 0,
+"plant": 0,
+"sofa": 2,
+"stool": 2,
+"tea": 3,
+"vanity": 0,
+"wardrobe": 1,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 52, 46, 3), Rect2i(76, 6, 3, 26), Rect2i(47, 6, 3, 28), Rect2i(47, 48, 3, 4), Rect2i(47, 55, 3, 9), Rect2i(47, 78, 3, 29), Rect2i(50, 29, 2, 3), Rect2i(66, 29, 10, 3), Rect2i(79, 29, 3, 3), Rect2i(96, 29, 13, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 2,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(81, 54)
+},
+702: {
+"bay": 1,
+"family": 3,
+"layout": {
+"alt_bed": false,
+"axes": {
+"bath": Vector2i(1, 0),
+"kitchen": Vector2i(1, 0),
+"master_bed": Vector2i(0, 1),
+"second_bed": Vector2i(0, -1)
+},
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 56, 55, 57, 54, 53],
+"doors": {
+"bath": Rect2i(50, 29, 14, 3),
+"kitchen": Rect2i(79, 29, 14, 3),
+"master_bed": Rect2i(45, 59, 3, 14),
+"second_bed": Rect2i(45, 34, 3, 14)
+},
+"entry": 43,
+"extensions": {},
+"frame": Rect2i(0, 0, 112, 127),
+"furniture": {
+"bed": Rect2i(4, 80, 28, 22),
+"books": Rect2i(39, 6, 6, 20),
+"cabinet": Rect2i(102, 56, 7, 15),
+"cot": Rect2i(4, 37, 27, 15),
+"counter": Rect2i(76, 6, 18, 8),
+"desk": Rect2i(17, 6, 18, 9),
+"fridge": Rect2i(97, 6, 11, 12),
+"media": Rect2i(102, 81, 7, 17),
+"nightstand": Rect2i(4, 72, 7, 7),
+"plant": Rect2i(97, 112, 7, 8),
+"sofa": Rect2i(48, 76, 12, 26),
+"stool": Rect2i(23, 15, 8, 6),
+"tea": Rect2i(66, 82, 9, 14),
+"vanity": Rect2i(48, 6, 13, 8),
+"wardrobe": Rect2i(4, 55, 25, 9),
+"washer": Rect2i(52, 110, 11, 11),
+"wc": Rect2i(65, 6, 7, 10)
+},
+"gap": Rect2i(68, 107, 22, 3),
+"inner": [Rect2i(4, 52, 44, 3), Rect2i(73, 6, 3, 26), Rect2i(45, 6, 3, 28), Rect2i(45, 48, 3, 4), Rect2i(45, 55, 3, 4), Rect2i(45, 73, 3, 34), Rect2i(48, 29, 2, 3), Rect2i(64, 29, 9, 3), Rect2i(76, 29, 3, 3), Rect2i(93, 29, 16, 3)],
+"interiors": {
+"bath": Rect2i(48, 6, 25, 23),
+"kitchen": Rect2i(76, 6, 33, 23),
+&"living": Rect2i(48, 32, 61, 75),
+"master_bed": Rect2i(4, 55, 41, 52),
+"second_bed": Rect2i(4, 6, 41, 46)
+},
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"rugs": {
+&"lounge": Rect2i(56, 76, 24, 26)
+},
+"stack": 74,
+"swings": {
+"bath": -1.53,
+"kitchen": -1.53,
+"master_bed": 1.53,
+"second_bed": -1.53
+},
+&"table": Vector2(78, 55),
+"turns": {
+"bed": 3,
+"books": 1,
+"cabinet": 1,
+"cot": 3,
+"counter": 0,
+"desk": 0,
+"fridge": 0,
+"media": 2,
+"nightstand": 3,
+"plant": 0,
+"sofa": 2,
+"stool": 2,
+"tea": 3,
+"vanity": 0,
+"wardrobe": 0,
+"washer": 3,
+"wc": 0
+},
+&"variant": 0,
+"walls": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3), Rect2i(4, 52, 44, 3), Rect2i(73, 6, 3, 26), Rect2i(45, 6, 3, 28), Rect2i(45, 48, 3, 4), Rect2i(45, 55, 3, 4), Rect2i(45, 73, 3, 34), Rect2i(48, 29, 2, 3), Rect2i(64, 29, 9, 3), Rect2i(76, 29, 3, 3), Rect2i(93, 29, 16, 3)],
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+"row": 3,
+"story": {
+"floor": 1,
+"rug": true,
+"state": 0,
+"trim": 0
+},
+"style": 0,
+"table": Vector2(78, 55)
+}
+},
+"id": "walk",
+"modular": true,
+"name": "walk",
+"terrace": {
+"aperture": Rect2(20, -31, 6, 16),
+"approach": Rect2(11, -31, 26, 16),
+"areas": [Rect2(28, -58, 101, 100), Rect2(28, 39, 54, 15)],
+"fixtures": [Rect2(75, -52, 33, 33), Rect2(28, -58, 31, 24), Rect2(114, -4, 15, 24), Rect2(94, 38, 27, 12)]
+},
+"wings": {
+1: {
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 54, 57, 53, 56, 55],
+"entry": 43,
+"frame": Rect2i(0, 0, 112, 127),
+"gap": Rect2i(68, 107, 22, 3),
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"stack": 75,
+&"variant": 0,
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+},
+2: {
+"balcony": Rect2i(49, 110, 61, 17),
+"bay": 1,
+"body": Rect2i(1, 3, 111, 107),
+"depths": [52, 56, 55, 57, 54, 53],
+"entry": 43,
+"frame": Rect2i(0, 0, 112, 127),
+"gap": Rect2i(68, 107, 22, 3),
+&"levels": 7,
+"outer": [Rect2i(1, 3, 111, 3), Rect2i(109, 6, 3, 29), Rect2i(109, 51, 3, 59), Rect2i(1, 6, 3, 104), Rect2i(4, 107, 64, 3), Rect2i(90, 107, 19, 3), Rect2i(49, 110, 3, 17), Rect2i(107, 110, 3, 17), Rect2i(52, 124, 55, 3)],
+"profile": 0,
+"stack": 74,
+&"variant": 0,
+"windows": [Rect2i(16, 3, 22, 3), Rect2i(52, 124, 55, 3), Rect2i(55, 3, 12, 3), Rect2i(82, 3, 11, 3), Rect2i(1, 17, 3, 16), Rect2i(11, 107, 24, 3)]
+}
+}
+}
+}

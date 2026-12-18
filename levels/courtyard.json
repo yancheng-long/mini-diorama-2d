@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "id": "qinghe",
+  "name": "青禾里 · 留灯的人",
+  "spawn": [-7, -24],
+  "rv": [45, 259],
+  "rv_angle": 0,
+  "view": [
+    0.19,
+    1.85,
+    15.2
+  ],
+  "surface": {
+    "age": 0.62,
+    "damage": 0.31,
+    "tone": 0.18,
+    "weather": "auto"
+  },
+  "terrain": "qinghe/terrain.json",
+  "regions": [
+    {
+      "id": "compound",
+      "rect": [-816, -736, 1648, 1536],
+      "file": "qinghe/compound.json",
+      "art": "qinghe/baked/compound.png"
+    },
+    {
+      "id": "west",
+      "rect": [-1456, -736, 640, 1536],
+      "file": "qinghe/west.json",
+      "art": "qinghe/baked/west.png"
+    },
+    {
+      "id": "east",
+      "rect": [832, -736, 640, 1536],
+      "file": "qinghe/east.json",
+      "art": "qinghe/baked/east.png"
+    }
+  ],
+  "residents": [
+    {
+      "id": "qinghe_guard",
+      "name": "值夜人 · 程叔",
+      "outfit": 4,
+      "trade": "buy",
+      "pos": [72, 42],
+      "angle": 10
+    },
+    {
+      "id": "qinghe_depot",
+      "name": "物资员 · 夏禾",
+      "outfit": 2,
+      "trade": "sell",
+      "stock": [
+        "scrap",
+        "sponge",
+        "pcb"
+      ],
+      "pos": [127, 30],
+      "angle": 132
+    }
+  ]
+}

@@ -164,6 +164,57 @@ def verify_lane_views(exe, name):
             sys.exit("Incomplete lane capture " + view)
 
 
+def verify_hand_sources(exe):
+    """Exercise the two optional entry scenes without touching the visitor's save."""
+    subprocess.run([sys.executable, "-B", "tools/hand_index.py", "--check"], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, "-B", "tools/verify_hand_sources.py"], cwd=ROOT, check=True)
+    for name, expected in [
+        ("authored", "PASS authored blank"),
+        ("briefs", "PASS authored dwellings"),
+        ("library", "PASS library coverage"),
+        ("hand_site", "PASS authored site"),
+        ("courtyard", "PASS authored tour"),
+        ("hand_save", "PASS authored unload"),
+    ]:
+        label = "verify_" + name
+        run(exe, label, ["--headless", "--fixed-fps", "60", "--quit-after", "640",
+                         "--script", "tools/" + label + ".gd", "--", "--no-save"], expected, 180)
+
+
+def verify_hand_views(exe, name):
+    views = {
+        "hand": "entry clean yard camp supplies high door west east snow road bridge",
+        "plate": "default site stove house plan shop compare bank home empty",
+    }
+    report = OUT / (name + "_hand.csv")
+    if report.exists() or any(any(OUT.glob(f"{name}_{key}_*.png")) for key in views):
+        sys.exit("Give the new hand-level captures a fresh identifier.")
+    run(exe, name + "_hand", ["--fixed-fps", "60", "--quit-after", "1800",
+        "--script", "tools/visit_hand.gd", "--", name, "--no-save", "--measure"],
+        "PASS manual camera route", 210)
+    run(exe, name + "_plate", ["--fixed-fps", "60", "--quit-after", "520",
+        "--script", "tools/verify_plates.gd", "--", name, "--no-save"],
+        "PASS all catalogue thumbnails", 150)
+    for key, keys in views.items():
+        for label in keys.split():
+            path = OUT / f"{name}_{key}_{label}.png"
+            if not path.is_file() or path.stat().st_size < 4096:
+                sys.exit("Missing hand capture " + label)
+    with report.open() as f:
+        rows = list(csv.DictReader(f))
+    scenarios = "entry camp snow bridge road door".split()
+    if Counter(row["scenario"] for row in rows) != {k:180 for k in scenarios}:
+        sys.exit("Incomplete hand-level route")
+    # These additional stationary views report frame costs independently.
+    # All existing moving routes and limits continue to run below.
+    for label in scenarios:
+        samples = [int(row["us"])/1000 for row in rows if row["scenario"] == label]
+        q = statistics.quantiles(samples, n=100, method="inclusive")
+        print(f"hand {label}: P50 {q[49]:.2f} P95 {q[94]:.2f} P99 {q[98]:.2f} "
+              f"max {max(samples):.2f} over16.67 {sum(x>16.67 for x in samples)}")
+    print("PASS hand measurements and all 22 captures")
+
+
 def check_quality(name):
     """Evaluate real captures. Keep inspecting other routes after a failure."""
     failed = []
@@ -240,6 +291,7 @@ def main():
     (OUT / ".gdignore").touch()
     if opt.import_assets:
         run(exe, "import", ["--headless", "--import", "--quit"], timeout=300)
+    verify_hand_sources(exe)
     for name in ["verify", "verify_overpass", "verify_runtime"]:
         args = ["--headless", "--quit-after", "900", "--script", name+".gd"]
         if name == "verify_runtime":
@@ -278,6 +330,7 @@ def main():
             "--script", "tools/render_time.gd"], "crowd viewport", 180)
     if opt.quality:
         verify_lane_views(exe, opt.quality)
+        verify_hand_views(exe, opt.quality)
     if opt.av:
         verify_av(exe, opt.av)
     if opt.score:

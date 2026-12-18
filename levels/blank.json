@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "id": "blank",
+  "name": "空白场地",
+  "spawn": [
+    -35,
+    -48
+  ],
+  "rv": [
+    42,
+    12
+  ],
+  "view": [
+    -0.13,
+    2.6,
+    13.5
+  ],
+  "regions": [
+    {
+      "id": "plot",
+      "rect": [
+        -768,
+        -576,
+        1536,
+        1152
+      ],
+      "surface": "concrete"
+    },
+    {
+      "id": "extension",
+      "rect": [
+        768,
+        -576,
+        1536,
+        1152
+      ],
+      "surface": "concrete"
+    }
+  ]
+}

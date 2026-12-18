@@ -55,7 +55,8 @@ func _is_misc_pickup_visible(mp: Dictionary, apt: ApartmentBuildingSystem) -> bo
 func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: ApartmentBuildingSystem,
 		_renderer: StackRenderer2D, _hovered_interact: Dictionary, _active_search: Dictionary,
 		_door_angle: float, _shop_roof_alpha: float) -> void:
-	world.barber.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact.get("kind", "") == "barber_door")
+	if not world.authored:
+		world.barber.append_draw_items(_draw_items, _renderer.layer_spacing, _hovered_interact.get("kind", "") == "barber_door")
 	# Bound the complete storefront, including roof and oblique shadows.
 	var right := Vector2.RIGHT.rotated(_renderer.camera_rotation)
 	var down := right.orthogonal()
@@ -114,7 +115,7 @@ func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: Apar
 		if is_baked:
 			if not (is_hov or is_searching_this):
 				continue
-			if BarberShop.INTERIOR.has_point(cpos) and world.barber.roof_alpha >= 0.99:
+			if not world.authored and BarberShop.INTERIOR.has_point(cpos) and world.barber.roof_alpha >= 0.99:
 				continue
 			var hidden_by_shop := false
 			for sh in world.enterable_shops:
@@ -141,16 +142,17 @@ func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: Apar
 			"lean_vec": Vector2.ZERO, "shadow_slice": 1, "lod_step": 1, "_depth": 0.0,
 		})
 
-	var door_out := 1.0 if (String(_hovered_interact.get("kind", "")) == "door") else 0.0
-	var s_fx := WorldData.destructible_spring_fx(world.shop_door) if not world.shop_door.is_empty() else {"scale": Vector2.ONE, "lean": Vector2.ZERO, "rot_jolt": 0.0, "flash": 0.0}
-	_draw_items.append({
-		"tex": WorldData.TEX_DOOR_BROKEN if world.door_broken else WorldData.TEX_DOOR,
-		"slices": 26, "rows": 1, "row": 0,
-		"pos": WorldData.DOOR_POS, "rot": _door_angle + float(s_fx.rot_jolt), "scale": Vector2(s_fx.scale),
-		"spacing_mul": 1.0, "flash": float(s_fx.flash), "outline": door_out,
-		"lean_vec": Vector2(s_fx.lean), "crack_stage": int(world.shop_door.get("crack_stage", 0)),
-		"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
-	})
+	if not world.authored:
+		var door_out := 1.0 if (String(_hovered_interact.get("kind", "")) == "door") else 0.0
+		var s_fx := WorldData.destructible_spring_fx(world.shop_door) if not world.shop_door.is_empty() else {"scale": Vector2.ONE, "lean": Vector2.ZERO, "rot_jolt": 0.0, "flash": 0.0}
+		_draw_items.append({
+			"tex": WorldData.TEX_DOOR_BROKEN if world.door_broken else WorldData.TEX_DOOR,
+			"slices": 26, "rows": 1, "row": 0,
+			"pos": WorldData.DOOR_POS, "rot": _door_angle + float(s_fx.rot_jolt), "scale": Vector2(s_fx.scale),
+			"spacing_mul": 1.0, "flash": float(s_fx.flash), "outline": door_out,
+			"lean_vec": Vector2(s_fx.lean), "crack_stage": int(world.shop_door.get("crack_stage", 0)),
+			"shadow_slice": 0, "lod_step": 1, "_depth": 0.0,
+		})
 
 	# Revolver, Flashlight, Batteries & .38 ammo box pickups (outer contour outline ONLY when mouse hovers inside their silhouette!)
 	if not world.revolver_pickup.is_empty() and not world.revolver_pickup.collected:
@@ -221,7 +223,7 @@ func append_district(_draw_items: Array[Dictionary], world: WorldData, apt: Apar
 		})
 
 	# Convenience store roof + Chinese 2020s signboard (smoothly fades out when player enters!)
-	if _shop_roof_alpha > 0.004:
+	if not world.authored and _shop_roof_alpha > 0.004:
 		_draw_items.append({
 			"tex": WorldData.TEX_SHOP_ROOF, "slices": 12, "rows": 1, "row": 0,
 			"pos": WorldData.SHOP_POS, "rot": 0.0, "scale": Vector2.ONE,

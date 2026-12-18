@@ -1,5 +1,19 @@
 # 源码索引
 
+## 2026-12-18 手工关卡与图录
+
+| 工作 | 入口 |
+| --- | --- |
+| 制作方法、开关、操作和示例 | [HAND_LEVEL.md](HAND_LEVEL.md) |
+| 入口、区域、居民、镜头和地形 | [levels/courtyard.json](levels/courtyard.json) 与 [levels/qinghe](levels/qinghe)，空地用 [levels/blank.json](levels/blank.json) |
+| 主循环与区域切换 | [game_main.gd](scripts/game_main.gd) 的 `level_path` 和 `_stream_at_player`，[hand/level.gd](scripts/hand/level.gd) 的 `setup / tick / _bind` |
+| 物件、锚点、灯和固有碰撞 | [assembly.gd](scripts/hand/assembly.gd)、[stock.gd](scripts/hand/stock.gd)、[field_stock.json](assets/field_stock.json)、[refuge_stock.json](assets/refuge_stock.json) |
+| 住宅单元和固定商铺 | [buildings.gd](scripts/hand/buildings.gd)、[floor_book.gd](scripts/hand/floor_book.gd)、[residential.tres](assets/plans/residential.tres)、[market_plan.gd](scripts/market_plan.gd) |
+| 气候、坡道、斑驳重绘 | [climate.gd](scripts/hand/climate.gd)、[ground.gd](scripts/hand/ground.gd)、[hand_finish.gdshaderinc](shaders/hand_finish.gdshaderinc)、[hand_ground.py](tools/hand_ground.py) |
+| 只读图册、展台与场地图 | [library.gd](scripts/hand/library.gd)、[catalog.gd](scripts/hand/catalog.gd)、[plate.gd](scripts/hand/plate.gd)、[gallery_plans.gd](scripts/hand/gallery_plans.gd)、[survey.gd](scripts/hand/survey.gd) |
+| 进度与物资 | [level_state.gd](scripts/hand/level_state.gd)、[loadout.gd](scripts/hand/loadout.gd)，共用 [WorldChunkStore](scripts/world_chunk_store.gd) |
+| 资产、制作版本与测试 | [hand_index.py](tools/hand_index.py)、[hand_level.py](tools/hand_level.py)、[check.py](tools/check.py) 的 `verify_hand_sources / verify_hand_views` |
+
 ## 2026-12-15 街区住宅
 
 阅读[样楼规则和实际动线](LANE_RESIDENCE.md)后，可按改动位置查找。

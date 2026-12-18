@@ -5,13 +5,18 @@ const Finishes := preload("res://scripts/street_finishes.gd")
 
 # Keep the approved envelopes and door anchors. Cycle through distinct
 # finishes for neighbouring sites, including the original local stock.
-static func frontage(kind:String, store:WorldChunkStore, slot:int, mid_floors:=2) -> Dictionary:
+static func frontage(kind:String, store:WorldChunkStore, slot:int, mid_floors:=2, finish:="") -> Dictionary:
 	var spec:Dictionary = FRONTAGES[kind]
-	if spec.glass:
+	if spec.glass or finish==kind:
 		return spec
 	var options:Array = Finishes.FRONTS[kind]
-	var first := store.building_seed(Vector2i.ZERO, "street/frontage/"+kind)
-	var index := (first+slot) % (options.size()+1)
+	var index := 0
+	if finish!="":
+		index=options.find_custom(func(s): return s.style==finish)
+		assert(index>=0,"未登记立面 "+finish)
+	else:
+		var first := store.building_seed(Vector2i.ZERO, "street/frontage/"+kind)
+		index=(first+slot) % (options.size()+1)
 	if index == options.size():
 		return spec
 	var result := spec.duplicate()

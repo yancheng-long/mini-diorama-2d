@@ -166,8 +166,8 @@ static func divide(store:WorldChunkStore, id:String, parcel:Rect2i, exclude:=-1,
 	return result
 
 
-static func _space(size:Vector2i, trade:int, key:int, corner:bool) -> Dictionary:
-	var rng := WorldChunkStore.make_rng(key ^ 0xb13)
+static func _space(size:Vector2i, trade:int, key:int, corner:bool, brief:Dictionary={}) -> Dictionary:
+	var rng := WorldChunkStore.make_rng(key ^ 0xb13) if brief.is_empty() else null
 	var w := size.x
 	var h := size.y
 	var south := h-6
@@ -175,7 +175,17 @@ static func _space(size:Vector2i, trade:int, key:int, corner:bool) -> Dictionary
 	var back := 0
 	var reach := 0
 	var cut := 0
-	if corner and w>=76 and trade not in [Shop.DINER,Shop.GROCERY]:
+	if not brief.is_empty():
+		# The same cabinet, opening and aisle constraints as the seed route.
+		# The site specifies the shape and side of entry in native units.
+		form = int(brief.form)
+		if form==Form.ELBOW:
+			back = clampi(brief.get("notch",22),14,mini(w/2-21,40))
+			reach = clampi(brief.get("run",32),26,h/2)
+		elif form==Form.BEVEL:
+			cut = clampi(brief.get("notch",20),12,mini(w-56,40))
+			reach = clampi(brief.get("run",24),maxi(10,cut/2),mini(h/2,cut*2))
+	elif corner and w>=76 and trade not in [Shop.DINER,Shop.GROCERY]:
 		form = rng.randi_range(Form.FULL,Form.BEVEL)
 		if form==Form.ELBOW:
 			back = rng.randi_range(14,mini(w/2-21,40))
@@ -184,7 +194,7 @@ static func _space(size:Vector2i, trade:int, key:int, corner:bool) -> Dictionary
 			cut = rng.randi_range(12,mini(w-56,40))
 			reach = rng.randi_range(maxi(10,cut/2),mini(h/2,cut*2))
 	var limit := w-cut
-	var right := form==Form.ELBOW or (not cut and rng.randi_range(0,1)==1)
+	var right:bool = form==Form.ELBOW or (not cut and (rng.randi_range(0,1)==1 if rng else brief.get("right",false)==true))
 	var hinge := (w-34 if right else 16) if w>=68 else w/2-9
 	var aisle := hinge+9
 	var outline := []
@@ -215,10 +225,10 @@ static func _space(size:Vector2i, trade:int, key:int, corner:bool) -> Dictionary
 		area += piece.get_area()
 	# Large deep stores get a stock room with a walkable internal opening.
 	var stock := h>=103 and w>=74 and not back and trade not in [Shop.FLOWERS,Shop.FASHION]
-	var fit := _furnish(size,trade,key,aisle,back,reach,limit,side_end,stock)
+	var fit := _furnish(size,trade,key,aisle,back,reach,limit,side_end,stock,brief)
 	fit.merge({"trade":trade,"form":form,"size":size,"outline":outline,"area":area,
 		"hinge":Vector2i(hinge,south-2),"front":front,"glass":glass,"back":back,
-		"limit":limit,"walls":walls,"appearance":_facade(key,trade),
+		"limit":limit,"walls":walls,"appearance":_facade(key,trade) if brief.is_empty() else brief.appearance,
 		"local_colliders":walls+fit.partitions+fit.shelves+[fit.cash]})
 	return fit
 
@@ -239,8 +249,8 @@ static func _facade(key:int, trade:int) -> Dictionary:
 
 # The door-to-desk route and rear service passage take priority over capacity.
 static func _furnish(size:Vector2i, trade:int, key:int, aisle:int, back:int, reach:int,
-		limit:int, side_end:int, stock:bool) -> Dictionary:
-	var rng := WorldChunkStore.make_rng(key ^ 0x5f29)
+		limit:int, side_end:int, stock:bool, brief:Dictionary={}) -> Dictionary:
+	var rng := WorldChunkStore.make_rng(key ^ 0x5f29) if brief.is_empty() else null
 	var w := size.x
 	var south := size.y-6
 	var shelves := []
@@ -257,15 +267,15 @@ static func _furnish(size:Vector2i, trade:int, key:int, aisle:int, back:int, rea
 			min_x = gap+17
 		else:
 			max_x = gap-31
-		var run := rng.randi_range(24,w-37)
+		var run := rng.randi_range(24,w-37) if rng else w-37
 		if trade==Shop.DINER:
 			run = w-37
 			zones.kitchen = zones.stock
 		elif trade==Shop.CHEMIST:
 			zones.dispensary = zones.stock
 		shelves.append(Rect2i(w-4-run if gap==7 else 4,5,run,9))
-	var desk_x := rng.randi_range(min_x,max_x)
-	var desk_y := rng.randi_range(34,37) if stock else rng.randi_range(11,16)
+	var desk_x := rng.randi_range(min_x,max_x) if rng else clampi(brief.get("desk", (min_x+max_x)/2),min_x,max_x)
+	var desk_y := (rng.randi_range(34,37) if stock else rng.randi_range(11,16)) if rng else (35 if stock else 12)
 	var cash := Rect2i(desk_x,desk_y,30,10)
 	zones.checkout = cash
 	zones.entrance = Rect2i(aisle-9,south-19,18,15)
@@ -280,10 +290,10 @@ static func _furnish(size:Vector2i, trade:int, key:int, aisle:int, back:int, rea
 			hi = south-19
 		if hi-lo<9:
 			continue
-		var length := rng.randi_range(maxi(9,(hi-lo)*2/3),hi-lo)
+		var length := rng.randi_range(maxi(9,(hi-lo)*2/3),hi-lo) if rng else hi-lo
 		if trade in [Shop.DINER,Shop.GROCERY]:
 			length = hi-lo
-		var start := rng.randi_range(lo,hi-length)
+		var start := rng.randi_range(lo,hi-length) if rng else lo
 		if trade==Shop.DINER:
 			shelves.append(Rect2i(4 if x==4 else w-17,start,13,length))
 		else:
@@ -291,7 +301,7 @@ static func _furnish(size:Vector2i, trade:int, key:int, aisle:int, back:int, rea
 	# Select display runs by merchandise. A 12-unit gap fits the actor with margin.
 	var left := maxi(29 if trade==Shop.DINER else 25,back+6)
 	var right := mini(w-(29 if trade==Shop.DINER else 25),limit-7)
-	var horizontal:bool = rng.randi_range(0,3)<[1,3,2,2,4,1,2,0][trade]
+	var horizontal:bool = rng.randi_range(0,3)<[1,3,2,2,4,1,2,0][trade] if rng else brief.get("across",trade==Shop.DINER)
 	for span in [Vector2i(left,mini(right,aisle-10)),Vector2i(maxi(left,aisle+10),right)]:
 		var width:int = span.y-span.x
 		if width<9 or bottom-top<9:
@@ -300,14 +310,14 @@ static func _furnish(size:Vector2i, trade:int, key:int, aisle:int, back:int, rea
 		var minor:int = bottom-top if across else width
 		var major:int = width if across else bottom-top
 		var count := 1+(minor-9)/23
-		var offset := rng.randi_range(0,minor-9-(count-1)*23)
+		var offset := rng.randi_range(0,minor-9-(count-1)*23) if rng else (minor-9-(count-1)*23)/2
 		for i in count:
-			var length := rng.randi_range(maxi(9,major*2/3),major)
+			var length := rng.randi_range(maxi(9,major*2/3),major) if rng else major
 			if trade==Shop.GROCERY:
 				length = major
 			elif trade==Shop.DINER:
 				length = mini(18,length)
-			var slide := rng.randi_range(0,major-length)
+			var slide := rng.randi_range(0,major-length) if rng else (major-length)/2
 			var pos := offset+i*23
 			if across:
 				shelves.append(Rect2i(span.x+slide,top+pos,length,9))

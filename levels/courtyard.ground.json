@@ -1,0 +1,44 @@
+{
+  "ground": "46a7e2c8cf256a4d89e845e46e1479f865b9654b952abfa2ce768d0623e77fca",
+  "rects": {
+    "compound": [
+      -816,
+      -736,
+      1648,
+      1536
+    ],
+    "west": [
+      -1456,
+      -736,
+      640,
+      1536
+    ],
+    "east": [
+      832,
+      -736,
+      640,
+      1536
+    ]
+  },
+  "tiles": {
+    "qinghe/baked/compound.png": "7e334f58ba9534fb6f5e5d6b47dc58ee0204b10b43a47e2592446b34aaa9412e",
+    "qinghe/baked/west.png": "f726c445d1f86346c6417ccb9521884afbe8db5310d67e8adbf359c79edd12c9",
+    "qinghe/baked/east.png": "7493c538e4ac4c01af3e1a8432f10bc2852e6213d900c29787476936b1af996c"
+  },
+  "palette": {
+    "asphalt.png": "ad0ef38d51c2eaf4d7ecf45228c64917f880901541a67a31e5221a54e81a6edf",
+    "brick.png": "0501e9b22b4d1f6949931248be3397ad077ffec623b478080e708950e8714a8f",
+    "concrete.png": "e7ed58bd4b8a8f24301286a9ac216ecb64baf3bd9e9c600431174a17a5128779",
+    "flag.png": "3fa31a79eeba3c466f1494443d119ab94e257e8fca1ddff9aecb360b3617a5cb",
+    "granite.png": "7886e7429728cad1cf40d94af46de6038b0d71b906f7b3d28d9766c8d772cb2f",
+    "grass.png": "75a3aad8cf9ad8286b010b48dc9e64713527ee0d0a4ce99c577e1f3fb24ad3cf",
+    "gravel.png": "5d5f24c430819a0c34e0dbbcec4376df8e8ebd60721f75430424b3108af11148",
+    "pier.png": "f42d93f3650f84a61a35d65d665250e868369e9f9a8ceefa05400ae45772b7ff",
+    "sand.png": "4f865debd34e5ca19b6ecaf3075b6f63d1d2697e0ed9e3b8e65b8f41bd602234",
+    "slab.png": "b507278d1a3d7671b6083a30554fbc20e6c618ddd63fbf76fcec5bcee076166a",
+    "soil.png": "5d3c2e43930579fc4bb0fd10234b7b30cd9d9cfb2429c683438ff0712dfd0e84",
+    "water.png": "326469be0fcb9815e647e3dcdbfba7e9c226e3c40fd8d2d43ede024c2cc87b36"
+  },
+  "source": "c99dec500ce062573dcdee1a5770bbbfd0564e1cda3b6f0afb49548a89ca3020",
+  "painter": "e46696b0b1c082a77546781af0826511925723c17ea2d2a4b22645d662cab53c"
+}

@@ -1,6 +1,15 @@
 # Mini Diorama 2D 运行架构与功能审计
 
-2026-12-15 · Godot 4.7.2 · GL Compatibility · scripts 目录含 69 个游戏脚本，shaders 目录含 10 个着色器与 1 个共享片段。入口与历史依赖快照见 [源码索引](CODE_MAP.md)。[性能证据](PERFORMANCE.md)与[回归步骤](TESTING.md)独立维护。
+2026-12-18 · Godot 4.7.2 · GL Compatibility · scripts 目录含 100 个游戏脚本，shaders 目录含 15 个着色器与 4 个共享片段。入口与历史依赖快照见 [源码索引](CODE_MAP.md)。[性能证据](PERFORMANCE.md)与[回归步骤](TESTING.md)独立维护。
+
+## 两种地图来源
+
+`main.tscn` 仍使用原工程的 `WorldData.build_district` 与 `CityStream`。另一个场景可以为同一 `game_main.gd` 提供 `level_path`，从 [手工关卡描述](levels/courtyard.json) 装配。两条路径共用角色、房车、交互、室内、材质、相机、天气、音响和堆叠渲染。
+
+- `scripts/hand/level.gd` 持有手工场地和生命周期。按玩家位置保留附近区域，使用 552 单位进入和额外 64 单位离开缓冲。区域变更时按文件顺序重绑静态物件、墙体、楼体、灯、容器和遮挡索引。运行中人物、掉落物和可驾驶车辆继续由原系统管理。
+- `assembly.gd` 用稳定放置 ID 与局部变换关联父物体和门口。独立切片经 `stock.gd` 接入。住宅图纸和商铺参数经 `buildings.gd` 成为原有 LaneResidence 和 EnterableShop。固定的窗饰引用实际窗洞，随楼层显隐。
+- 地表规则由 `tools/hand_ground.py` 烘焙。地块位置、坡度、通行和着色使用同一套世界坐标。`climate.gd` 只调整效果参数，素材自身保持原样。地面和堆叠的公用着色器在同名 gdshaderinc 文件里，只有手工入口定义 `HAND_SURFACE` 并编译叠绘逻辑。`level_state.gd` 和 `loadout.gd` 持有游玩差异，制作版本另存。
+- `levels/library.tscn` 是独立只读图录。打开场地图时复用真实装配器与楼层绘制数据，画入只刷新一次的 SubViewport。它不会启动游戏进程、写存档或被默认地图加载。图录的检索、场景直接引用和关卡检查约定见 [制作手册](HAND_LEVEL.md)。
 
 ## 原版为何会卡
 

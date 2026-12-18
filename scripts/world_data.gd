@@ -246,6 +246,7 @@ const LIGHTING := [
 # Track shadow-casting building/tree footprints for real-time zombie sunlight/shadow detection
 var shadow_casters: Array[Dictionary] = []
 
+var authored := false
 var ready_districts: Array[Rect2] = []
 var world_half_w: float = WORLD_LIMIT
 var world_half_h: float = WORLD_LIMIT
@@ -922,12 +923,15 @@ func _add_market(plan: Dictionary, block:LaneResidence=null) -> void:
 		for part in shop.footprint:
 			shadow_casters.append({"rect":part,"height":41.0,"view_height":34.85})
 	var trade: Dictionary = MarketPlan.TRADES[shop.trade]
-	var rng := WorldChunkStore.make_rng(plan.seed ^ 0x570c)
+	var rng := WorldChunkStore.make_rng(plan.seed ^ 0x570c) if not plan.has("supply") else null
 	var proxy := preload("res://assets/sprites/lane_market_cash.png")
 	var desk := SearchableContainer.create_instance(shop.id+"_cash","rv_cabinet",
-		fixtures.back().get_center(),fixtures.back().size*.5,proxy,proxy,TEX_UI_RV_CABINET_HD,rng)
+		fixtures.back().get_center(),fixtures.back().size*.5,proxy,proxy,TEX_UI_RV_CABINET_HD,rng,plan.get("supply"))
 	desk.merge({"name":trade.name+" · 收银柜","world_slices":14,"baked_in_shell":true,
 		"market_interior":shop},true)
+	if plan.has("supply"):
+		searchable_containers.append(desk)
+		return
 	for zone in desk.zones:
 		if zone.index==1 and rng.randf()<.42:
 			continue
@@ -1091,7 +1095,7 @@ func hit_glass_at(pos: Vector2, radius: float = 4.0) -> Dictionary:
 
 
 func collides(pos: Vector2, radius: float, road_layer: int = 0) -> bool:
-	if not ready_districts.is_empty() and (absf(pos.x)>720 or absf(pos.y)>480):
+	if authored or (not ready_districts.is_empty() and (absf(pos.x)>720 or absf(pos.y)>480)):
 		var ready := false
 		for area in ready_districts:
 			if area.has_point(pos):
@@ -1104,13 +1108,13 @@ func collides(pos: Vector2, radius: float, road_layer: int = 0) -> bool:
 	if chunks.collides(pos, radius, road_layer):
 		return true
 	if road_layer == 0:
-		if not barber.door_open and BarberShop.DOOR_RECT.grow(radius).has_point(pos):
+		if not authored and not barber.door_open and BarberShop.DOOR_RECT.grow(radius).has_point(pos):
 			return true
 		if chunks.hits_shop_door(pos,radius,enterable_shops):
 			return true
 		if chunks.hits_wall(pos, radius):
 			return true
-		if not door_open and not door_broken:
+		if not authored and not door_open and not door_broken:
 			if Rect2(DOOR_POS - Vector2(10, 3), Vector2(20, 6)).grow(radius).has_point(pos):
 				return true
 	return false
@@ -1283,9 +1287,9 @@ func _add_building(tex: Texture2D, slices: int, pos: Vector2, col_size: Vector2)
 	shadow_casters.append({"rect": r, "height": float(slices)})
 
 
-func _add_yj_modular_building(store: WorldChunkStore, slot: int, kind: String, pos: Vector2, rot: float, mid_floors: int = 1) -> void:
+func _add_yj_modular_building(store: WorldChunkStore, slot: int, kind: String, pos: Vector2, rot: float, mid_floors: int = 1, finish := "") -> void:
 	const SLICE_STEP := 0.85
-	var spec := Buildings.frontage(kind, store, slot, mid_floors)
+	var spec := Buildings.frontage(kind, store, slot, mid_floors, finish)
 	var tex_1f: Texture2D = spec.base
 	var tex_mid: Texture2D = spec.mid
 	var tex_roof: Texture2D = spec.roof

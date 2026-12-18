@@ -39,7 +39,8 @@ func setup(world_data: WorldData, rv_ref: RvSystem = null, apt_ref: ApartmentBui
 	gibs.clear()
 	pending_spawn = 0
 	stress_wave = false
-	_build_traffic()
+	if not _world.authored:
+		_build_traffic()
 
 
 func _blocked_for_npc(p: Vector2, rad: float, apt_stage: int = -1, apt_unit: int = 0) -> bool:
@@ -69,7 +70,7 @@ func _can_melee_hit_player(z_pos: Vector2, p_pos: Vector2, apt_stage: int, apt_u
 
 
 func _is_in_building_shelter(p: Vector2) -> bool:
-	if WorldData.SHOP_INTERIOR_RECT.grow(-3.0).has_point(p):
+	if not _world.authored and WorldData.SHOP_INTERIOR_RECT.grow(-3.0).has_point(p):
 		return true
 	var block := _world.chunks.apartment_at(p)
 	if block != null and block.is_point_in_ground_shelter(p):
